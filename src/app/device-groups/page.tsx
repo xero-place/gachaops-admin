@@ -468,7 +468,7 @@ function EditGroupDialog({
       const started = await api.post<VideoWall>(`/videowalls/${wallId}/split`, {});
       setVw(started);
       const t0 = Date.now();
-      const TIMEOUT_MS = 1800000; // S181: scale除去後も5120x1280x5枚直列は20分級。余裕を見て30分
+      const TIMEOUT_MS = 7200000; // S356: 24台(8x3・約3分の動画)は分割に約40分。待ち時間の上限を30分→2時間に（サーバー側の分割は画面と無関係に続く）
       // 1秒ごとに経過秒数を更新、3秒ごとに状態を取得
       // eslint-disable-next-line no-constant-condition
       while (true) {
