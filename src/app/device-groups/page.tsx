@@ -447,7 +447,7 @@ function EditGroupDialog({
   const vwCreate = async () => {
     if (!vwSourceId) { setVwErr(t.selectSource); return; }
     const n = vwRows * vwCols;
-    if (n < 2 || n > 20) { setVwErr(t.countRange); return; }
+    if (n < 2 || n > 48) { setVwErr(t.countRange); return; }  // S355: 上限 20→48
     setVwBusy(true); setVwErr(null);
     try {
       const created = await api.post<VideoWall>('/videowalls', {
@@ -664,13 +664,13 @@ function EditGroupDialog({
                   </div>
                   <div>
                     <label className="text-[10px] text-muted-foreground">{t.rows}</label>
-                    <input type="number" min={1} max={20} value={vwRows}
+                    <input type="number" min={1} max={48} value={vwRows}
                       onChange={(e) => setVwRows(Math.max(1, Number(e.target.value)))}
                       className="w-full rounded border bg-background px-2 py-1 text-xs" />
                   </div>
                   <div>
                     <label className="text-[10px] text-muted-foreground">{t.cols}</label>
-                    <input type="number" min={1} max={20} value={vwCols}
+                    <input type="number" min={1} max={48} value={vwCols}
                       onChange={(e) => setVwCols(Math.max(1, Number(e.target.value)))}
                       className="w-full rounded border bg-background px-2 py-1 text-xs" />
                   </div>
