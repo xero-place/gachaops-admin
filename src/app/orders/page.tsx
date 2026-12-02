@@ -93,7 +93,9 @@ function providerLabel(p: string, t: OrdersT): string {
 // ★refundgate: バックエンドが「自動返金」を実装済みの provider のみ。
 //   これ以外(veritrans=PayPay(DGFT)/paypay/square 等)は押しても必ずエラーになるため、
 //   ボタンを出さず「PSPで手動返金」を案内する(効かないボタンの排除)。backend の許可集合と一致させること。
-const AUTO_REFUNDABLE_PROVIDERS = new Set(['paypal', 'stripe']);
+const AUTO_REFUNDABLE_PROVIDERS = new Set(['paypal', 'stripe', 'veritrans']);  // ★S361 veritrans=PayPay(DGFT)も返金を送れる
+// ★S361: 決済会社の画面ですでに返金した注文を「記録だけ」できる決済(これまで画面で返金してきたもの)
+const MARK_ONLY_ALLOWED = new Set(['veritrans', 'paypay', 'square']);
 
 export default function OrdersPage() {
   const t = usePageT(ordersDict);
@@ -178,6 +180,7 @@ export default function OrdersPage() {
     return () => { cancelled = true; };
   }, [periodFrom, periodTo, periodValid, profitTick]);
   const [refundTarget, setRefundTarget] = useState<Order | null>(null);
+  const refundIsAuto = !!refundTarget && AUTO_REFUNDABLE_PROVIDERS.has((refundTarget.payment_provider || '').toLowerCase());
   const [refundReason, setRefundReason] = useState('');
   const [refunding, setRefunding] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
@@ -215,13 +218,15 @@ export default function OrdersPage() {
     };
   }, [filtered]);
 
-  const submitRefund = async () => {
+  const submitRefund = async (markOnly = false) => {
     if (!refundTarget || refunding) return;
     setRefunding(true);
     setRefundError(null);
     try {
       const updated = await api.post<Order>(`/orders/${refundTarget.id}/refund`, {
         reason: refundReason || null,
+        // ★S360: 自動返金に未対応の決済(PayPay(DGFT)など)は、決済会社の画面で返金した後に「返金済み」として記録する
+        manual: markOnly || !refundIsAuto,
       });
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       setRefundTarget(null);
@@ -408,7 +413,9 @@ export default function OrdersPage() {
                       <RotateCcw className="h-3 w-3" />{t.refund}
                     </Button>
                   ) : (
-                    <span className="text-[10px] text-muted-foreground shrink-0">{t.manualRefund}</span>
+                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs shrink-0" onClick={() => setRefundTarget(o)}>
+                      <RotateCcw className="h-3 w-3" />{t.markRefunded}
+                    </Button>
                   )
                 )}
               </div>
@@ -473,12 +480,15 @@ export default function OrdersPage() {
                         <RotateCcw className="h-3 w-3" />{t.refund}
                       </Button>
                     ) : (
-                      <span
-                        className="text-[10px] text-muted-foreground"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1 text-xs"
                         title={t.manualRefundTip}
+                        onClick={() => setRefundTarget(o)}
                       >
-                        {t.manualRefund}
-                      </span>
+                        <RotateCcw className="h-3 w-3" />{t.markRefunded}
+                      </Button>
                     )
                   )}
                 </TableCell>
@@ -500,10 +510,10 @@ export default function OrdersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Receipt className="h-4 w-4" />{t.refundTitle}
+              <Receipt className="h-4 w-4" />{refundIsAuto ? t.refundTitle : t.markTitle}
             </DialogTitle>
             <DialogDescription>
-              {t.refundDesc}
+              {refundIsAuto ? t.refundDesc : t.markDesc(refundTarget ? providerLabel(refundTarget.payment_provider, t) : '')}
             </DialogDescription>
           </DialogHeader>
           {refundTarget && (
@@ -529,8 +539,13 @@ export default function OrdersPage() {
             <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{refundError}</div>
           )}
           <DialogFooter>
+            {refundIsAuto && refundTarget && MARK_ONLY_ALLOWED.has((refundTarget.payment_provider || '').toLowerCase()) && (
+              <Button variant="ghost" className="mr-auto text-xs text-muted-foreground" onClick={() => submitRefund(true)} disabled={refunding}>
+                {t.alreadyRefunded}
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setRefundTarget(null)} disabled={refunding}>{t.cancel}</Button>
-            <Button variant="destructive" onClick={submitRefund} disabled={refunding}>{refunding ? t.refunding : t.doRefund}</Button>
+            <Button variant="destructive" onClick={() => submitRefund(false)} disabled={refunding}>{refunding ? t.refunding : (refundIsAuto ? t.doRefund : t.doMark)}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
