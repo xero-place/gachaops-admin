@@ -39,6 +39,40 @@ import type { Order, OrderStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { ordersDict } from '@/i18n/ns/orders';
 
+// ★S358: 期間(日本時間)。既定は当月の1日〜月末。
+function jstToday(): Date {
+  return new Date(Date.now() + 9 * 3600 * 1000);
+}
+function ymd(y: number, m: number, d: number): string {
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+function monthRange(offset: number): { from: string; to: string } {
+  const n = jstToday();
+  const base = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + offset, 1));
+  const y = base.getUTCFullYear(), m = base.getUTCMonth() + 1;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: ymd(y, m, 1), to: ymd(y, m, last) };
+}
+const startIso = (d: string) => `${d}T00:00:00+09:00`;
+const endIso = (d: string) => `${d}T23:59:59+09:00`;
+
+type ProfitCustomer = {
+  customer_id: string; customer_name: string; fee_pcts: number[]; order_count: number;
+  gross_yen: number; customer_fee_yen: number; psp_fee_yen: number; profit_yen: number;
+};
+type ProfitSummary = {
+  psp_fee_pct: number; order_count: number; gross_yen: number; customer_fee_yen: number;
+  psp_fee_yen: number; profit_yen: number;
+  excluded_refunded_yen: number; excluded_refunded_count: number;
+  excluded_not_dispensed_yen: number; excluded_not_dispensed_count: number;
+  customers: ProfitCustomer[];
+};
+type FeeRow = {
+  customer_id: string; customer_name: string; current_fee_pct: number;
+  history: { from_month: string; fee_pct: number }[];
+};
+const fmtPct = (v: number) => `${Number(v.toFixed(2))}%`;
+
 const STATUS_VALUES: (OrderStatus | 'all')[] = ['all', 'paid', 'pending', 'failed', 'refunded', 'cancelled'];
 
 type OrdersT = (typeof ordersDict)['ja'] | (typeof ordersDict)['en'];
@@ -78,30 +112,71 @@ export default function OrdersPage() {
   const [providerFilter, setProviderFilter] = useState<string>('all');
   // ★qr-placeholder: QR表示だけの空注文(未決済/選択待ち)を既定で隠す
   const [hidePlaceholders, setHidePlaceholders] = useState(true);
+  // ★S358: 期間で絞り込み(上限なし・全件)。既定は当月。
+  const [periodFrom, setPeriodFrom] = useState(() => monthRange(0).from);
+  const [periodTo, setPeriodTo] = useState(() => monthRange(0).to);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [profit, setProfit] = useState<ProfitSummary | null>(null);
+  const [profitError, setProfitError] = useState<string | null>(null);
+  const [showProfitDetail, setShowProfitDetail] = useState(false);
+  const [feeOpen, setFeeOpen] = useState(false);
+  const [profitTick, setProfitTick] = useState(0);
+  const periodValid = !!periodFrom && !!periodTo && periodFrom <= periodTo;
 
   // ★orderswindow: 取得をサーバ側フィルタ駆動にする。空注文を除外すると取得ウィンドウ(limit)が
   //   実注文だけで埋まり、古い「支払済」が枠外に押し出されて消える問題を根絶する。
   //   状態/空注文チェックを変えたら取り直す。limit も 200→500 に引き上げ。
   useEffect(() => {
+    if (!periodValid) return;
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     (async () => {
       try {
-        const qs = new URLSearchParams({ limit: '500' });
-        if (statusFilter !== 'all') qs.set('status', statusFilter);
-        if (hidePlaceholders) qs.set('include_placeholders', 'false');
-        const res = await api.get<{items?: Order[]} | Order[]>(`/orders?${qs.toString()}`);
-        if (cancelled) return;
-        const arr = Array.isArray(res) ? res : (res.items ?? []);
-        setOrders(arr);
+        // ★S358: 期間内を 1000件ずつ続き読みして全件そろえる(件数の上限なし)
+        const all: Order[] = [];
+        for (let offset = 0; offset < 200000; offset += 1000) {
+          const qs = new URLSearchParams({
+            limit: '1000', offset: String(offset),
+            date_from: startIso(periodFrom), date_to: endIso(periodTo),
+          });
+          if (statusFilter !== 'all') qs.set('status', statusFilter);
+          if (hidePlaceholders) qs.set('include_placeholders', 'false');
+          const res = await api.get<{ items?: Order[]; pagination?: { has_more?: boolean } }>(`/orders?${qs.toString()}`);
+          if (cancelled) return;
+          const items = res.items ?? [];
+          // 念のため: 同じページが返ってきたら止める(無限読み込み防止)
+          if (offset > 0 && items.length > 0 && all.some((x) => x.id === items[0].id)) break;
+          all.push(...items);
+          if (!res.pagination?.has_more) break;
+        }
+        setOrders(all);
       } catch (e) {
         console.error('[orders] fetch failed:', e);
+        if (!cancelled) setLoadError((e as Error)?.message || t.loadFailed);
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [statusFilter, hidePlaceholders]);
+  }, [statusFilter, hidePlaceholders, periodFrom, periodTo, periodValid]);
+
+  // ★S358: 期間の弊社利益(運営専用API)。状態・検索の絞り込みには左右されない。
+  useEffect(() => {
+    if (!periodValid) return;
+    let cancelled = false;
+    setProfitError(null);
+    (async () => {
+      try {
+        const qs = new URLSearchParams({ date_from: startIso(periodFrom), date_to: endIso(periodTo) });
+        const res = await api.get<ProfitSummary>(`/cashless/profit?${qs.toString()}`);
+        if (!cancelled) setProfit(res);
+      } catch (e) {
+        if (!cancelled) { setProfit(null); setProfitError((e as Error)?.message || t.loadFailed); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [periodFrom, periodTo, periodValid, profitTick]);
   const [refundTarget, setRefundTarget] = useState<Order | null>(null);
   const [refundReason, setRefundReason] = useState('');
   const [refunding, setRefunding] = useState(false);
@@ -172,18 +247,85 @@ export default function OrdersPage() {
     );
   }
 
-  if (loading) {
-    return (
-      <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      </AppShell>
-    );
-  }
-
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
+      {/* ★S358 期間 */}
+      <Card className="mb-4">
+        <CardContent className="p-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground mr-1">{t.periodLabel}</span>
+          <Input type="date" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} className="h-8 w-[150px] text-xs" />
+          <span className="text-xs text-muted-foreground">〜</span>
+          <Input type="date" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} className="h-8 w-[150px] text-xs" />
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { const r = monthRange(0); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.thisMonth}</Button>
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { const r = monthRange(-1); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.lastMonth}</Button>
+          {!periodValid && <span className="text-xs text-destructive">{t.periodInvalid}</span>}
+          {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-1" />}
+          {loadError && <span className="text-xs text-destructive">{loadError}</span>}
+        </CardContent>
+      </Card>
+
+      {/* ★S358 弊社利益（運営のみ。このページ自体が運営専用） */}
+      <Card className="mb-5">
+        <CardContent className="p-4">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div className="text-sm font-medium">{t.profitTitle}</div>
+            <div className="text-xs text-muted-foreground">{t.profitPeriod(periodFrom, periodTo)}</div>
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setShowProfitDetail((v) => !v)}>
+                {showProfitDetail ? t.hideByCustomer : t.showByCustomer}
+              </Button>
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setFeeOpen(true)}>{t.feeSettings}</Button>
+            </div>
+          </div>
+          {profitError && <div className="text-xs text-destructive mb-2">{profitError}</div>}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <KpiCell label={t.pGross} value={profit ? fmtYen(profit.gross_yen) : '—'} />
+            <KpiCell label={t.pCustomerFee} value={profit ? fmtYen(profit.customer_fee_yen) : '—'} />
+            <KpiCell label={t.pPspFee(profit ? fmtPct(profit.psp_fee_pct) : '3.6%')} value={profit ? `−${fmtYen(profit.psp_fee_yen)}` : '—'} />
+            <KpiCell label={t.pProfit} value={profit ? fmtYen(profit.profit_yen) : '—'} accent="primary" />
+          </div>
+          {profit && (
+            <div className="mt-2 text-[11px] text-muted-foreground">
+              {t.profitNote(profit.order_count, fmtYen(profit.excluded_refunded_yen), profit.excluded_refunded_count,
+                fmtYen(profit.excluded_not_dispensed_yen), profit.excluded_not_dispensed_count)}
+            </div>
+          )}
+          {showProfitDetail && profit && (
+            <div className="mt-3 overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t.pcCustomer}</TableHead>
+                    <TableHead className="text-right">{t.pcRate}</TableHead>
+                    <TableHead className="text-right">{t.pcCount}</TableHead>
+                    <TableHead className="text-right">{t.pGross}</TableHead>
+                    <TableHead className="text-right">{t.pCustomerFee}</TableHead>
+                    <TableHead className="text-right">{t.pcPsp}</TableHead>
+                    <TableHead className="text-right">{t.pProfit}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {profit.customers.map((c) => (
+                    <TableRow key={c.customer_id}>
+                      <TableCell className="text-xs">{c.customer_name || c.customer_id}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{c.fee_pcts.map(fmtPct).join(' → ')}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{c.order_count.toLocaleString('ja-JP')}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{fmtYen(c.gross_yen)}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{fmtYen(c.customer_fee_yen)}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">−{fmtYen(c.psp_fee_yen)}</TableCell>
+                      <TableCell className={`text-right text-xs tabular-nums font-medium ${c.profit_yen < 0 ? 'text-destructive' : ''}`}>{fmtYen(c.profit_yen)}</TableCell>
+                    </TableRow>
+                  ))}
+                  {profit.customers.length === 0 && (
+                    <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-6">{t.noOrders}</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <KpiCell label={t.kpiShown} value={totals.count.toString()} />
         <KpiCell label={t.kpiPaid} value={totals.paidCount.toString()} accent="ok" />
@@ -239,7 +381,7 @@ export default function OrdersPage() {
 
       <Card>
         <div className="md:hidden divide-y divide-border">
-          {filtered.slice(0, 200).map((o) => (
+          {filtered.map((o) => (
             <div key={o.id} className="p-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -272,7 +414,7 @@ export default function OrdersPage() {
               </div>
             </div>
           ))}
-          {filtered.length === 0 && (
+          {!loading && filtered.length === 0 && (
             <div className="text-center text-sm text-muted-foreground py-12">{t.noOrders}</div>
           )}
         </div>
@@ -290,7 +432,7 @@ export default function OrdersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.slice(0, 200).map((o) => (
+            {filtered.map((o) => (
               <TableRow key={o.id}>
                 <TableCell className="font-mono text-[11px]">{o.id}</TableCell>
                 <TableCell>
@@ -342,7 +484,7 @@ export default function OrdersPage() {
                 </TableCell>
               </TableRow>
             ))}
-            {filtered.length === 0 && (
+            {!loading && filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-sm text-muted-foreground py-12">
                   {t.noOrders}
@@ -352,11 +494,6 @@ export default function OrdersPage() {
           </TableBody>
         </Table>
         </div>
-        {filtered.length > 50 && (
-          <div className="border-t p-3 text-xs text-muted-foreground text-center">
-            {t.first50Note}
-          </div>
-        )}
       </Card>
 
       <Dialog open={refundTarget !== null} onOpenChange={(o) => { if (!o) { setRefundTarget(null); setRefundError(null); } }}>
@@ -397,7 +534,130 @@ export default function OrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {feeOpen && (
+        <FeeSettingsDialog
+          onClose={() => setFeeOpen(false)}
+          onSaved={() => setProfitTick((v) => v + 1)}
+        />
+      )}
     </AppShell>
+  );
+}
+
+// ★S358: 顧客ごとのキャッシュレス手数料(運営専用)。適用開始月から先の明細書の手数料に使われる。
+//   過去月(適用開始月より前)の明細書・振込額は変わらない。
+function FeeSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const t = usePageT(ordersDict);
+  const [rows, setRows] = useState<FeeRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const thisYm = monthRange(0).from.slice(0, 7);
+  const [edit, setEdit] = useState<Record<string, { pct: string; from: string }>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try { setRows(await api.get<FeeRow[]>('/cashless/fees')); }
+      catch (e) { setError((e as Error)?.message || t.loadFailed); }
+    })();
+  }, []);
+
+  const save = async (r: FeeRow) => {
+    const e = edit[r.customer_id];
+    const pct = Number(e?.pct);
+    if (!e || !Number.isFinite(pct) || pct < 0 || pct > 50 || !/^\d{4}-\d{2}$/.test(e.from)) {
+      setError(t.feeInvalid); return;
+    }
+    setSaving(r.customer_id); setError(null);
+    try {
+      const upd = await api.put<FeeRow>(`/cashless/fees/${encodeURIComponent(r.customer_id)}`, { fee_pct: pct, from_month: e.from });
+      setRows((prev) => (prev ?? []).map((x) => (x.customer_id === upd.customer_id ? upd : x)));
+      setEdit((prev) => { const n = { ...prev }; delete n[r.customer_id]; return n; });
+      onSaved();
+    } catch (err) {
+      setError((err as Error)?.message || t.feeSaveFailed);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const shown = (rows ?? []).filter((r) => !q || r.customer_name.toLowerCase().includes(q.toLowerCase()));
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{t.feeTitle}</DialogTitle>
+          <DialogDescription>{t.feeDesc}</DialogDescription>
+        </DialogHeader>
+        <Input placeholder={t.feeSearch} value={q} onChange={(e) => setQ(e.target.value)} className="h-8 text-xs" />
+        {error && <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
+        <div className="max-h-[60vh] overflow-y-auto">
+          {!rows ? (
+            <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t.pcCustomer}</TableHead>
+                  <TableHead className="text-right">{t.feeCurrent}</TableHead>
+                  <TableHead>{t.feeNew}</TableHead>
+                  <TableHead>{t.feeFrom}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((r) => {
+                  const e = edit[r.customer_id];
+                  return (
+                    <TableRow key={r.customer_id}>
+                      <TableCell className="text-xs">
+                        <div>{r.customer_name || r.customer_id}</div>
+                        {r.history.length > 0 && (
+                          <div className="text-[10px] text-muted-foreground">
+                            {r.history.map((h) => t.feeHist(h.from_month, fmtPct(h.fee_pct))).join(' / ')}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{fmtPct(r.current_fee_pct)}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Input
+                            type="number" step="0.1" min={0} max={50} inputMode="decimal"
+                            value={e?.pct ?? ''}
+                            placeholder={String(r.current_fee_pct)}
+                            onChange={(ev) => setEdit((p) => ({ ...p, [r.customer_id]: { pct: ev.target.value, from: p[r.customer_id]?.from ?? thisYm } }))}
+                            className="h-8 w-[80px] text-xs"
+                          />
+                          <span className="text-xs text-muted-foreground">%</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Input
+                          type="month"
+                          value={e?.from ?? thisYm}
+                          onChange={(ev) => setEdit((p) => ({ ...p, [r.customer_id]: { pct: p[r.customer_id]?.pct ?? '', from: ev.target.value } }))}
+                          className="h-8 w-[140px] text-xs"
+                        />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button size="sm" className="h-8 text-xs" disabled={!e || e.pct === '' || saving === r.customer_id} onClick={() => save(r)}>
+                          {saving === r.customer_id ? t.feeSaving : t.feeSave}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>{t.feeClose}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
