@@ -512,9 +512,47 @@ function EditGroupDialog({
     try { const r = await api.patch<VideoWall>(`/videowalls/${vw.id}/tiles/${tileId}`, { device_id: deviceId || null }); setVw(r); }
     catch { setVwErr(t.assignFailed); }
   };
+  // ★S357: 並び順でまとめて割り当てる。入力はマシン番号（名前の先頭の番号、例「199_左下」は 199）。
+  const [vwBulk, setVwBulk] = useState('');
+  const memberDevs = devices.filter((d) => memberIds.includes(d.id));
+  const devNo = (name: string | null | undefined) => ((name ?? '').match(/^\d+/) || [''])[0];
+  const vwBulkAssign = async () => {
+    if (!vw) return;
+    const tokens = vwBulk.split(/[\s,、，]+/).map((x) => x.trim()).filter(Boolean);
+    const tiles = [...vw.tiles].sort((a, b) => a.position_index - b.position_index);
+    if (tokens.length !== tiles.length) { setVwErr(t.bulkCount(tokens.length, tiles.length)); return; }
+    const dup = tokens.filter((x, i) => tokens.indexOf(x) !== i);
+    if (dup.length) { setVwErr(t.bulkDup(Array.from(new Set(dup)).join(', '))); return; }
+    const ids: string[] = []; const missing: string[] = [];
+    for (const tok of tokens) {
+      const hit = memberDevs.filter((d) => (d.name ?? '') === tok || devNo(d.name) === tok);
+      if (hit.length !== 1) missing.push(tok); else ids.push(hit[0].id);
+    }
+    if (missing.length) { setVwErr(t.bulkNotFound(missing.join(', '))); return; }
+    setVwBusy(true); setVwErr(null);
+    try {
+      let last: VideoWall | null = null;
+      for (let i = 0; i < tiles.length; i++) {
+        setVwErr(t.bulkProgress(i, tiles.length));
+        last = await api.patch<VideoWall>(`/videowalls/${vw.id}/tiles/${tiles[i].id}`, { device_id: ids[i] });
+      }
+      if (last) setVw(last);
+      setVwErr(t.bulkDone(tiles.length));
+    } catch { setVwErr(t.assignFailed); }
+    finally { setVwBusy(false); }
+  };
   // S148: 実機に反映（各タイルをProgram化→担当端末へ同期配信）
   const vwDeploy = async () => {
     if (!vw) return;
+    // ★S357: 割り当てのない画面があると、その画面には何も送られない。反映前に止める。
+    const unassigned = vw.tiles.filter((x) => !x.device_id).length;
+    if (unassigned > 0) { setVwErr(t.unassignedBlock(unassigned)); return; }
+    const used = vw.tiles.map((x) => x.device_id as string);
+    const dupIds = used.filter((x, i) => used.indexOf(x) !== i);
+    if (dupIds.length) {
+      setVwErr(t.duplicateBlock(Array.from(new Set(dupIds)).map((id) => devices.find((d) => d.id === id)?.name ?? id).join(', ')));
+      return;
+    }
     setVwBusy(true); setVwErr(null);
     try {
       await api.post(`/videowalls/${vw.id}/deploy`, {});
@@ -706,6 +744,19 @@ function EditGroupDialog({
                 {vw && (
                   <div className="text-[10px] text-muted-foreground">
                     {t.statusTiles(vw.status, vw.tiles.length)}
+                  </div>
+                )}
+                {vw && vw.tiles.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="block text-[11px] text-muted-foreground">{t.bulkLabel}</label>
+                    <div className="flex gap-2">
+                      <input className="flex-1 rounded border bg-background px-2 py-1.5 text-xs"
+                        value={vwBulk} placeholder={t.bulkPlaceholder}
+                        onChange={(e) => setVwBulk(e.target.value)} />
+                      <Button size="sm" variant="outline" onClick={vwBulkAssign} disabled={vwBusy || !vwBulk.trim()}>
+                        {t.bulkRun}
+                      </Button>
+                    </div>
                   </div>
                 )}
                 {vw && vw.tiles.length > 0 && (
