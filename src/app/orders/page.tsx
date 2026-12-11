@@ -507,7 +507,8 @@ export default function OrdersPage() {
       </Card>
 
       <Dialog open={refundTarget !== null} onOpenChange={(o) => { if (!o) { setRefundTarget(null); setRefundError(null); } }}>
-        <DialogContent>
+        {/* S378: 中身が枠より広いと全体が右へはみ出すため、列幅を枠に固定する */}
+        <DialogContent className="grid-cols-[minmax(0,1fr)]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-4 w-4" />{refundIsAuto ? t.refundTitle : t.markTitle}
@@ -519,10 +520,10 @@ export default function OrdersPage() {
           {refundTarget && (
             <div className="space-y-3 py-2">
               <div className="rounded-md border bg-muted/40 p-3 space-y-1 text-xs">
-                <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldOrderId}</span><span className="font-mono">{refundTarget.id}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{refundTarget.id}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldProduct}</span><span>{refundTarget.product_name}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums font-medium">{fmtYen(refundTarget.amount_yen)}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldPaymentId}</span><span className="font-mono text-[10px]">{refundTarget.paypay_payment_id}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldPaymentId}</span><span className="min-w-0 break-all text-right font-mono text-[10px]">{refundTarget.paypay_payment_id}</span></div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="reason">{t.reasonLabel}</Label>
@@ -533,17 +534,23 @@ export default function OrdersPage() {
                   onChange={(e) => setRefundReason(e.target.value)}
                 />
               </div>
+              {/* S378: 「記録だけする」はボタンの列から外し、入力欄の下に控えめに置く(押し間違い防止も兼ねる) */}
+              {refundIsAuto && MARK_ONLY_ALLOWED.has((refundTarget.payment_provider || '').toLowerCase()) && (
+                <button
+                  type="button"
+                  className="justify-self-start rounded-sm text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+                  onClick={() => submitRefund(true)}
+                  disabled={refunding}
+                >
+                  {t.alreadyRefunded}
+                </button>
+              )}
             </div>
           )}
           {refundError && (
             <div className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{refundError}</div>
           )}
           <DialogFooter>
-            {refundIsAuto && refundTarget && MARK_ONLY_ALLOWED.has((refundTarget.payment_provider || '').toLowerCase()) && (
-              <Button variant="ghost" className="mr-auto text-xs text-muted-foreground" onClick={() => submitRefund(true)} disabled={refunding}>
-                {t.alreadyRefunded}
-              </Button>
-            )}
             <Button variant="outline" onClick={() => setRefundTarget(null)} disabled={refunding}>{t.cancel}</Button>
             <Button variant="destructive" onClick={() => submitRefund(false)} disabled={refunding}>{refunding ? t.refunding : (refundIsAuto ? t.doRefund : t.doMark)}</Button>
           </DialogFooter>
