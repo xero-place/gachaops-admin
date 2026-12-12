@@ -127,7 +127,8 @@ export function useAdminAlerts(): {
             const data = JSON.parse(event.data) as AdminAlert;
             setAlerts((prev) => {
               if (prev.some((a) => a.alert_id === data.alert_id)) return prev;
-              return [...prev, data].slice(-50);
+              // S394: 運営は全顧客分が届くため多めに持つ。履歴は新しい順に届くので、時刻で並べてから古い方を落とす
+              return [...prev, data].sort((a, b) => a.ts_ms - b.ts_ms).slice(-200);
             });
           } catch (e) {
             console.warn('[admin-ws] invalid message', e);

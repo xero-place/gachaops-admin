@@ -343,6 +343,10 @@ export interface Order {
   paid_at: string | null;
   refunded_at: string | null;
   created_at: string;
+  /** S396: 返金の応答のときだけ入る */
+  stock_restored?: boolean | null;
+  stock_remaining?: number | null;
+  stock_note?: string | null;
 }
 
 // ===== APK =====

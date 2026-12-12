@@ -1,115 +1,159 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useAdminAlerts, type AdminAlert } from '@/lib/use-admin-alerts';
-import { Bell, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Bell, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAdminAlerts, type AdminAlert } from '@/lib/use-admin-alerts';
+import { tokenStore } from '@/lib/token-store';
+import { fmtYen } from '@/lib/format';
 import { usePageT } from '@/i18n/usePageT';
 import { alertCenterDict } from '@/i18n/ns/alertCenter';
 
 type AlertT = (typeof alertCenterDict)['ja'] | (typeof alertCenterDict)['en'];
 
-/**
- * Tier 2-G: Alert center - shows recent admin alerts.
- *
- * Renders:
- * - A bell icon with unread count badge in the header
- * - A dropdown panel with alert list + clear button
- * - Live updates via WebSocket
- */
+// S394: 既読と「この画面から消す」はこのブラウザに覚える（サーバーの履歴は消さない）。
+//   キーはログインしている人ごとに分ける（同じブラウザで別の人が使っても混ざらない）。
+const SEEN_MAX = 300;
+const keyFor = (name: string) => `gachaops.alerts.${name}.${tokenStore.getUser()?.id ?? 'anon'}`;
+
+function readSeen(): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(keyFor('seen'));
+    if (raw === null) return null;  // このブラウザで初めて
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function writeSeen(ids: string[]) {
+  try {
+    window.localStorage.setItem(keyFor('seen'), JSON.stringify(ids.slice(-SEEN_MAX)));
+  } catch {
+    /* 保存できない環境では、その画面を開いている間だけ覚える */
+  }
+}
+function readHiddenBefore(): number {
+  try {
+    return Number(window.localStorage.getItem(keyFor('hiddenBefore')) || 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+function writeHiddenBefore(ms: number) {
+  try {
+    window.localStorage.setItem(keyFor('hiddenBefore'), String(ms));
+  } catch {
+    /* 同上 */
+  }
+}
+
 export function AlertCenter() {
   const t = usePageT(alertCenterDict);
-  const { alerts, connected, clear } = useAdminAlerts();
+  const { alerts, connected } = useAdminAlerts();
   const [open, setOpen] = useState(false);
-  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
+  const [seen, setSeen] = useState<string[]>([]);
+  const [firstVisit, setFirstVisit] = useState(false);
+  const [hiddenBefore, setHiddenBefore] = useState(0);
+  const [isOps, setIsOps] = useState(false);
 
-  const unreadCount = useMemo(() => {
-    return alerts.filter((a) => !seenIds.has(a.alert_id)).length;
-  }, [alerts, seenIds]);
+  useEffect(() => {
+    const s = readSeen();
+    // 初めてのときは、つないだ直後に届く過去分（1件ずつ届く）をまとめて既読にするため、少しの間だけ待つ
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (s === null) {
+      setFirstVisit(true);
+      timer = setTimeout(() => setFirstVisit(false), 8000);
+    }
+    setSeen(s ?? []);
+    setHiddenBefore(readHiddenBefore());
+    setIsOps(tokenStore.getUser()?.role === 'lv1_super');
+    return () => { if (timer) clearTimeout(timer); };
+  }, []);
 
-  const handleOpen = () => {
+  const shown = useMemo(
+    () => alerts.filter((a) => a.ts_ms > hiddenBefore).sort((a, b) => b.ts_ms - a.ts_ms),
+    [alerts, hiddenBefore],
+  );
+  const seenSet = useMemo(() => new Set(seen), [seen]);
+  const unread = shown.filter((a) => !seenSet.has(a.alert_id)).length;
+
+  // 既読にする: このブラウザで初めてのとき（今ある分をまとめて）と、パネルを開いている間に届いた分
+  useEffect(() => {
+    if (!(open || firstVisit) || shown.length === 0) return;
+    const missing = shown.filter((a) => !seenSet.has(a.alert_id));
+    if (missing.length === 0) return;
+    const next = [...seen, ...missing.map((a) => a.alert_id)];
+    setSeen(next);
+    writeSeen(next);
+  }, [open, firstVisit, shown, seen, seenSet]);
+
+  const toggle = () => {
     setOpen((o) => {
-      const willOpen = !o;
-      if (willOpen) {
-        // Mark all as seen on open
-        setSeenIds(new Set(alerts.map((a) => a.alert_id)));
+      if (!o) {
+        const next = Array.from(new Set([...seen, ...shown.map((a) => a.alert_id)]));
+        setSeen(next);
+        writeSeen(next);
       }
-      return willOpen;
+      return !o;
     });
   };
 
-  const sortedAlerts = useMemo(
-    () => [...alerts].sort((a, b) => b.ts_ms - a.ts_ms),
-    [alerts]
-  );
+  const hideAll = () => {
+    const latest = shown.length ? shown[0].ts_ms : Date.now();
+    setHiddenBefore(latest);
+    writeHiddenBefore(latest);
+  };
 
   return (
     <div className="relative">
       <Button
         variant="ghost"
         size="sm"
-        onClick={handleOpen}
+        onClick={toggle}
         className="relative h-8 w-8 p-0"
-        title={connected ? t.centerConnected : t.centerDisconnected}
+        title={t.panelTitle}
       >
         <Bell className="h-4 w-4" />
-        {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-            {unreadCount > 99 ? '99+' : unreadCount}
+        {unread > 0 && (
+          <span className="absolute -top-1 -right-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+            {unread > 99 ? '99+' : unread}
           </span>
-        )}
-        {!connected && (
-          <span className="absolute top-0 left-0 h-1.5 w-1.5 rounded-full bg-muted-foreground/60" />
         )}
       </Button>
 
       {open && (
         <div
-          className="absolute right-0 top-10 z-50 w-80 rounded-md border bg-popover shadow-lg"
+          className="absolute right-0 top-10 z-50 w-[380px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border bg-popover shadow-lg"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex items-center justify-between border-b px-3 py-2">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4" />
-              <span className="text-sm font-medium">{t.alerts} ({alerts.length})</span>
-              {connected ? (
-                <span className="rounded-full bg-green-500/20 px-2 py-0.5 text-[10px] text-green-700 dark:text-green-400">
-                  {t.connected}
-                </span>
-              ) : (
-                <span className="rounded-full bg-yellow-500/20 px-2 py-0.5 text-[10px] text-yellow-700 dark:text-yellow-400">
-                  {t.reconnecting}
-                </span>
-              )}
+          <div className="flex items-center justify-between border-b px-4 py-3">
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-bold">{t.panelTitle}</span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? 'bg-green-600' : 'bg-muted-foreground/50'}`} />
+                {connected ? t.live : t.reconnecting}
+              </span>
             </div>
-            <div className="flex gap-1">
-              {alerts.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={clear}
-                  className="h-7 text-xs"
-                >
-                  {t.clear}
-                </Button>
+            <div className="flex items-center gap-1">
+              {shown.length > 0 && (
+                <button type="button" onClick={hideAll} className="px-2 text-xs text-muted-foreground hover:text-foreground">
+                  {t.hideAll}
+                </button>
               )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setOpen(false)}
-                className="h-7 w-7 p-0"
-              >
+              <button type="button" onClick={() => setOpen(false)} className="p-1 text-muted-foreground hover:text-foreground" aria-label={t.close}>
                 <X className="h-3.5 w-3.5" />
-              </Button>
+              </button>
             </div>
           </div>
-          <div className="max-h-96 overflow-y-auto">
-            {sortedAlerts.length === 0 ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                {t.none}
-              </div>
+          <div className="max-h-[520px] overflow-y-auto">
+            {shown.length === 0 ? (
+              <div className="p-6 text-center text-sm text-muted-foreground">{t.none}</div>
             ) : (
-              sortedAlerts.map((alert) => <AlertItem key={alert.alert_id} alert={alert} t={t} />)
+              shown.map((a) => (
+                <AlertItem key={a.alert_id} alert={a} t={t} isOps={isOps} onNavigate={() => setOpen(false)} />
+              ))
             )}
           </div>
         </div>
@@ -118,51 +162,74 @@ export function AlertCenter() {
   );
 }
 
-function AlertItem({ alert, t }: { alert: AdminAlert; t: AlertT }) {
-  const Icon =
-    alert.severity === 'critical'
-      ? AlertCircle
-      : alert.severity === 'warning'
-      ? AlertTriangle
-      : Info;
-  const iconClass =
-    alert.severity === 'critical'
-      ? 'text-red-500'
-      : alert.severity === 'warning'
-      ? 'text-yellow-500'
-      : 'text-blue-500';
+function fmtWhen(ms: number, locale: string): string {
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      timeZone: 'Asia/Tokyo', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(new Date(ms));
+  } catch {
+    return '';
+  }
+}
 
-  const dateStr = new Date(alert.ts_ms).toLocaleTimeString(t.locale);
+// 電波ではないことがはっきりしている理由（設定ミス・売り切れ・基板・サーバー再起動など）。
+// このときだけ「電波の乱れ」の一文を出さない。サーバーのメール(alerts.py)と同じ決まり。
+const NOT_RADIO_MARKS = ['pulses_over_max', 'no_receiver', 'dispense_resend_cancelled', 'sold_out', 'pool', 'effect pack', 'gacha machine', 'not found'];
+function radioPlausible(reason: unknown): boolean {
+  const r = typeof reason === 'string' ? reason.toLowerCase() : '';
+  return !NOT_RADIO_MARKS.some((m) => r.includes(m));
+}
 
-  const description = formatAlertDescription(alert, t);
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+}
+
+function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: AlertT; isOps: boolean; onNavigate: () => void }) {
+  const p = alert.payload || {};
+  const k = t.kinds[alert.kind];
+  const title = k?.title ?? alert.kind;
+  const machine = str(p.device_name) || str(p.device_id);
+  const customer = isOps ? str(p.customer_name) : '';
+  const amount = typeof p.amount_yen === 'number' ? fmtYen(p.amount_yen) : '';
+  const orderId = str(p.order_id);
+  const bar = alert.severity === 'critical' ? 'bg-red-600' : alert.severity === 'warning' ? 'bg-amber-600' : 'bg-gray-400';
+
+  let meta = [machine, amount].filter(Boolean).join('　');
+  if (alert.kind === 'daily_undispensed_digest') {
+    const n = Number(p.undispensed_count ?? 0);
+    const yen = fmtYen(Number(p.undispensed_yen ?? 0));
+    meta = isOps ? t.digestOps(n, yen) : t.digestCust(n, yen);
+  } else if (alert.kind === 'memory_warning' || alert.kind === 'memory_critical') {
+    meta = [machine, t.memory(p.memory_mb, p.threshold_mb)].filter(Boolean).join('　');
+  }
+  const desc = isOps ? k?.ops : (k?.cust ?? k?.ops);
+
+  let link: { href: string; label: string } | null = null;
+  if (isOps && orderId) link = { href: `/orders?q=${encodeURIComponent(orderId)}`, label: t.openOrder };
+  else if (isOps && alert.kind === 'daily_undispensed_digest') link = { href: '/sales-events', label: t.openOrders };
 
   return (
-    <div className="border-b px-3 py-2 last:border-b-0">
-      <div className="flex items-start gap-2">
-        <Icon className={`h-4 w-4 flex-shrink-0 mt-0.5 ${iconClass}`} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium truncate">{kindToLabel(alert.kind, t)}</span>
-            <span className="text-[10px] text-muted-foreground flex-shrink-0">{dateStr}</span>
-          </div>
-          {description && (
-            <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
-          )}
+    <div className="flex gap-2.5 border-b px-4 py-3 last:border-b-0">
+      <span className={`w-[3px] shrink-0 rounded-sm ${bar}`} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[13.5px] font-bold leading-snug">{title}</span>
+          <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">{fmtWhen(alert.ts_ms, t.locale)}</span>
         </div>
+        {(customer || meta) && (
+          <div className="mt-0.5 text-xs text-foreground/80">
+            {customer && <div>{customer}</div>}
+            {meta && <div>{meta}</div>}
+          </div>
+        )}
+        {desc && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{desc}</p>}
+        {k?.why && radioPlausible(p.reason) && <p className="mt-0.5 text-xs text-foreground/80">{k.why}</p>}
+        {link && (
+          <Link href={link.href} onClick={onNavigate} className="mt-1 inline-block text-xs font-medium text-[#b4472c] hover:underline">
+            {link.label}
+          </Link>
+        )}
       </div>
     </div>
   );
-}
-
-function kindToLabel(kind: string, t: AlertT): string {
-  return t.kinds[kind] ?? kind;
-}
-
-function formatAlertDescription(alert: AdminAlert, t: AlertT): string {
-  const p = alert.payload;
-  if (alert.kind === 'memory_warning' || alert.kind === 'memory_critical') {
-    return `${p.device_id ?? '?'}: ${p.memory_mb ?? '?'}MB (${t.threshold} ${p.threshold_mb ?? '?'}MB)`;
-  }
-  if (p.device_id) return `${p.device_id}`;
-  return '';
 }

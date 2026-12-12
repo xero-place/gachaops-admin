@@ -107,7 +107,11 @@ export default function OrdersPage() {
   useEffect(() => {
     try {
       const q = new URLSearchParams(window.location.search).get('q');
-      if (q) setSearch(q);
+      if (q) {
+        setSearch(q);
+        // S396: 通知・メールから来たときは、先月以前の注文も出るよう期間を広げる
+        setPeriodFrom('2025-01-01');
+      }
     } catch { /* noop */ }
   }, []);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -184,6 +188,9 @@ export default function OrdersPage() {
   const [refundReason, setRefundReason] = useState('');
   const [refunding, setRefunding] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
+  const [refundDone, setRefundDone] = useState<string | null>(null);  // S396: 返金後の在庫の結果
+  const [restoreStock, setRestoreStock] = useState(true);  // S396: カプセルは出ていない＝在庫を戻す
+  useEffect(() => { if (refundTarget) setRestoreStock(true); }, [refundTarget]);
 
   const filtered = useMemo(() => {
     return orders.filter((o) => {
@@ -227,8 +234,13 @@ export default function OrdersPage() {
         reason: refundReason || null,
         // ★S360: 自動返金に未対応の決済(PayPay(DGFT)など)は、決済会社の画面で返金した後に「返金済み」として記録する
         manual: markOnly || !refundIsAuto,
+        restore_stock: restoreStock,
       });
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      const _machine = updated.device_name || refundTarget.device_name || refundTarget.device_id;
+      setRefundDone(updated.stock_restored
+        ? t.stockRestored(_machine, updated.stock_remaining ?? 0)
+        : t.stockNotRestored(updated.stock_note ?? ''));
       setRefundTarget(null);
       setRefundReason('');
     } catch (e) {
@@ -254,6 +266,12 @@ export default function OrdersPage() {
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
+      {refundDone && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-md border bg-muted/40 px-4 py-3 text-sm">
+          <span>{refundDone}</span>
+          <button type="button" className="shrink-0 text-xs text-muted-foreground hover:text-foreground" onClick={() => setRefundDone(null)}>{t.close}</button>
+        </div>
+      )}
       {/* ★S358 期間 */}
       <Card className="mb-4">
         <CardContent className="p-3 flex flex-wrap items-center gap-2">
@@ -533,6 +551,24 @@ export default function OrdersPage() {
                   value={refundReason}
                   onChange={(e) => setRefundReason(e.target.value)}
                 />
+              </div>
+              {/* S396: 返金すると在庫を1つ戻す（サーバー側で条件を確かめる） */}
+              <div className="rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                <label className="flex cursor-pointer items-center gap-2 font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-foreground"
+                    checked={restoreStock}
+                    onChange={(e) => setRestoreStock(e.target.checked)}
+                    disabled={refunding}
+                  />
+                  {t.stockCheckbox}
+                </label>
+                <div className="mt-1 pl-[22px]">
+                  {restoreStock
+                    ? t.stockWillRestore(refundTarget.device_name || refundTarget.device_id)
+                    : t.stockWillNotRestore}
+                </div>
               </div>
               {/* S378: 「記録だけする」はボタンの列から外し、入力欄の下に控えめに置く(押し間違い防止も兼ねる) */}
               {refundIsAuto && MARK_ONLY_ALLOWED.has((refundTarget.payment_provider || '').toLowerCase()) && (
