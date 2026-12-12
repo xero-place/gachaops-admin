@@ -27,7 +27,15 @@ export const alertCenterDict = {
     digestOps: (n: number, yen: string) => `返金が必要か確認してください　${n}件・${yen}`,
     digestCust: (n: number, yen: string) => `お支払い済みで、カプセルが出た記録がない注文　${n}件・${yen}`,
     memory: (mb: unknown, th: unknown) => `使用量 ${mb ?? "?"}MB（目安 ${th ?? "?"}MB）`,
+    stockNow: (cur: number, total: number | null) => `今の在庫 ${cur}個${total ? ` / ${total}個` : ""}`,
+    stockThen: (n: number) => `通知したときは ${n}個`,
+    stockOnlyThen: (n: number, total: number | null) => `通知したときの在庫 ${n}個${total ? ` / ${total}個` : ""}`,
+    fallbackTitle: "お知らせ",
     kinds: {
+      low_stock: {
+        title: "在庫が少なくなっています",
+        ops: "カプセルの補充をお願いします。",
+      },
       dispense_unconfirmed: {
         title: "カプセルが出たか確認できません",
         ops: "マシンから「出した」という報告が届きませんでした。カプセルが出ていなければ返金してください。",
@@ -84,7 +92,15 @@ export const alertCenterDict = {
     digestOps: (n: number, yen: string) => `Check whether refunds are needed: ${n} orders · ${yen}`,
     digestCust: (n: number, yen: string) => `Paid orders with no dispense record: ${n} · ${yen}`,
     memory: (mb: unknown, th: unknown) => `Usage ${mb ?? "?"}MB (guide ${th ?? "?"}MB)`,
+    stockNow: (cur: number, total: number | null) => `Stock now ${cur}${total ? ` / ${total}` : ""}`,
+    stockThen: (n: number) => `${n} when notified`,
+    stockOnlyThen: (n: number, total: number | null) => `Stock when notified ${n}${total ? ` / ${total}` : ""}`,
+    fallbackTitle: "Notice",
     kinds: {
+      low_stock: {
+        title: "Stock is running low",
+        ops: "Please refill the capsules.",
+      },
       dispense_unconfirmed: {
         title: "Could not confirm the capsule came out",
         ops: "The machine did not report that it dispensed. If no capsule came out, please refund.",

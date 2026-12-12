@@ -187,7 +187,7 @@ function str(v: unknown): string {
 function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: AlertT; isOps: boolean; onNavigate: () => void }) {
   const p = alert.payload || {};
   const k = t.kinds[alert.kind];
-  const title = k?.title ?? alert.kind;
+  const title = k?.title ?? t.fallbackTitle;
   const machine = str(p.device_name) || str(p.device_id);
   const customer = isOps ? str(p.customer_name) : '';
   const amount = typeof p.amount_yen === 'number' ? fmtYen(p.amount_yen) : '';
@@ -199,6 +199,15 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
     const n = Number(p.undispensed_count ?? 0);
     const yen = fmtYen(Number(p.undispensed_yen ?? 0));
     meta = isOps ? t.digestOps(n, yen) : t.digestCust(n, yen);
+  } else if (alert.kind === 'low_stock') {
+    const num = (v: unknown) => (typeof v === 'number' ? v : null);
+    const cur = num(p.current_remaining);
+    const then = num(p.remaining_balls);
+    const total = num(p.current_total) ?? num(p.total_balls);
+    const stock = cur !== null
+      ? t.stockNow(cur, total) + (then !== null && then !== cur ? `（${t.stockThen(then)}）` : '')
+      : then !== null ? t.stockOnlyThen(then, total) : '';
+    meta = [machine, stock].filter(Boolean).join('　');
   } else if (alert.kind === 'memory_warning' || alert.kind === 'memory_critical') {
     meta = [machine, t.memory(p.memory_mb, p.threshold_mb)].filter(Boolean).join('　');
   }
