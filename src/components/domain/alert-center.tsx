@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Bell, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAdminAlerts, type AdminAlert } from '@/lib/use-admin-alerts';
@@ -215,7 +214,11 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
 
   let link: { href: string; label: string } | null = null;
   if (isOps && orderId) link = { href: `/orders?q=${encodeURIComponent(orderId)}`, label: t.openOrder };
-  else if (isOps && alert.kind === 'daily_undispensed_digest') link = { href: '/sales-events', label: t.openOrders };
+  else if (isOps && alert.kind === 'daily_undispensed_digest') {
+    // S400: その顧客の、未排出の注文だけを出す
+    const cid = str(alert.customer_id);
+    link = { href: `/sales-events?undispensed=1${cid ? `&customer_id=${encodeURIComponent(cid)}` : ''}`, label: t.openOrders };
+  }
 
   return (
     <div className="flex gap-2.5 border-b px-4 py-3 last:border-b-0">
@@ -234,9 +237,10 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
         {desc && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{desc}</p>}
         {k?.why && radioPlausible(p.reason) && <p className="mt-0.5 text-xs text-foreground/80">{k.why}</p>}
         {link && (
-          <Link href={link.href} onClick={onNavigate} className="mt-1 inline-block text-xs font-medium text-[#b4472c] hover:underline">
+          // S400: 同じ画面を開いていても絞り込みが効くよう、ページを開き直す（<a> で普通に移動）
+          <a href={link.href} onClick={onNavigate} className="mt-1 inline-block text-xs font-medium text-[#b4472c] hover:underline">
             {link.label}
-          </Link>
+          </a>
         )}
       </div>
     </div>

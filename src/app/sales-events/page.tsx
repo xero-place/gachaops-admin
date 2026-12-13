@@ -190,7 +190,13 @@ export default function SalesEventsPage() {
   const [onlyUndispensed, setOnlyUndispensed] = useState(false);  // ★rankSR1: 未排出のみ表示(バナークリック)
   // S262f: ホームの「排出を確認してほしい注文」から ?undispensed=1 で来たら、未排出だけを表示
   useEffect(() => {
-    try { if (new URLSearchParams(window.location.search).get('undispensed') === '1') setOnlyUndispensed(true); } catch { /* noop */ }
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('undispensed') === '1') setOnlyUndispensed(true);
+      // S400: 通知の「注文を確認する」から来たら、その顧客の分だけに絞る
+      const cid = q.get('customer_id');
+      if (cid) setCustomerFilter(cid);
+    } catch { /* noop */ }
   }, []);
   const [refreshTick, setRefreshTick] = useState(0);              // ★rankSR1: 対応済み後の再取得トリガ
   const [resolving, setResolving] = useState<string | null>(null); // ★rankSR1: 対応中の注文ID
