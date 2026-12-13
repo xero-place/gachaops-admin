@@ -117,7 +117,7 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [providerFilter, setProviderFilter] = useState<string>('all');
   // ★qr-placeholder: QR表示だけの空注文(未決済/選択待ち)を既定で隠す
-  const [hidePlaceholders, setHidePlaceholders] = useState(true);
+  const hidePlaceholders = true;  // S402: QRを表示しただけの注文はいつも出さない（注文IDで検索したときだけ出す）
   // ★S358: 期間で絞り込み(上限なし・全件)。既定は当月。
   const [periodFrom, setPeriodFrom] = useState(() => monthRange(0).from);
   const [periodTo, setPeriodTo] = useState(() => monthRange(0).to);
@@ -198,8 +198,7 @@ export default function OrdersPage() {
       // ★qr-placeholder: payment_provider="unset" かつ pending は「QRを表示しただけ/客が未選択」の
       //   空注文(WS再接続毎に自動生成される)。実取引ではないため既定で非表示。状態で『未決済』を
       //   選ぶか下のチェックを外すと表示できる。
-      if (hidePlaceholders && statusFilter === 'all'
-          && o.status === 'pending' && o.payment_provider === 'unset') return false;
+      if (hidePlaceholders && o.status === 'pending' && o.payment_provider === 'unset') return false;
       if (providerFilter !== 'all' && o.payment_provider !== providerFilter) return false;
       if (search) {
         const s = search.toLowerCase();
@@ -214,6 +213,46 @@ export default function OrdersPage() {
       return true;
     }).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
   }, [orders, search, statusFilter, providerFilter, hidePlaceholders]);
+  // S402: 注文IDで検索して一覧に無いとき（QRを表示しただけの注文など）は、その1件を取り寄せて出す
+  const [searchHit, setSearchHit] = useState<Order | null>(null);
+  const searchId = search.trim();
+  useEffect(() => {
+    setSearchHit(null);
+    if (!/^ord_[a-z0-9]{6,}$/i.test(searchId) || filtered.length > 0) return;
+    let cancelled = false;
+    api.get<Order>(`/orders/${encodeURIComponent(searchId)}`)
+      .then((o) => { if (!cancelled) setSearchHit(o); })
+      .catch(() => { /* 見つからなければ何もしない */ });
+    return () => { cancelled = true; };
+  }, [searchId, filtered.length]);
+  const shown = filtered.length === 0 && searchHit && searchHit.id.toLowerCase() === searchId.toLowerCase() ? [searchHit] : filtered;
+  // S402: 未決済の内容モーダル
+  const [pendingTarget, setPendingTarget] = useState<Order | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => { const h = setInterval(() => setNowMs(Date.now()), 30000); return () => clearInterval(h); }, []);
+  const PAYING_MS = 5 * 60 * 1000;  // 支払い方法を選んでから5分以内は「支払い中」
+  const renderStatus = (o: Order) => {
+    if (o.status !== 'pending') return <OrderStatusBadge status={o.status} />;
+    const sel = o.pay_selected_at ? new Date(o.pay_selected_at).getTime() : null;
+    if (sel !== null && nowMs - sel < PAYING_MS) {
+      return <span className="text-xs text-muted-foreground">{t.paying}</span>;
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => setPendingTarget(o)}
+        className="text-xs font-medium text-amber-700 underline decoration-dotted underline-offset-4 hover:text-amber-800 dark:text-amber-400"
+      >
+        {t.statusPending}
+      </button>
+    );
+  };
+  const renderWhen = (o: Order, small = false) => {
+    if (o.paid_at) return fmtDate(o.paid_at);
+    const at = o.pay_selected_at || o.created_at;
+    const label = o.pay_selected_at ? t.selectedAt : t.created;
+    return <span>{fmtDate(at)}<span className={small ? ' opacity-60' : 'ml-1 text-[10px] opacity-60'}>{small ? ` ${label}` : label}</span></span>;
+  };
 
   const totals = useMemo(() => {
     const paid = filtered.filter((o) => o.status === 'paid');
@@ -387,16 +426,7 @@ export default function OrdersPage() {
               <SelectItem value="cash">{t.cash}</SelectItem>
             </SelectContent>
           </Select>
-          <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={hidePlaceholders}
-              onChange={(e) => setHidePlaceholders(e.target.checked)}
-              className="h-3.5 w-3.5 accent-primary"
-            />
-            {t.hidePlaceholders}
-          </label>
-          <div className="text-xs text-muted-foreground">
+          <div className="ml-auto text-xs text-muted-foreground">
             {t.itemCount(filtered.length, orders.length)}
           </div>
         </CardContent>
@@ -404,7 +434,7 @@ export default function OrdersPage() {
 
       <Card>
         <div className="md:hidden divide-y divide-border">
-          {filtered.map((o) => (
+          {shown.map((o) => (
             <div key={o.id} className="p-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -416,12 +446,12 @@ export default function OrdersPage() {
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="tabular-nums text-sm font-medium">{fmtYen(o.amount_yen)}</div>
-                  <div className="mt-1"><OrderStatusBadge status={o.status} /></div>
+                  <div className="mt-1">{renderStatus(o)}</div>
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                 <span className="truncate">{providerLabel(o.payment_provider, t)}{o.paypay_payment_id ? ` · ${o.paypay_payment_id}` : ''}</span>
-                <span className="shrink-0">{o.paid_at ? fmtDate(o.paid_at) : <span>{fmtDate(o.created_at)} <span className="opacity-60">{t.created}</span></span>}</span>
+                <span className="shrink-0">{renderWhen(o, true)}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] text-muted-foreground truncate">{o.id}</span>
@@ -439,7 +469,7 @@ export default function OrdersPage() {
               </div>
             </div>
           ))}
-          {!loading && filtered.length === 0 && (
+          {!loading && shown.length === 0 && (
             <div className="text-center text-sm text-muted-foreground py-12">{t.noOrders}</div>
           )}
         </div>
@@ -457,7 +487,7 @@ export default function OrdersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((o) => (
+            {shown.map((o) => (
               <TableRow key={o.id}>
                 <TableCell className="font-mono text-[11px]">{o.id}</TableCell>
                 <TableCell>
@@ -480,11 +510,9 @@ export default function OrdersPage() {
                     </div>
                   )}
                 </TableCell>
-                <TableCell><OrderStatusBadge status={o.status} /></TableCell>
+                <TableCell>{renderStatus(o)}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">
-                  {o.paid_at
-                    ? fmtDate(o.paid_at)
-                    : <span>{fmtDate(o.created_at)}<span className="ml-1 text-[10px] opacity-60">{t.created}</span></span>}
+                  {renderWhen(o)}
                 </TableCell>
                 <TableCell className="text-right">
                   {o.status === 'paid' && (
@@ -512,7 +540,7 @@ export default function OrdersPage() {
                 </TableCell>
               </TableRow>
             ))}
-            {!loading && filtered.length === 0 && (
+            {!loading && shown.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-sm text-muted-foreground py-12">
                   {t.noOrders}
@@ -523,6 +551,66 @@ export default function OrdersPage() {
         </Table>
         </div>
       </Card>
+
+      {/* S402: 未決済の内容 */}
+      <Dialog open={pendingTarget !== null} onOpenChange={(o) => { if (!o) setPendingTarget(null); }}>
+        <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>{t.pendingTitle}</DialogTitle>
+            <DialogDescription className="text-sm font-medium leading-relaxed text-foreground">
+              {pendingTarget && pendingTarget.pay_selected_at ? t.pendingLead : t.pendingLeadQrOnly}
+            </DialogDescription>
+          </DialogHeader>
+          {pendingTarget && (
+            <div className="space-y-4">
+              <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1">
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{pendingTarget.id}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldMachine}</span><span className="min-w-0 text-right">{pendingTarget.device_name}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums">{fmtYen(pendingTarget.amount_yen)}</span></div>
+              </div>
+              <ol className="space-y-3 text-[13px]">
+                <li className="flex gap-3">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-foreground" />
+                  <span className="min-w-0">{t.stepQr}<span className="ml-2 text-xs text-muted-foreground tabular-nums">{fmtDate(pendingTarget.created_at)}</span></span>
+                </li>
+                {pendingTarget.pay_selected_at ? (
+                  <>
+                    <li className="flex gap-3">
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-foreground" />
+                      <span className="min-w-0">{t.stepSelected(providerLabel(pendingTarget.payment_provider, t))}<span className="ml-2 text-xs text-muted-foreground tabular-nums">{fmtDate(pendingTarget.pay_selected_at)}</span></span>
+                    </li>
+                    <li className="flex gap-3">
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-muted-foreground" />
+                      <span className="min-w-0">{t.stepPaid}<span className="ml-2 text-xs text-muted-foreground">{t.notArrived}</span></span>
+                    </li>
+                  </>
+                ) : (
+                  <li className="flex gap-3">
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-muted-foreground" />
+                    <span className="min-w-0">{t.stepSelectedNot}<span className="ml-2 text-xs text-muted-foreground">{t.notYet}</span></span>
+                  </li>
+                )}
+              </ol>
+              {pendingTarget.pay_selected_at && pendingTarget.next_paid_order_id && (
+                <div className="rounded-r-md border-l-[3px] border-green-600 bg-green-50 px-3 py-2 text-xs leading-relaxed dark:bg-green-950/30">
+                  {t.retryHint(pendingTarget.next_paid_at ? fmtDate(pendingTarget.next_paid_at) : '')}
+                  <div className="mt-1">
+                    <a href={`/orders?q=${encodeURIComponent(pendingTarget.next_paid_order_id)}`} className="font-medium text-[#b4472c] hover:underline">
+                      {t.openOrder(pendingTarget.next_paid_order_id)}
+                    </a>
+                  </div>
+                </div>
+              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {pendingTarget.pay_selected_at ? t.pendingNote : t.qrOnlyNote}
+              </p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingTarget(null)}>{t.close}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={refundTarget !== null} onOpenChange={(o) => { if (!o) { setRefundTarget(null); setRefundError(null); } }}>
         {/* S378: 中身が枠より広いと全体が右へはみ出すため、列幅を枠に固定する */}

@@ -347,6 +347,10 @@ export interface Order {
   stock_restored?: boolean | null;
   stock_remaining?: number | null;
   stock_note?: string | null;
+  /** S402: 未決済の内容（支払い方法を選んだ時刻・同じマシンで直後に支払済になった注文） */
+  pay_selected_at?: string | null;
+  next_paid_order_id?: string | null;
+  next_paid_at?: string | null;
 }
 
 // ===== APK =====
