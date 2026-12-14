@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { tokenStore } from '@/lib/token-store';
 import { Card, CardContent } from '@/components/ui/card';
@@ -38,6 +38,8 @@ import { Search, Receipt, RotateCcw } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { ordersDict } from '@/i18n/ns/orders';
+
+const fmtNum = (n: number) => n.toLocaleString('ja-JP');
 
 // ★S358: 期間(日本時間)。既定は当月の1日〜月末。
 function jstToday(): Date {
@@ -195,9 +197,8 @@ export default function OrdersPage() {
   const filtered = useMemo(() => {
     return orders.filter((o) => {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
-      // ★qr-placeholder: payment_provider="unset" かつ pending は「QRを表示しただけ/客が未選択」の
-      //   空注文(WS再接続毎に自動生成される)。実取引ではないため既定で非表示。状態で『未決済』を
-      //   選ぶか下のチェックを外すと表示できる。
+      // payment_provider="unset" かつ pending は QR を表示しただけの注文。一覧には出さない
+      // （注文IDで検索したときだけ、下の searchHit で1件取り寄せて出す）。
       if (hidePlaceholders && o.status === 'pending' && o.payment_provider === 'unset') return false;
       if (providerFilter !== 'all' && o.payment_provider !== providerFilter) return false;
       if (search) {
@@ -233,17 +234,25 @@ export default function OrdersPage() {
   const PAYING_MS = 5 * 60 * 1000;  // 支払い方法を選んでから5分以内は「支払い中」
   // S403: 押したときに1件取り直してから説明を出す（開いたままの画面の古い情報で判断しないため）
   const [pendingChecking, setPendingChecking] = useState(false);
+  const [pendingStale, setPendingStale] = useState(false);  // 取り直しに失敗し、一覧の内容で出している
+  const pendingReq = useRef(0);
   const openPending = async (o: Order) => {
+    const req = ++pendingReq.current;
     setPendingTarget(o);
+    setPendingStale(false);
     setPendingChecking(true);
     try {
       const fresh = await api.get<Order>(`/orders/${encodeURIComponent(o.id)}`);
-      // 閉じた後や、別の注文を開いた後に返ってきた結果では、モーダルを開き直さない
-      setPendingTarget((cur) => (cur && cur.id === fresh.id ? fresh : cur));
       setOrders((prev) => prev.map((x) => (x.id === fresh.id ? fresh : x)));
       setSearchHit((h) => (h && h.id === fresh.id ? fresh : h));
-    } catch { /* 取り直せなければ手元の情報で出す */ }
-    finally { setPendingChecking(false); }
+      // 閉じた後や、別の注文を開いた後に返ってきた結果では、モーダルを変えない
+      if (req !== pendingReq.current) return;
+      setPendingTarget((cur) => (cur && cur.id === fresh.id ? fresh : cur));
+    } catch {
+      if (req === pendingReq.current) setPendingStale(true);
+    } finally {
+      if (req === pendingReq.current) setPendingChecking(false);
+    }
   };
   const renderStatus = (o: Order) => {
     if (o.status !== 'pending') return <OrderStatusBadge status={o.status} />;
@@ -270,14 +279,16 @@ export default function OrdersPage() {
   };
 
   const totals = useMemo(() => {
-    const paid = filtered.filter((o) => o.status === 'paid');
+    const paid = shown.filter((o) => o.status === 'paid');
     return {
-      count: filtered.length,
+      count: shown.length,
       paidCount: paid.length,
       revenue: paid.reduce((a, o) => a + o.amount_yen, 0),
-      refundedCount: filtered.filter((o) => o.status === 'refunded').length,
+      refundedCount: shown.filter((o) => o.status === 'refunded').length,
     };
-  }, [filtered]);
+  }, [shown]);
+  // 注文IDで取り寄せた1件は読み込んだ一覧に入っていないので、全体の件数にも足す
+  const loadedCount = orders.length + (shown !== filtered ? 1 : 0);
 
   const submitRefund = async (markOnly = false) => {
     if (!refundTarget || refunding) return;
@@ -405,10 +416,10 @@ export default function OrdersPage() {
       </Card>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <KpiCell label={t.kpiShown} value={totals.count.toString()} />
-        <KpiCell label={t.kpiPaid} value={totals.paidCount.toString()} accent="ok" />
+        <KpiCell label={t.kpiShown} value={fmtNum(totals.count)} />
+        <KpiCell label={t.kpiPaid} value={fmtNum(totals.paidCount)} accent="ok" />
         <KpiCell label={t.kpiRevenue} value={fmtYen(totals.revenue)} accent="primary" />
-        <KpiCell label={t.kpiRefunded} value={totals.refundedCount.toString()} accent="warn" />
+        <KpiCell label={t.kpiRefunded} value={fmtNum(totals.refundedCount)} accent="warn" />
       </div>
 
       <Card className="mb-4">
@@ -443,7 +454,7 @@ export default function OrdersPage() {
             </SelectContent>
           </Select>
           <div className="ml-auto text-xs text-muted-foreground">
-            {t.itemCount(shown.length, orders.length)}
+            {t.itemCount(shown.length, loadedCount)}
           </div>
         </CardContent>
       </Card>
@@ -586,6 +597,9 @@ export default function OrdersPage() {
           </DialogHeader>
           {pendingTarget && !pendingChecking && pendingTarget.status === 'pending' && (
             <div className="space-y-4">
+              {pendingStale && (
+                <p className="rounded-md bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800 dark:bg-red-950/30 dark:text-red-300">{t.pendingStale}</p>
+              )}
               <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1">
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{pendingTarget.id}</span></div>
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldMachine}</span><span className="min-w-0 text-right">{pendingTarget.device_name}</span></div>
@@ -622,6 +636,14 @@ export default function OrdersPage() {
                       {t.openOrder(pendingTarget.next_paid_order_id)}
                     </a>
                   </div>
+                </div>
+              )}
+              {pendingTarget.payment_provider !== 'unset' && (
+                <div className="rounded-md bg-muted/40 px-3 py-2 text-xs leading-relaxed">
+                  <p className="font-medium">{t.causesTitle}</p>
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+                    {t.causes.map((c) => <li key={c}>{c}</li>)}
+                  </ol>
                 </div>
               )}
               <p className="text-xs leading-relaxed text-muted-foreground">
