@@ -232,13 +232,18 @@ export default function OrdersPage() {
   useEffect(() => { const h = setInterval(() => setNowMs(Date.now()), 30000); return () => clearInterval(h); }, []);
   const PAYING_MS = 5 * 60 * 1000;  // 支払い方法を選んでから5分以内は「支払い中」
   // S403: 押したときに1件取り直してから説明を出す（開いたままの画面の古い情報で判断しないため）
+  const [pendingChecking, setPendingChecking] = useState(false);
   const openPending = async (o: Order) => {
     setPendingTarget(o);
+    setPendingChecking(true);
     try {
       const fresh = await api.get<Order>(`/orders/${encodeURIComponent(o.id)}`);
-      setPendingTarget(fresh);
+      // 閉じた後や、別の注文を開いた後に返ってきた結果では、モーダルを開き直さない
+      setPendingTarget((cur) => (cur && cur.id === fresh.id ? fresh : cur));
       setOrders((prev) => prev.map((x) => (x.id === fresh.id ? fresh : x)));
+      setSearchHit((h) => (h && h.id === fresh.id ? fresh : h));
     } catch { /* 取り直せなければ手元の情報で出す */ }
+    finally { setPendingChecking(false); }
   };
   const renderStatus = (o: Order) => {
     if (o.status !== 'pending') return <OrderStatusBadge status={o.status} />;
@@ -569,12 +574,17 @@ export default function OrdersPage() {
           <DialogHeader>
             <DialogTitle>{t.pendingTitle}</DialogTitle>
             <DialogDescription className="text-sm font-medium leading-relaxed text-foreground">
-              {pendingTarget && pendingTarget.status !== 'pending'
-                ? t.becamePaid
+              {pendingChecking
+                ? t.checking
+                : pendingTarget && pendingTarget.status !== 'pending'
+                ? (pendingTarget.status === 'paid' ? t.becamePaid
+                  : pendingTarget.status === 'failed' ? t.becameFailed
+                  : pendingTarget.status === 'refunded' ? t.becameRefunded
+                  : t.becameCancelled)
                 : pendingTarget && pendingTarget.payment_provider !== 'unset' ? t.pendingLead : t.pendingLeadQrOnly}
             </DialogDescription>
           </DialogHeader>
-          {pendingTarget && pendingTarget.status === 'pending' && (
+          {pendingTarget && !pendingChecking && pendingTarget.status === 'pending' && (
             <div className="space-y-4">
               <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1">
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{pendingTarget.id}</span></div>
