@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
+import { PayoutNotice } from '@/components/domain/payout-notice';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -741,6 +742,7 @@ ${narrowBlock}
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
+      {!isSuper && <PayoutNotice />}
       {undispensed.count > 0 && (
         <button
           type="button"

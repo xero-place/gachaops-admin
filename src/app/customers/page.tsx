@@ -116,6 +116,9 @@ export default function CustomersPage() {
               <Button asChild variant="outline">
                 <Link href="/customers/approvals">{t.approvalsLink}</Link>
               </Button>
+              <Button asChild variant="outline">
+                <Link href="/customers/payout">{t.payoutLink}</Link>
+              </Button>
               <Button asChild>
                 <Link href="/customers/invite">{t.newCustomer}</Link>
               </Button>

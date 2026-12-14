@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { usePageT } from '@/i18n/usePageT';
 import { settingsPageDict } from '@/i18n/ns/settingsPage';
 import { MembersSection } from '@/components/domain/members-section';
+import { PayoutAccountSection } from '@/components/domain/payout-account-section';
 import { roleLabel as memberRoleLabel } from '@/lib/signup-admin';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.com/v1';
@@ -162,6 +163,9 @@ export default function SettingsPage() {
         <div className="lg:col-span-2 space-y-4">
           {/* S262: メンバー（顧客の管理者・弊社スタッフのみ） */}
           {canManageMembers && <MembersSection isStaff={isStaff} />}
+
+          {/* S408: 売上のお振込先（キャッシュレス決済を使う顧客だけ。運営は 顧客 > お振込先 で見る） */}
+          {user && !isStaff && <PayoutAccountSection />}
 
           {/* Theme */}
           <Card>
