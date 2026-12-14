@@ -1,4 +1,4 @@
-import { formatDistanceToNow, format } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { ja, enUS } from 'date-fns/locale';
 import { useLocale } from '@/store/useLocale';
 
@@ -15,13 +15,21 @@ export function fmtYen(amount: number): string {
   return '¥' + amount.toLocaleString('ja-JP');
 }
 
+// 日時は、見ているパソコンの時刻の設定にかかわらず日本時間で出す
+const jstParts = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Tokyo',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
 export function fmtDate(s: string | null | undefined, withTime = true): string {
   if (!s) return '-';
-  try {
-    return format(new Date(s), withTime ? 'yyyy/MM/dd HH:mm' : 'yyyy/MM/dd');
-  } catch {
-    return s;
-  }
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  const p: Record<string, string> = {};
+  for (const x of jstParts.formatToParts(d)) p[x.type] = x.value;
+  const day = `${p.year}/${p.month}/${p.day}`;
+  return withTime ? `${day} ${p.hour}:${p.minute}` : day;
 }
 
 export function fmtRelative(s: string | null | undefined): string {
