@@ -231,6 +231,15 @@ export default function OrdersPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => { const h = setInterval(() => setNowMs(Date.now()), 30000); return () => clearInterval(h); }, []);
   const PAYING_MS = 5 * 60 * 1000;  // 支払い方法を選んでから5分以内は「支払い中」
+  // S403: 押したときに1件取り直してから説明を出す（開いたままの画面の古い情報で判断しないため）
+  const openPending = async (o: Order) => {
+    setPendingTarget(o);
+    try {
+      const fresh = await api.get<Order>(`/orders/${encodeURIComponent(o.id)}`);
+      setPendingTarget(fresh);
+      setOrders((prev) => prev.map((x) => (x.id === fresh.id ? fresh : x)));
+    } catch { /* 取り直せなければ手元の情報で出す */ }
+  };
   const renderStatus = (o: Order) => {
     if (o.status !== 'pending') return <OrderStatusBadge status={o.status} />;
     const sel = o.pay_selected_at ? new Date(o.pay_selected_at).getTime() : null;
@@ -240,8 +249,9 @@ export default function OrdersPage() {
     return (
       <button
         type="button"
-        onClick={() => setPendingTarget(o)}
-        className="text-xs font-medium text-amber-700 underline decoration-dotted underline-offset-4 hover:text-amber-800 dark:text-amber-400"
+        onClick={() => void openPending(o)}
+        aria-haspopup="dialog"
+        className="-my-1.5 py-1.5 text-xs font-medium text-amber-700 underline decoration-dotted underline-offset-4 hover:text-amber-800 dark:text-amber-400"
       >
         {t.statusPending}
       </button>
@@ -276,6 +286,7 @@ export default function OrdersPage() {
         restore_stock: restoreStock,
       });
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setSearchHit((h) => (h && h.id === updated.id ? updated : h));  // S403: 注文IDで取り寄せた1件も新しい内容に
       const _machine = updated.device_name || refundTarget.device_name || refundTarget.device_id;
       setRefundDone(updated.stock_restored
         ? t.stockRestored(_machine, updated.stock_remaining ?? 0)
@@ -427,7 +438,7 @@ export default function OrdersPage() {
             </SelectContent>
           </Select>
           <div className="ml-auto text-xs text-muted-foreground">
-            {t.itemCount(filtered.length, orders.length)}
+            {t.itemCount(shown.length, orders.length)}
           </div>
         </CardContent>
       </Card>
@@ -558,10 +569,12 @@ export default function OrdersPage() {
           <DialogHeader>
             <DialogTitle>{t.pendingTitle}</DialogTitle>
             <DialogDescription className="text-sm font-medium leading-relaxed text-foreground">
-              {pendingTarget && pendingTarget.pay_selected_at ? t.pendingLead : t.pendingLeadQrOnly}
+              {pendingTarget && pendingTarget.status !== 'pending'
+                ? t.becamePaid
+                : pendingTarget && pendingTarget.payment_provider !== 'unset' ? t.pendingLead : t.pendingLeadQrOnly}
             </DialogDescription>
           </DialogHeader>
-          {pendingTarget && (
+          {pendingTarget && pendingTarget.status === 'pending' && (
             <div className="space-y-4">
               <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1">
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{pendingTarget.id}</span></div>
@@ -573,11 +586,11 @@ export default function OrdersPage() {
                   <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-foreground" />
                   <span className="min-w-0">{t.stepQr}<span className="ml-2 text-xs text-muted-foreground tabular-nums">{fmtDate(pendingTarget.created_at)}</span></span>
                 </li>
-                {pendingTarget.pay_selected_at ? (
+                {pendingTarget.payment_provider !== 'unset' ? (
                   <>
                     <li className="flex gap-3">
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-foreground" />
-                      <span className="min-w-0">{t.stepSelected(providerLabel(pendingTarget.payment_provider, t))}<span className="ml-2 text-xs text-muted-foreground tabular-nums">{fmtDate(pendingTarget.pay_selected_at)}</span></span>
+                      <span className="min-w-0">{t.stepSelected(providerLabel(pendingTarget.payment_provider, t))}<span className="ml-2 text-xs text-muted-foreground tabular-nums">{pendingTarget.pay_selected_at ? fmtDate(pendingTarget.pay_selected_at) : t.timeUnknown}</span></span>
                     </li>
                     <li className="flex gap-3">
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-muted-foreground" />
@@ -591,7 +604,7 @@ export default function OrdersPage() {
                   </li>
                 )}
               </ol>
-              {pendingTarget.pay_selected_at && pendingTarget.next_paid_order_id && (
+              {pendingTarget.payment_provider !== 'unset' && pendingTarget.next_paid_order_id && (
                 <div className="rounded-r-md border-l-[3px] border-green-600 bg-green-50 px-3 py-2 text-xs leading-relaxed dark:bg-green-950/30">
                   {t.retryHint(pendingTarget.next_paid_at ? fmtDate(pendingTarget.next_paid_at) : '')}
                   <div className="mt-1">
@@ -602,7 +615,7 @@ export default function OrdersPage() {
                 </div>
               )}
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {pendingTarget.pay_selected_at ? t.pendingNote : t.qrOnlyNote}
+                {pendingTarget.payment_provider !== 'unset' ? t.pendingNote : t.qrOnlyNote}
               </p>
             </div>
           )}
