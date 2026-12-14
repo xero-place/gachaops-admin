@@ -66,9 +66,9 @@ export const ordersDict = {
     causesTitle: "考えられる原因",
     causes: [
       "お客様が途中で支払いをやめた",
-      "お客様が支払い方法を変えた（新しい QR から別の方法で払い直した）",
+      "お客様が支払い方法を変えた、または新しい QR から払い直した",
       "お客様のスマートフォンの電波が弱く、支払いの途中で通信が切れた",
-      "まれに、支払いは済んでいるのに、決済会社からの知らせが通信の乱れで届いていない",
+      "まれに、支払いは済んでいるのに、決済会社からの知らせが当社のシステムに届いていない",
     ],
     pendingStale: "最新の状態を読み込めませんでした。下は、一覧を開いたときの内容です。閉じてから、もう一度開いてください。",
     checking: "最新の状態を確認しています…",
@@ -187,9 +187,9 @@ export const ordersDict = {
     causesTitle: "Possible causes",
     causes: [
       "The customer stopped partway",
-      "The customer switched payment methods (paid again another way from a new QR)",
+      "The customer switched payment methods or paid again from a new QR",
       "The customer's phone had a weak signal and lost connection during payment",
-      "Rarely, the payment went through but the provider's notice was lost due to a network problem",
+      "Rarely, the payment went through but the provider's notice did not reach our system",
     ],
     pendingStale: "Could not load the latest status. Below is what was shown when the list was loaded. Close and open it again.",
     checking: "Checking the latest status…",

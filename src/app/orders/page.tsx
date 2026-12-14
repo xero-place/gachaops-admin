@@ -287,8 +287,8 @@ export default function OrdersPage() {
       refundedCount: shown.filter((o) => o.status === 'refunded').length,
     };
   }, [shown]);
-  // 注文IDで取り寄せた1件は読み込んだ一覧に入っていないので、全体の件数にも足す
-  const loadedCount = orders.length + (shown !== filtered ? 1 : 0);
+  // 注文IDで取り寄せた1件が読み込んだ一覧に入っていないときだけ、全体の件数に足す
+  const loadedCount = orders.length + (shown !== filtered && !orders.some((o) => o.id === shown[0]?.id) ? 1 : 0);
 
   const submitRefund = async (markOnly = false) => {
     if (!refundTarget || refunding) return;
