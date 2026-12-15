@@ -21,6 +21,7 @@ import { Trash2, AlertTriangle, Loader2, Pencil, UserCog, CalendarX, Undo2 } fro
 import { usePageT } from '@/i18n/usePageT';
 import { customersDict } from '@/i18n/ns/customers';
 import { PendingCustomersSection } from '@/components/domain/pending-customers';
+import { CustomerMarketSection } from '@/components/domain/customer-market-section';
 
 type CustomerRow = {
   id: string;
@@ -46,6 +47,13 @@ export default function CustomersPage() {
   const [endRentalTarget, setEndRentalTarget] = useState<CustomerRow | null>(null);  // S243
   const [notice, setNotice] = useState<string | null>(null);  // S243
   const [loading, setLoading] = useState(true);
+  const [usIds, setUsIds] = useState<Set<string>>(new Set());  // S409: 米国の顧客
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    api.get<{ customer_id: string; region: string }[]>('/customer-markets')
+      .then((r) => setUsIds(new Set(r.filter((x) => x.region === 'us').map((x) => x.customer_id))))
+      .catch(() => setUsIds(new Set()));
+  }, [isSuperAdmin, editTarget]);
   const router = useRouter();
   const [impersonating, setImpersonating] = useState<string | null>(null);
 
@@ -164,6 +172,7 @@ export default function CustomersPage() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-base font-bold">{c.name}</span>
+                          {usIds.has(c.id) && <span className="text-sm text-muted-foreground">{t.usMarker}</span>}
                           {/* S243: レンタル終了の状態 */}
                           {c.rental_ended_on && (
                             <span className={
@@ -436,7 +445,7 @@ function EditCustomerDialog({
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t.editTitle}</DialogTitle>
           <DialogDescription>{target.name}</DialogDescription>
@@ -445,6 +454,11 @@ function EditCustomerDialog({
           <Field label={t.custNameLabelPlain}>
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} />
           </Field>
+          <div className="flex justify-end">
+            <Button onClick={save} disabled={!canSave}>
+              {submitting && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{t.save}
+            </Button>
+          </div>
           {error && (
             <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">
               <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -452,11 +466,10 @@ function EditCustomerDialog({
             </div>
           )}
         </div>
+        {/* S409: 国と入金先（名前とは別に保存する） */}
+        <CustomerMarketSection customerId={target.id} />
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>{t.cancel}</Button>
-          <Button onClick={save} disabled={!canSave}>
-            {submitting && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{t.save}
-          </Button>
+          <Button variant="outline" onClick={onClose} disabled={submitting}>{t.close}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
