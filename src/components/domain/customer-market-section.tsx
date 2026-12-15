@@ -97,7 +97,11 @@ function MarketSection({ customerId }: { customerId: string }) {
     setBusy('verify'); setError(null); setErrors({}); setNotice(null);
     // 確かめた結果だけを反映し、保存前の入力はそのまま残す
     try { setM(await api.post<CustomerMarket>(`/customers/${encodeURIComponent(customerId)}/market/verify`)); }
-    catch (e) { setError(errText(e, t.verifyFailed)); }
+    catch (e) {
+      setError(errText(e, t.verifyFailed));
+      // 鍵が使えないと分かったときは、サーバーが前の確認結果を外すので取り直す
+      api.get<CustomerMarket>(`/customers/${encodeURIComponent(customerId)}/market`).then((x) => setM(x)).catch(() => {});
+    }
     finally { setBusy(null); }
   };
 
@@ -135,6 +139,7 @@ function MarketSection({ customerId }: { customerId: string }) {
             <label className="text-sm text-muted-foreground">{t.fee}</label>
             <Input value={fee} onChange={(e) => setFee(e.target.value)} inputMode="decimal" className="max-w-[8rem]" />
             {feeBad && <p className="text-xs text-destructive">{t.feeRange}</p>}
+            {err('direct_fee_bp')}
           </div>
         </div>
       )}
@@ -146,7 +151,7 @@ function MarketSection({ customerId }: { customerId: string }) {
       )}
       {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        {direct && m.has_rk && (
+        {direct && m.stripe_route === 'direct' && m.has_rk && (
           <Button variant="outline" onClick={() => void verify()} disabled={busy !== null}>
             {busy === 'verify' && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{t.verify}
           </Button>
@@ -155,7 +160,7 @@ function MarketSection({ customerId }: { customerId: string }) {
           {busy === 'save' && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}{t.saveMarket}
         </Button>
       </div>
-      {direct && m.has_rk && (
+      {direct && m.stripe_route === 'direct' && m.has_rk && (
         <div className="rounded-md border p-3 text-sm">
           {m.verified_at ? (
             <>
