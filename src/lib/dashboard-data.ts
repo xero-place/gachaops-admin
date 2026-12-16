@@ -20,6 +20,7 @@ export interface NormalisedOverview {
   qr_revenue_today_yen: number;
   coin_revenue_today_yen: number;
   medal_count_today: number;
+  qr_revenue_today_usd_minor: number;  // S409d: ドル（米国の台・セント）
 }
 
 interface RawOverview {
@@ -37,6 +38,7 @@ interface RawOverview {
   qr_revenue_today_yen?: number;
   coin_revenue_today_yen?: number;
   medal_count_today?: number;
+  qr_revenue_today_usd_minor?: number;
 }
 
 function normalise(raw: RawOverview): NormalisedOverview {
@@ -54,6 +56,7 @@ function normalise(raw: RawOverview): NormalisedOverview {
     qr_revenue_today_yen: raw.qr_revenue_today_yen ?? 0,
     coin_revenue_today_yen: raw.coin_revenue_today_yen ?? 0,
     medal_count_today: raw.medal_count_today ?? 0,
+    qr_revenue_today_usd_minor: raw.qr_revenue_today_usd_minor ?? 0,
   };
 }
 
@@ -62,6 +65,7 @@ export interface SalesPoint {
   revenue_yen: number;
   orders: number;
   qr_revenue_yen?: number;
+  qr_revenue_usd_minor?: number;  // S409d
   cash_revenue_yen?: number;
   medal_count?: number;
 }
@@ -87,6 +91,7 @@ const EMPTY_OVERVIEW: NormalisedOverview = {
   qr_revenue_today_yen: 0,
   coin_revenue_today_yen: 0,
   medal_count_today: 0,
+  qr_revenue_today_usd_minor: 0,
 };
 
 export function useDashboardData(customerId?: string): DashboardData {

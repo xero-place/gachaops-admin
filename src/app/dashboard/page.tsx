@@ -19,6 +19,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { fmtYen, fmtRelative } from '@/lib/format';
+import { fmtUsdCents, useUsCustomers } from '@/lib/market';
 import { DeviceStatusBadge } from '@/components/domain/status-badges';
 import Link from 'next/link';
 import { SalesTrendChart } from '../_components/sales-trend-chart';
@@ -49,6 +50,9 @@ export default function DashboardPage() {
   }, [isSuperAdmin]);
 
   const { overview, salesStats, loading, error } = useDashboardData(customerFilter || undefined);
+  // S409d: 米国の顧客（運営が米国の顧客で絞り込んだときも）は売上をドルで
+  const usc = useUsCustomers();
+  const usOnly = usc.ready && !usc.failed && (isSuperAdmin ? (!!customerFilter && usc.ids.has(customerFilter)) : usc.ids.size > 0);
   const { items: offlineDevices } = useOfflineDevicesList(6);
 
   if (loading || !overview) {
@@ -103,9 +107,11 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         <KpiCard
           label={t.revenueToday}
-          value={fmtYen(overview.revenue_today_yen)}
-          delta={salesStats.length >= 2 ? salesDelta : undefined}
+          value={usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.revenue_today_yen)}
+          delta={!usOnly && salesStats.length >= 2 ? salesDelta : undefined}
           deltaLabel={t.revenueTodayDelta}
+          usdMinor={usOnly ? 0 : overview.qr_revenue_today_usd_minor}
+          usdLabel={t.usdLine}
           icon={<ReceiptText className="h-4 w-4" />}
           accent="primary"
         />
@@ -131,8 +137,10 @@ export default function DashboardPage() {
         />
         <KpiCard
           label={t.qrRevenue}
-          value={fmtYen(overview.qr_revenue_today_yen)}
+          value={usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.qr_revenue_today_yen)}
           deltaLabel={t.qrRevenueDelta}
+          usdMinor={usOnly ? 0 : overview.qr_revenue_today_usd_minor}
+          usdLabel={t.usdLine}
           icon={<ReceiptText className="h-4 w-4" />}
         />
         <KpiCard
@@ -154,7 +162,7 @@ export default function DashboardPage() {
           <div>
             <CardTitle>{t.salesTrend}</CardTitle>
             <p className="text-xs text-muted-foreground mt-1">
-              {t.salesTrendSub(fmtYen(totalSalesIn14d), totalOrdersIn14d)}
+              {t.salesTrendSub(usOnly ? fmtUsdCents(salesStats.reduce((a, s) => a + (s.qr_revenue_usd_minor ?? 0), 0)) : fmtYen(totalSalesIn14d), totalOrdersIn14d)}
             </p>
           </div>
           <Button variant="outline" size="sm" asChild>
@@ -164,7 +172,18 @@ export default function DashboardPage() {
         <CardContent>
           {salesStats.length > 0 ? (
             <SalesTrendChart
-              data={salesStats.map((s) => ({
+              usd={usOnly}
+              data={salesStats.map((s) => (usOnly ? {
+                // S409d: 米国の顧客はドル（セント→ドル）で描く
+                date: s.date,
+                orders: s.orders,
+                revenue_yen: (s.qr_revenue_usd_minor ?? 0) / 100,
+                refunded_count: 0,
+                refunded_yen: 0,
+                qr_revenue_yen: (s.qr_revenue_usd_minor ?? 0) / 100,
+                cash_revenue_yen: 0,
+                medal_count: s.medal_count ?? 0,
+              } : {
                 date: s.date,
                 orders: s.orders,
                 revenue_yen: s.revenue_yen,
@@ -220,6 +239,8 @@ function KpiCard({
   deltaLabel,
   icon,
   accent,
+  usdMinor,
+  usdLabel,
 }: {
   label: string;
   value: string;
@@ -227,6 +248,8 @@ function KpiCard({
   deltaLabel?: string;
   icon?: React.ReactNode;
   accent?: 'primary' | 'ok' | 'warn';
+  usdMinor?: number;   // S409d: ドル（セント）。あるときだけ円の下に小さく
+  usdLabel?: string;
 }) {
   const accentClass =
     accent === 'primary'
@@ -253,6 +276,12 @@ function KpiCard({
               </span>
             )}
             <span>{deltaLabel}</span>
+          </div>
+        )}
+        {!!usdMinor && usdMinor > 0 && (
+          <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between gap-2 text-[11px]">
+            <span className="text-muted-foreground">{usdLabel}</span>
+            <span className="tabular-nums text-sm font-semibold">{fmtUsdCents(usdMinor)}</span>
           </div>
         )}
       </CardContent>

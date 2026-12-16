@@ -34,6 +34,7 @@ import { OrderStatusBadge } from '@/components/domain/status-badges';
 import { api } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
 import { fmtYen, fmtDate, fmtOrderAmount } from '@/lib/format';
+import { fmtUsdCents } from '@/lib/market';
 import { Search, Receipt, RotateCcw } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
@@ -61,6 +62,7 @@ const endIso = (d: string) => `${d}T23:59:59+09:00`;
 type ProfitCustomer = {
   customer_id: string; customer_name: string; fee_pcts: number[]; order_count: number;
   gross_yen: number; customer_fee_yen: number; psp_fee_yen: number; profit_yen: number;
+  currency?: 'jpy' | 'usd'; gross_minor?: number; customer_fee_minor?: number; psp_fee_minor?: number; profit_minor?: number;
 };
 type ProfitSummary = {
   psp_fee_pct: number; order_count: number; gross_yen: number; customer_fee_yen: number;
@@ -68,6 +70,10 @@ type ProfitSummary = {
   excluded_refunded_yen: number; excluded_refunded_count: number;
   excluded_not_dispensed_yen: number; excluded_not_dispensed_count: number;
   customers: ProfitCustomer[];
+  // S409d: ドル（米国の台・セント）
+  usd_order_count?: number; usd_gross_minor?: number; usd_customer_fee_minor?: number; usd_psp_fee_minor?: number; usd_profit_minor?: number;
+  usd_excluded_refunded_minor?: number; usd_excluded_refunded_count?: number;
+  usd_excluded_not_dispensed_minor?: number; usd_excluded_not_dispensed_count?: number;
 };
 type FeeRow = {
   customer_id: string; customer_name: string; current_fee_pct: number;
@@ -284,9 +290,11 @@ export default function OrdersPage() {
       count: shown.length,
       paidCount: paid.length,
       revenue: paid.reduce((a, o) => a + o.amount_yen, 0),
+      revenueUsd: paid.reduce((a, o) => a + (o.currency === 'usd' ? (o.amount_minor ?? 0) : 0), 0),  // S409d
       refundedCount: shown.filter((o) => o.status === 'refunded').length,
     };
   }, [shown]);
+  const hasUsd = (profit?.usd_gross_minor ?? 0) > 0 || (profit?.usd_excluded_refunded_count ?? 0) > 0 || (profit?.usd_excluded_not_dispensed_count ?? 0) > 0;
   // 注文IDで取り寄せた1件が読み込んだ一覧に入っていないときだけ、全体の件数に足す
   const loadedCount = orders.length + (shown !== filtered && !orders.some((o) => o.id === shown[0]?.id) ? 1 : 0);
 
@@ -368,15 +376,23 @@ export default function OrdersPage() {
           </div>
           {profitError && <div className="text-xs text-destructive mb-2">{profitError}</div>}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <KpiCell label={t.pGross} value={profit ? fmtYen(profit.gross_yen) : '—'} />
-            <KpiCell label={t.pCustomerFee} value={profit ? fmtYen(profit.customer_fee_yen) : '—'} />
-            <KpiCell label={t.pPspFee(profit ? fmtPct(profit.psp_fee_pct) : '3.6%')} value={profit ? `−${fmtYen(profit.psp_fee_yen)}` : '—'} />
-            <KpiCell label={t.pProfit} value={profit ? fmtYen(profit.profit_yen) : '—'} accent="primary" />
+            <KpiCell label={t.pGross} value={profit ? fmtYen(profit.gross_yen) : '—'}
+              sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_gross_minor ?? 0) } : undefined} />
+            <KpiCell label={t.pCustomerFee} value={profit ? fmtYen(profit.customer_fee_yen) : '—'}
+              sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_customer_fee_minor ?? 0) } : undefined} />
+            <KpiCell label={t.pPspFee(profit ? fmtPct(profit.psp_fee_pct) : '3.6%')} value={profit ? `−${fmtYen(profit.psp_fee_yen)}` : '—'}
+              sub={hasUsd ? { label: t.pUsdPsp, value: `−${fmtUsdCents(profit?.usd_psp_fee_minor ?? 0)}` } : undefined} />
+            <KpiCell label={t.pProfit} value={profit ? fmtYen(profit.profit_yen) : '—'} accent="primary"
+              sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_profit_minor ?? 0) } : undefined} />
           </div>
           {profit && (
             <div className="mt-2 text-[11px] text-muted-foreground">
               {t.profitNote(profit.order_count, fmtYen(profit.excluded_refunded_yen), profit.excluded_refunded_count,
                 fmtYen(profit.excluded_not_dispensed_yen), profit.excluded_not_dispensed_count)}
+              {hasUsd && (
+                <div>{t.profitNoteUsd(profit.usd_order_count ?? 0, fmtUsdCents(profit.usd_excluded_refunded_minor ?? 0), profit.usd_excluded_refunded_count ?? 0,
+                  fmtUsdCents(profit.usd_excluded_not_dispensed_minor ?? 0), profit.usd_excluded_not_dispensed_count ?? 0)}</div>
+              )}
             </div>
           )}
           {showProfitDetail && profit && (
@@ -394,17 +410,23 @@ export default function OrdersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {profit.customers.map((c) => (
-                    <TableRow key={c.customer_id}>
+                  {profit.customers.map((c) => {
+                    // S409d: ドルの行（米国の顧客）はセントから $ で
+                    const u = c.currency === 'usd';
+                    const m = (y: number, cents?: number) => (u ? fmtUsdCents(cents ?? 0) : fmtYen(y));
+                    const pv = u ? (c.profit_minor ?? 0) : c.profit_yen;
+                    return (
+                    <TableRow key={`${c.customer_id}-${c.currency ?? 'jpy'}`}>
                       <TableCell className="text-xs">{c.customer_name || c.customer_id}</TableCell>
-                      <TableCell className="text-right text-xs tabular-nums">{c.fee_pcts.map(fmtPct).join(' → ')}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{u ? '5.6%＋3%' : c.fee_pcts.map(fmtPct).join(' → ')}</TableCell>
                       <TableCell className="text-right text-xs tabular-nums">{c.order_count.toLocaleString('ja-JP')}</TableCell>
-                      <TableCell className="text-right text-xs tabular-nums">{fmtYen(c.gross_yen)}</TableCell>
-                      <TableCell className="text-right text-xs tabular-nums">{fmtYen(c.customer_fee_yen)}</TableCell>
-                      <TableCell className="text-right text-xs tabular-nums">−{fmtYen(c.psp_fee_yen)}</TableCell>
-                      <TableCell className={`text-right text-xs tabular-nums font-medium ${c.profit_yen < 0 ? 'text-destructive' : ''}`}>{fmtYen(c.profit_yen)}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{m(c.gross_yen, c.gross_minor)}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{m(c.customer_fee_yen, c.customer_fee_minor)}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">−{m(c.psp_fee_yen, c.psp_fee_minor)}</TableCell>
+                      <TableCell className={`text-right text-xs tabular-nums font-medium ${pv < 0 ? 'text-destructive' : ''}`}>{m(c.profit_yen, c.profit_minor)}</TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                   {profit.customers.length === 0 && (
                     <TableRow><TableCell colSpan={7} className="text-center text-xs text-muted-foreground py-6">{t.noOrders}</TableCell></TableRow>
                   )}
@@ -418,7 +440,8 @@ export default function OrdersPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <KpiCell label={t.kpiShown} value={fmtNum(totals.count)} />
         <KpiCell label={t.kpiPaid} value={fmtNum(totals.paidCount)} accent="ok" />
-        <KpiCell label={t.kpiRevenue} value={fmtYen(totals.revenue)} accent="primary" />
+        <KpiCell label={t.kpiRevenue} value={fmtYen(totals.revenue)} accent="primary"
+          sub={totals.revenueUsd > 0 ? { label: t.pUsd, value: fmtUsdCents(totals.revenueUsd) } : undefined} />
         <KpiCell label={t.kpiRefunded} value={fmtNum(totals.refundedCount)} accent="warn" />
       </div>
 
@@ -852,12 +875,19 @@ function FeeSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved:
   );
 }
 
-function KpiCell({ label, value, accent }: { label: string; value: string; accent?: 'ok' | 'warn' | 'primary' }) {
+function KpiCell({ label, value, accent, sub }: { label: string; value: string; accent?: 'ok' | 'warn' | 'primary'; sub?: { label: string; value: string } }) {
   const c = accent === 'ok' ? 'text-ok' : accent === 'warn' ? 'text-warn' : accent === 'primary' ? 'text-primary' : 'text-foreground';
   return (
     <div className="rounded-lg border bg-card p-4">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className={`text-xl font-semibold tabular-nums mt-1 ${c}`}>{value}</div>
+      {sub && (
+        // S409d: 円の下に小さくドル
+        <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between gap-2 text-xs">
+          <span className="text-muted-foreground">{sub.label}</span>
+          <span className="tabular-nums font-semibold">{sub.value}</span>
+        </div>
+      )}
     </div>
   );
 }

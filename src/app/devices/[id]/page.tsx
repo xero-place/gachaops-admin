@@ -139,8 +139,8 @@ export default function DeviceDetailPage() {
   }, []);
 
   // S231: この端末の売上・回転数（本日/累計）。売上タブで表示。既存API(summary/by-device)を device_id で絞込。
-  type SalesBucket = { cash_yen: number; qr_yen: number; total_yen: number; medal_count: number };
-  type SalesRow = { yen100_count: number; yen100_sum: number; yen500_count: number; yen500_sum: number; cash_total: number; qr_total: number; total_sales: number; credit_balance: number };
+  type SalesBucket = { cash_yen: number; qr_yen: number; total_yen: number; medal_count: number; qr_usd_minor?: number };
+  type SalesRow = { yen100_count: number; yen100_sum: number; yen500_count: number; yen500_sum: number; cash_total: number; qr_total: number; total_sales: number; credit_balance: number; qr_usd_minor?: number };
   const [salesSummary, setSalesSummary] = useState<{ today: SalesBucket; cumulative: SalesBucket } | null>(null);
   const [salesRow, setSalesRow] = useState<SalesRow | null>(null);
   const [salesLoading, setSalesLoading] = useState(false);
@@ -493,7 +493,7 @@ export default function DeviceDetailPage() {
   const [stockMsg, setStockMsg] = useState<string | null>(null);
 
   // 在庫変動履歴（この端末・折りたたみ／日付・決済手段・金額でソート可）
-  type StockMove = { ts: string; kind: string; delta: number; payment_method: string | null; amount: number | null; note: string | null };
+  type StockMove = { ts: string; kind: string; delta: number; payment_method: string | null; amount: number | null; note: string | null; currency?: 'jpy' | 'usd'; amount_minor?: number | null };
   const [stockHistOpen, setStockHistOpen] = useState(false);
   const [stockHist, setStockHist] = useState<StockMove[]>([]);
   const [stockHistLoading, setStockHistLoading] = useState(false);
@@ -1550,7 +1550,7 @@ export default function DeviceDetailPage() {
                                       <td className="py-1.5">{m.kind === 'sale' ? tp.kindSale : m.kind === 'replenish' ? tp.kindReplenish : tp.kindAdjust}</td>
                                       <td className={`py-1.5 text-right tabular-nums ${m.delta < 0 ? 'text-destructive' : 'text-emerald-600'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
                                       <td className="py-1.5">{m.payment_method === 'cash' ? tp.payCash : m.payment_method === 'qr' ? tp.payQr : m.payment_method === 'token' ? tp.payToken : (m.payment_method ?? '—')}</td>
-                                      <td className="py-1.5 text-right tabular-nums">{m.amount != null ? fmtYen(m.amount) : '—'}</td>
+                                      <td className="py-1.5 text-right tabular-nums">{m.amount != null ? (m.currency === 'usd' ? fmtUsdCents(m.amount_minor ?? 0) : fmtYen(m.amount)) : '—'}</td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -1611,11 +1611,26 @@ export default function DeviceDetailPage() {
                           </div>
                           <div className="rounded-lg border p-3">
                             <div className="text-[11px] text-muted-foreground mb-1">{tp.sales}</div>
-                            <div className="text-2xl font-bold tabular-nums">{fmtYen(salesSummary.today.total_yen)}</div>
-                            <div className="mt-1 space-y-0.5 text-[11px]">
-                              <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums text-amber-400">{fmtYen(salesSummary.today.cash_yen)}</span></div>
-                              <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtYen(salesSummary.today.qr_yen)}</span></div>
-                            </div>
+                            {usIds.has(detail.customer_id) ? (
+                              <>
+                                {/* S409d: 米国の台はドルで（現金は無い）。前の顧客の円の売上があるときだけ小さく円 */}
+                                <div className="text-2xl font-bold tabular-nums">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</div>
+                                <div className="mt-1 space-y-0.5 text-[11px]">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</span></div>
+                                  {salesSummary.today.total_yen > 0 && (
+                                    <div className="flex justify-between"><span className="text-muted-foreground">{tp.yenLine}</span><span className="tabular-nums">{fmtYen(salesSummary.today.total_yen)}</span></div>
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-2xl font-bold tabular-nums">{fmtYen(salesSummary.today.total_yen)}</div>
+                                <div className="mt-1 space-y-0.5 text-[11px]">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums text-amber-400">{fmtYen(salesSummary.today.cash_yen)}</span></div>
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtYen(salesSummary.today.qr_yen)}</span></div>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1629,16 +1644,31 @@ export default function DeviceDetailPage() {
                           </div>
                           <div className="rounded-lg border p-3">
                             <div className="text-[11px] text-muted-foreground mb-1">{tp.cumulativeSales}</div>
-                            <div className="text-2xl font-bold tabular-nums text-sky-500">{fmtYen(salesSummary.cumulative.total_yen)}</div>
-                            <div className="mt-1 space-y-0.5 text-[11px]">
-                              <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums text-amber-400">{fmtYen(salesSummary.cumulative.cash_yen)}</span></div>
-                              <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtYen(salesSummary.cumulative.qr_yen)}</span></div>
-                            </div>
+                            {usIds.has(detail.customer_id) ? (
+                              <>
+                                {/* S409d: 米国の台はドルで（現金は無い）。前の顧客の円の売上があるときだけ小さく円 */}
+                                <div className="text-2xl font-bold tabular-nums text-sky-500">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</div>
+                                <div className="mt-1 space-y-0.5 text-[11px]">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</span></div>
+                                  {salesSummary.cumulative.total_yen > 0 && (
+                                    <div className="flex justify-between"><span className="text-muted-foreground">{tp.yenLine}</span><span className="tabular-nums">{fmtYen(salesSummary.cumulative.total_yen)}</span></div>
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-2xl font-bold tabular-nums text-sky-500">{fmtYen(salesSummary.cumulative.total_yen)}</div>
+                                <div className="mt-1 space-y-0.5 text-[11px]">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums text-amber-400">{fmtYen(salesSummary.cumulative.cash_yen)}</span></div>
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtYen(salesSummary.cumulative.qr_yen)}</span></div>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
                       {/* 現金投入内訳 */}
-                      {salesRow && (
+                      {salesRow && !(usIds.has(detail.customer_id) && !salesRow.cash_total) && (
                         <div className="rounded-lg border p-3">
                           <div className="text-[11px] text-muted-foreground mb-2">{tp.cashBreakdown}</div>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">

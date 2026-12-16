@@ -8,12 +8,14 @@ import { api } from '@/lib/api';
 import { ActionCard, ICONS, Panel, StatTile } from './home-parts';
 import { ManualButton } from '@/components/domain/manual-button';
 import { useCurrentUser } from '@/lib/use-current-user';
+import { fmtUsdCents, useUsCustomers } from '@/lib/market';
 
 interface Overview {
   device_total?: number;
   device_online?: number;
   device_offline?: number;
   revenue_today_yen?: number;
+  qr_revenue_today_usd_minor?: number;  // S409d
 }
 
 const FIRST_STEPS = [
@@ -45,6 +47,9 @@ export function CustomerHome() {
         ? Math.max(0, ov.device_total - online)
         : null;
   const revenue = typeof ov?.revenue_today_yen === 'number' ? ov.revenue_today_yen.toLocaleString('ja-JP') : null;
+  // S409d: 米国の顧客は今日の売上をドルで
+  const usc = useUsCustomers();
+  const usCustomer = usc.ready && !usc.failed && usc.ids.size > 0;
 
   return (
     <div className="flex w-full max-w-[1200px] flex-col gap-7">
@@ -92,7 +97,9 @@ export function CustomerHome() {
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-3">
             <StatTile label="動いているマシン" value={online} unit="台" href="/devices" />
             <StatTile label="オフラインのマシン" value={offline} unit="台" href="/devices" />
-            <StatTile label="今日の売上" value={revenue} unit="円" href="/sales-events" />
+            {usCustomer
+              ? <StatTile label="今日の売上" value={ov ? fmtUsdCents(ov.qr_revenue_today_usd_minor ?? 0) : null} unit="" href="/sales-events" />
+              : <StatTile label="今日の売上" value={revenue} unit="円" href="/sales-events" />}
           </div>
         </Panel>
       )}

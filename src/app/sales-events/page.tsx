@@ -20,6 +20,7 @@ import {
 import { tokenStore } from '@/lib/token-store';
 import { Loader2, Search, Coins, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, AlertTriangle, Trash2 } from 'lucide-react';
 import { fmtYen, fmtDate } from '@/lib/format';
+import { fmtUsdCents, useUsCustomers } from '@/lib/market';
 import type { SalesEvent } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { salesEventsDict } from '@/i18n/ns/salesEvents';
@@ -34,6 +35,7 @@ interface SummaryBucket {
   qr_yen: number;
   total_yen: number;
   medal_count: number;
+  qr_usd_minor?: number;  // S409d: ドル（米国の台・セント）
 }
 interface SummaryResp {
   today: SummaryBucket;
@@ -54,6 +56,7 @@ interface DeviceCashRow {
   qr_total?: number;      // S224: キャッシュレス(QR)売上
   total_sales?: number;   // S224: 累計売上(現金+キャッシュレス)
   medal_count?: number;   // 端末別 メダル(token)投入数
+  qr_usd_minor?: number;  // S409d: ドル（米国の台・セント）
 }
 interface ListResp {
   items: SalesEvent[];
@@ -62,6 +65,7 @@ interface ListResp {
   limit: number;
   undispensed_count?: number;   // ★P1: 未排出(課金済み・排出なし)の総件数(ページング非依存)
   undispensed_yen?: number;     // ★P1: 未排出の総額
+  undispensed_usd_minor?: number;  // S409d: 未排出のドル（セント）
 }
 
 const PAGE_SIZE = 200;
@@ -84,7 +88,12 @@ function providerLabelOf(p: string | null | undefined, t: SalesT): string {
   }
 }
 
-const EMPTY_BUCKET: SummaryBucket = { cash_yen: 0, qr_yen: 0, total_yen: 0, medal_count: 0 };
+const EMPTY_BUCKET: SummaryBucket = { cash_yen: 0, qr_yen: 0, total_yen: 0, medal_count: 0, qr_usd_minor: 0 };
+
+/** S409d: 1行の金額。ドルの行はセントから $ で出す。 */
+function eventAmount(e: SalesEvent): string {
+  return e.currency === 'usd' ? fmtUsdCents(e.amount_minor ?? 0) : fmtYen(e.amount_yen ?? 0);
+}
 
 function KindBadge({ e }: { e: SalesEvent }) {
   const t = usePageT(salesEventsDict);
@@ -118,7 +127,7 @@ function jstDateToUtcEnd(dateStr: string): string | null {
 
 /** 売上カード（本日 / 累計）。内訳を下にぶら下げる */
 function SalesCard({
-  label, badge, badgeClass, totalYen, cashYen, qrYen, accentClass,
+  label, badge, badgeClass, totalYen, cashYen, qrYen, accentClass, usdMinor = 0, usOnly = false,
 }: {
   label: string;
   badge: string;
@@ -127,8 +136,29 @@ function SalesCard({
   cashYen: number;
   qrYen: number;
   accentClass: string;
+  usdMinor?: number;   // S409d: ドル（セント）
+  usOnly?: boolean;    // S409d: 米国の顧客・台だけを見ているときはドルで出す
 }) {
   const t = usePageT(salesEventsDict);
+  if (usOnly) {
+    return (
+      <Card>
+        <CardContent className="p-3">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[11px] text-muted-foreground">{label}</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${badgeClass}`}>{badge}</span>
+          </div>
+          <div className={`text-2xl font-bold tabular-nums ${accentClass}`}>{fmtUsdCents(usdMinor)}</div>
+          <div className="mt-2 pt-2 border-t border-border/50 space-y-0.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-muted-foreground">{t.cashlessLabel}</span>
+              <span className="tabular-nums text-emerald-400 font-medium">{fmtUsdCents(usdMinor)}</span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardContent className="p-3">
@@ -147,6 +177,12 @@ function SalesCard({
             <span className="tabular-nums text-emerald-400 font-medium">{fmtYen(qrYen)}</span>
           </div>
         </div>
+        {usdMinor > 0 && (
+          <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between text-[11px]">
+            <span className="text-muted-foreground">{t.usdLine}</span>
+            <span className="tabular-nums text-sm font-semibold">{fmtUsdCents(usdMinor)}</span>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -187,7 +223,7 @@ export default function SalesEventsPage() {
   const [byDevice, setByDevice] = useState<DeviceCashRow[]>([]);  // S213: 端末別現金内訳
   const [summaryOpen, setSummaryOpen] = useState(true);  // S224: サマリー折りたたみ
   const [byDeviceOpen, setByDeviceOpen] = useState(false);  // S225/S229: 端末別内訳は既定で折りたたみ
-  const [undispensed, setUndispensed] = useState<{ count: number; yen: number }>({ count: 0, yen: 0 });  // ★P1: 未排出アラート
+  const [undispensed, setUndispensed] = useState<{ count: number; yen: number; usd?: number }>({ count: 0, yen: 0 });  // ★P1: 未排出アラート
   const [onlyUndispensed, setOnlyUndispensed] = useState(false);  // ★rankSR1: 未排出のみ表示(バナークリック)
   // S262f: ホームの「排出を確認してほしい注文」から ?undispensed=1 で来たら、未排出だけを表示
   useEffect(() => {
@@ -237,6 +273,18 @@ export default function SalesEventsPage() {
       : (searchedDevice?.name ?? '');
   // 検索が端末に解決しなかった語（顧客名・決済ID等）だけ、クライアント側で現ページを絞り込む。
   const clientFilterActive = !!search && !searchedDevice;
+  // S409d: 米国の顧客（または米国の顧客の台）だけを見ているときは、売上をドルで出す。混ざるときは円の下に小さくドル。
+  const usc = useUsCustomers();
+  const usOnly = useMemo(() => {
+    if (!usc.ready || usc.failed) return false;
+    if (!isSuper) return usc.ids.size > 0;
+    if (customerFilter !== 'all') return usc.ids.has(customerFilter);
+    if (effectiveDeviceId) {
+      const cid = devices.find((d) => d.id === effectiveDeviceId)?.customer_id;
+      return !!cid && usc.ids.has(cid);
+    }
+    return false;
+  }, [usc, isSuper, customerFilter, effectiveDeviceId, devices]);
 
   // ── 売上リセット（運営 lv1_super 専用・破壊的）──
   type ResetResult = { deleted_draws: number; deleted_orders: number; deleted_coin_events: number; machines_reset: number };
@@ -384,7 +432,7 @@ export default function SalesEventsPage() {
         } else {
           setEvents(_hideUndisp(resp.items ?? []));
           setTotal(resp.total ?? (resp.items?.length ?? 0));
-          setUndispensed(isSuper ? { count: resp.undispensed_count ?? 0, yen: resp.undispensed_yen ?? 0 } : { count: 0, yen: 0 });
+          setUndispensed(isSuper ? { count: resp.undispensed_count ?? 0, yen: resp.undispensed_yen ?? 0, usd: resp.undispensed_usd_minor ?? 0 } : { count: 0, yen: 0 });
         }
       } catch (e) {
         console.error('[sales-events] list fetch failed:', e);
@@ -444,7 +492,7 @@ export default function SalesEventsPage() {
   const rangeEnd = Math.min((page + 1) * PAGE_SIZE, total);
 
   const generateReport = useCallback(async () => {
-    let daily: Array<{ date: string; qr_revenue_yen: number; cash_revenue_yen: number; revenue_yen: number; medal_count: number }> = [];
+    let daily: Array<{ date: string; qr_revenue_yen: number; cash_revenue_yen: number; revenue_yen: number; medal_count: number; qr_revenue_usd_minor?: number }> = [];
     let days = 365;
     if (dateFrom && dateTo) {
       const d1 = new Date(dateFrom).getTime();
@@ -486,6 +534,10 @@ export default function SalesEventsPage() {
       }
     }
 
+    // S409d: 日別は売上のあった日だけ（円・ドル・メダルのどれかがある日）
+    const hasSale = (d: (typeof daily)[number]) => (d.revenue_yen || 0) > 0 || (d.qr_revenue_usd_minor || 0) > 0 || (d.medal_count || 0) > 0;
+    daily = daily.filter(hasSale);
+    dailyNarrow = dailyNarrow.filter(hasSale);
     const esc = (s: string) => (s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
     const custName = customerFilter === 'all' ? t.allCustomersReport : (customers.find((c) => c.id === customerFilter)?.name ?? customerFilter);
     const groupName = groupFilter === 'all' ? '' : (groups.find((g) => g.id === groupFilter)?.name ?? groupFilter);
@@ -495,6 +547,8 @@ export default function SalesEventsPage() {
     const periodLabel = (dateFrom || dateTo) ? t.periodRange(dateFrom || t.dash, dateTo || t.dash) : t.allPeriod;
     const issued = new Date().toLocaleString(t.dateLocale, { timeZone: 'Asia/Tokyo' });
     const yen = (n: number) => '¥' + (n ?? 0).toLocaleString('ja-JP');
+    const usd = (n: number) => fmtUsdCents(n ?? 0);
+    const dash = '—';
 
     const condParts: string[] = [t.condCustomer(esc(custName))];
     if (groupName) condParts.push(t.condGroup(esc(groupName)));
@@ -507,42 +561,88 @@ export default function SalesEventsPage() {
     condParts.push(t.condIssued(issued));
     const condHtml = condParts.join('<br>');
 
-    const mrows = byDevice.map((r) => `
+    // S409d: ドルだけの台（米国の台）は $ で、円とドルの両方がある台は円の下にドル
+    const both = (y: number, u: number) => (u > 0 ? (y > 0 ? `${yen(y)}<br>${usd(u)}` : usd(u)) : yen(y));
+    const mrows = byDevice.map((r) => {
+      const u = r.qr_usd_minor ?? 0;
+      const tot = r.total_sales ?? (r.cash_total + (r.qr_total ?? 0));
+      return `
       <tr>
         <td>${esc(r.device_name || r.device_id)}</td>
-        <td class="num">${yen(r.cash_total)}</td>
-        <td class="num">${yen(r.qr_total ?? 0)}</td>
-        <td class="num strong">${yen(r.total_sales ?? (r.cash_total + (r.qr_total ?? 0)))}</td>
+        <td class="num">${(usOnly || u > 0) && !r.cash_total ? dash : yen(r.cash_total)}</td>
+        <td class="num">${usOnly ? usd(u) : both(r.qr_total ?? 0, u)}</td>
+        <td class="num strong">${usOnly ? usd(u) : both(tot, u)}</td>
         <td class="num">${(r.medal_count ?? 0).toLocaleString('ja-JP')}</td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
     const mtot = byDevice.reduce((a, r) => ({
       cash: a.cash + (r.cash_total || 0),
       qr: a.qr + (r.qr_total || 0),
       total: a.total + (r.total_sales ?? ((r.cash_total || 0) + (r.qr_total || 0))),
       medal: a.medal + (r.medal_count || 0),
-    }), { cash: 0, qr: 0, total: 0, medal: 0 });
+      usd: a.usd + (r.qr_usd_minor || 0),
+    }), { cash: 0, qr: 0, total: 0, medal: 0, usd: 0 });
 
+    // S409d: サマリーの表。米国の顧客・台だけならドル、混ざるときはドルの行を足す
+    const sumTable = (head: string, b: SummaryBucket, medalLabel: string) => {
+      const u = b.qr_usd_minor ?? 0;
+      if (usOnly) {
+        return `<table>
+      <tr><th colspan="2">${head}</th></tr>
+      <tr><td>${t.qrSales}</td><td class="num">${usd(u)}</td></tr>
+      <tr><td>${t.totalSales}</td><td class="num strong">${usd(u)}</td></tr>
+    </table>`;
+      }
+      return `<table>
+      <tr><th colspan="2">${head}</th></tr>
+      <tr><td>${t.cashSales}</td><td class="num">${yen(b.cash_yen)}</td></tr>
+      <tr><td>${t.qrSales}</td><td class="num">${yen(b.qr_yen)}</td></tr>
+      <tr><td>${t.totalSales}</td><td class="num strong">${yen(b.total_yen)}</td></tr>
+      <tr><td>${medalLabel}</td><td class="num">${(b.medal_count ?? 0).toLocaleString('ja-JP')}</td></tr>${u > 0 ? `
+      <tr><td>${t.usdLine}</td><td class="num strong">${usd(u)}</td></tr>` : ''}
+    </table>`;
+    };
     const narrowName = [storeName, groupName, machineName, kindLabel, providerName].filter(Boolean).map((x) => esc(x)).join(' ＋ ');
     const dailyTable = (rowsSrc: typeof daily) => {
+      const tot = rowsSrc.reduce((a, d) => ({
+        qr: a.qr + (d.qr_revenue_yen || 0),
+        cash: a.cash + (d.cash_revenue_yen || 0),
+        rev: a.rev + (d.revenue_yen || 0),
+        medal: a.medal + (d.medal_count || 0),
+        usd: a.usd + (d.qr_revenue_usd_minor || 0),
+      }), { qr: 0, cash: 0, rev: 0, medal: 0, usd: 0 });
+      if (usOnly) {
+        // S409d: 米国の顧客・台だけ → ドルで（現金は無い）
+        const rowsU = rowsSrc.filter((d) => (d.qr_revenue_usd_minor || 0) > 0).map((d) => `
+      <tr>
+        <td>${d.date}</td>
+        <td class="num">${usd(d.qr_revenue_usd_minor || 0)}</td>
+        <td class="num strong">${usd(d.qr_revenue_usd_minor || 0)}</td>
+      </tr>`).join('');
+        return `<table>
+    <thead><tr><th>${t.colDate}</th><th class="num">${t.colQrSales}</th><th class="num">${t.colTotal}</th></tr></thead>
+    <tbody>
+      ${rowsU || `<tr><td colspan="3" style="text-align:center;color:#999;">${t.noData}</td></tr>`}
+      <tr class="total"><td>${t.totalLabel}</td><td class="num">${usd(tot.usd)}</td><td class="num">${usd(tot.usd)}</td></tr>
+    </tbody>
+  </table>`;
+      }
+      const withUsd = tot.usd > 0;  // S409d: ドルがある期間だけ「ドル売上」の列を足す
       const rows = rowsSrc.map((d) => `
       <tr>
         <td>${d.date}</td>
         <td class="num">${yen(d.qr_revenue_yen)}</td>
         <td class="num">${yen(d.cash_revenue_yen)}</td>
         <td class="num strong">${yen(d.revenue_yen)}</td>
-        <td class="num">${(d.medal_count ?? 0).toLocaleString('ja-JP')}</td>
+        <td class="num">${(d.medal_count ?? 0).toLocaleString('ja-JP')}</td>${withUsd ? `
+        <td class="num">${(d.qr_revenue_usd_minor || 0) > 0 ? usd(d.qr_revenue_usd_minor || 0) : dash}</td>` : ''}
       </tr>`).join('');
-      const tot = rowsSrc.reduce((a, d) => ({
-        qr: a.qr + (d.qr_revenue_yen || 0),
-        cash: a.cash + (d.cash_revenue_yen || 0),
-        rev: a.rev + (d.revenue_yen || 0),
-        medal: a.medal + (d.medal_count || 0),
-      }), { qr: 0, cash: 0, rev: 0, medal: 0 });
+      const cols = withUsd ? 6 : 5;
       return `<table>
-    <thead><tr><th>${t.colDate}</th><th class="num">${t.colQrSales}</th><th class="num">${t.cashSales}</th><th class="num">${t.colTotal}</th><th class="num">${t.colMedalCount}</th></tr></thead>
+    <thead><tr><th>${t.colDate}</th><th class="num">${t.colQrSales}</th><th class="num">${t.cashSales}</th><th class="num">${t.colTotal}</th><th class="num">${t.colMedalCount}</th>${withUsd ? `<th class="num">${t.colUsdSales}</th>` : ''}</tr></thead>
     <tbody>
-      ${rows || `<tr><td colspan="5" style="text-align:center;color:#999;">${t.noData}</td></tr>`}
-      <tr class="total"><td>${t.totalLabel}</td><td class="num">${yen(tot.qr)}</td><td class="num">${yen(tot.cash)}</td><td class="num">${yen(tot.rev)}</td><td class="num">${tot.medal.toLocaleString('ja-JP')}</td></tr>
+      ${rows || `<tr><td colspan="${cols}" style="text-align:center;color:#999;">${t.noData}</td></tr>`}
+      <tr class="total"><td>${t.totalLabel}</td><td class="num">${yen(tot.qr)}</td><td class="num">${yen(tot.cash)}</td><td class="num">${yen(tot.rev)}</td><td class="num">${tot.medal.toLocaleString('ja-JP')}</td>${withUsd ? `<td class="num">${usd(tot.usd)}</td>` : ''}</tr>
     </tbody>
   </table>`;
     };
@@ -550,21 +650,6 @@ export default function SalesEventsPage() {
   <h2>${t.dailyTrendNarrow(narrowName)}</h2>
   <div class="cap">${t.dailyCaptionNarrow}</div>
   ${dailyTable(dailyNarrow)}` : '';
-
-    const dailyRows = daily.map((d) => `
-      <tr>
-        <td>${d.date}</td>
-        <td class="num">${yen(d.qr_revenue_yen)}</td>
-        <td class="num">${yen(d.cash_revenue_yen)}</td>
-        <td class="num strong">${yen(d.revenue_yen)}</td>
-        <td class="num">${(d.medal_count ?? 0).toLocaleString('ja-JP')}</td>
-      </tr>`).join('');
-    const dailyTotal = daily.reduce((a, d) => ({
-      qr: a.qr + (d.qr_revenue_yen || 0),
-      cash: a.cash + (d.cash_revenue_yen || 0),
-      rev: a.rev + (d.revenue_yen || 0),
-      medal: a.medal + (d.medal_count || 0),
-    }), { qr: 0, cash: 0, rev: 0, medal: 0 });
 
     const html = `<!DOCTYPE html>
 <html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${t.reportTitle}</title>
@@ -598,20 +683,8 @@ export default function SalesEventsPage() {
 
   <h2>${t.summary}</h2>
   <div class="sum-grid">
-    <table>
-      <tr><th colspan="2">${t.todayCol}</th></tr>
-      <tr><td>${t.cashSales}</td><td class="num">${yen(summary.today.cash_yen)}</td></tr>
-      <tr><td>${t.qrSales}</td><td class="num">${yen(summary.today.qr_yen)}</td></tr>
-      <tr><td>${t.totalSales}</td><td class="num strong">${yen(summary.today.total_yen)}</td></tr>
-      <tr><td>${t.medalInserted}</td><td class="num">${(summary.today.medal_count ?? 0).toLocaleString('ja-JP')}</td></tr>
-    </table>
-    <table>
-      <tr><th colspan="2">${t.cumulativeCol}</th></tr>
-      <tr><td>${t.cashSales}</td><td class="num">${yen(summary.cumulative.cash_yen)}</td></tr>
-      <tr><td>${t.qrSales}</td><td class="num">${yen(summary.cumulative.qr_yen)}</td></tr>
-      <tr><td>${t.totalSales}</td><td class="num strong">${yen(summary.cumulative.total_yen)}</td></tr>
-      <tr><td>${t.medalInsertedTotal}</td><td class="num">${(summary.cumulative.medal_count ?? 0).toLocaleString('ja-JP')}</td></tr>
-    </table>
+    ${sumTable(t.todayCol, summary.today, t.medalInserted)}
+    ${sumTable(t.cumulativeCol, summary.cumulative, t.medalInsertedTotal)}
   </div>
 
   <h2>${t.machineBreakdown}</h2>
@@ -619,19 +692,13 @@ export default function SalesEventsPage() {
     <thead><tr><th>${t.colMachine}</th><th class="num">${t.cashSales}</th><th class="num">${t.colQrSales}</th><th class="num">${t.colTotal}</th><th class="num">${t.colMedalCount}</th></tr></thead>
     <tbody>
       ${mrows || `<tr><td colspan="5" style="text-align:center;color:#999;">${t.noMachineData}</td></tr>`}
-      <tr class="total"><td>${t.totalMachines(byDevice.length)}</td><td class="num">${yen(mtot.cash)}</td><td class="num">${yen(mtot.qr)}</td><td class="num">${yen(mtot.total)}</td><td class="num">${mtot.medal.toLocaleString('ja-JP')}</td></tr>
+      <tr class="total"><td>${t.totalMachines(byDevice.length)}</td><td class="num">${usOnly ? dash : yen(mtot.cash)}</td><td class="num">${usOnly ? usd(mtot.usd) : both(mtot.qr, mtot.usd)}</td><td class="num">${usOnly ? usd(mtot.usd) : both(mtot.total, mtot.usd)}</td><td class="num">${mtot.medal.toLocaleString('ja-JP')}</td></tr>
     </tbody>
   </table>
 
   <h2>${hasNarrow ? t.dailyTrendAll : t.dailyTrend}</h2>
   <div class="cap">${hasNarrow ? t.dailyCaptionAll : t.dailyCaption}</div>
-  <table>
-    <thead><tr><th>${t.colDate}</th><th class="num">${t.colQrSales}</th><th class="num">${t.cashSales}</th><th class="num">${t.colTotal}</th><th class="num">${t.colMedalCount}</th></tr></thead>
-    <tbody>
-      ${dailyRows || `<tr><td colspan="5" style="text-align:center;color:#999;">${t.noData}</td></tr>`}
-      <tr class="total"><td>${t.totalLabel}</td><td class="num">${yen(dailyTotal.qr)}</td><td class="num">${yen(dailyTotal.cash)}</td><td class="num">${yen(dailyTotal.rev)}</td><td class="num">${dailyTotal.medal.toLocaleString('ja-JP')}</td></tr>
-    </tbody>
-  </table>
+  ${dailyTable(daily)}
 ${narrowBlock}
 
   <div class="foot">${t.reportFoot}</div>
@@ -642,10 +709,13 @@ ${narrowBlock}
     if (!w) { window.alert(t.popupBlocked); return; }
     w.document.write(html);
     w.document.close();
-  }, [summary, customerFilter, customers, dateFrom, dateTo, byDevice, deviceFilter, groupFilter, storeFilter, groups, stores, devices, effectiveDeviceId, kindFilter, providerFilter, t]);
+  }, [summary, customerFilter, customers, dateFrom, dateTo, byDevice, deviceFilter, groupFilter, storeFilter, groups, stores, devices, effectiveDeviceId, kindFilter, providerFilter, t, usOnly]);
 
-  type _LedgerRow = { month: string; order_count: number; gross_yen: number; after_fee_yen: number; carried_in_yen: number; running_total_yen: number; is_transfer: boolean; transfer_done: boolean; transfer_fee_yen: number; transfer_yen: number; carried_out_yen: number; pay_date: string; is_provisional: boolean; is_partial?: boolean };
-  type _Ledger = { customer_id: string; customer_name: string; rows: _LedgerRow[]; total_transferred_yen: number; total_scheduled_yen: number; outstanding_carry_yen: number; machines?: { device_id: string; device_name: string; qr_yen: number }[]; is_partial?: boolean };
+  type _LedgerRow = { month: string; order_count: number; gross_yen: number; after_fee_yen: number; carried_in_yen: number; running_total_yen: number; is_transfer: boolean; transfer_done: boolean; transfer_fee_yen: number; transfer_yen: number; carried_out_yen: number; pay_date: string; is_provisional: boolean; is_partial?: boolean;
+    currency?: 'jpy' | 'usd'; gross_minor?: number; stripe_fee_minor?: number; our_fee_minor?: number; after_fee_minor?: number;
+    carried_in_minor?: number; running_total_minor?: number; transfer_minor?: number; carried_out_minor?: number };
+  type _Ledger = { customer_id: string; customer_name: string; rows: _LedgerRow[]; total_transferred_yen: number; total_scheduled_yen: number; outstanding_carry_yen: number; machines?: { device_id: string; device_name: string; qr_yen: number; qr_minor?: number }[]; is_partial?: boolean;
+    currency?: 'jpy' | 'usd'; total_transferred_minor?: number; total_scheduled_minor?: number; outstanding_carry_minor?: number };
 
   const generatePayoutStatement = useCallback(async () => {
     let ledgers: _Ledger[] = [];
@@ -689,7 +759,38 @@ ${narrowBlock}
     };
     // 振込済み合計/繰越残高は「顧客スコープ」時のみ表示（グループ/店舗/マシン絞込や顧客未指定では過去別顧客ぶん累積を出さない）
     const isCustomerScope = (!isSuper || customerFilter !== 'all') && groupFilter === 'all' && storeFilter === 'all' && !effectiveDeviceId;
+    // S409d: 米国の顧客はドル建ての明細（Stripe 手数料・弊社手数料を分けて出す。$500 未満は繰越。送金手数料は実費を先方負担）
+    const usdSection = (L: _Ledger) => {
+      const _part = !!L.is_partial;
+      const u = (n?: number) => fmtUsdCents(n ?? 0);
+      const rows = (L.rows || []).map((r) => {
+        if (r.is_partial) {
+          const d = t.dash;
+          return `<tr><td>${periodLabel}</td><td class="num">${(r.order_count ?? 0).toLocaleString('ja-JP')}</td><td class="num">${u(r.gross_minor)}</td><td class="num">−${u(r.stripe_fee_minor)}</td><td class="num">−${u(r.our_fee_minor)}</td><td class="num">${u(r.after_fee_minor)}</td><td class="num">${d}</td><td class="num">${d}</td><td>${d}</td><td>${d}</td><td class="num">${d}</td><td>${d}</td></tr>`;
+        }
+        const state = r.is_provisional ? t.stateProvisional : (r.is_transfer ? (r.transfer_done ? t.statePaidUsd : t.stateScheduledUsd) : t.stateCarried);
+        const willPay = r.is_transfer || (r.is_provisional && (r.running_total_minor ?? 0) >= 50000);
+        const amtCell = willPay ? u(r.is_transfer ? r.transfer_minor : r.running_total_minor) : '—';
+        const feeCell = willPay ? t.remitFeeActual : '—';
+        const dateCell = r.pay_date || (willPay ? _nextMonthEnd(r.month) : '—');
+        return `<tr><td>${ymL(r.month)}</td><td class="num">${(r.order_count ?? 0).toLocaleString('ja-JP')}</td><td class="num">${u(r.gross_minor)}</td><td class="num">−${u(r.stripe_fee_minor)}</td><td class="num">−${u(r.our_fee_minor)}</td><td class="num">${u(r.after_fee_minor)}</td><td class="num">${u(r.carried_in_minor)}</td><td class="num">${u(r.running_total_minor)}</td><td>${state}</td><td>${feeCell}</td><td class="num strong">${amtCell}</td><td>${dateCell}</td></tr>`;
+      }).join('');
+      const machines = L.machines || [];
+      const mrows = machines.map((m) => `<tr><td>${esc(m.device_name || m.device_id)}</td><td class="num strong">${u(m.qr_minor)}</td></tr>`).join('');
+      const mtotal = machines.reduce((a, m) => a + (m.qr_minor || 0), 0);
+      const machineTable = machines.length
+        ? `<div class="mtitle">${t.machineQrBreakdown}</div><table class="mtbl"><thead><tr><th>${t.colMachine}</th><th class="num">${t.colQrSales}</th></tr></thead><tbody>${mrows}<tr class="mtot"><td>${t.totalMachines(machines.length)}</td><td class="num strong">${u(mtotal)}</td></tr></tbody></table>`
+        : '';
+      const nameHtml = isSuper
+        ? `<span class="rcpt" contenteditable="true" spellcheck="false">${esc(L.customer_name || L.customer_id)}</span>${t.honorific}`
+        : `${esc(L.customer_name || L.customer_id)}${t.honorific}`;
+      const sumHtml = (isCustomerScope && !_part)
+        ? `<div class="sum"><div>${t.transferredTotalUsd}<strong>${u(L.total_transferred_minor)}</strong></div>${(L.total_scheduled_minor ?? 0) > 0 ? `<div>${t.scheduledTotalUsd}<strong>${u(L.total_scheduled_minor)}</strong></div>` : ''}<div>${t.outstandingCarryUsd}<strong>${u(L.outstanding_carry_minor)}</strong></div></div>`
+        : '';
+      return `<div class="stmt"><div class="head"><div><div class="title">${t.statementTitleUsd}</div><div class="sub">${nameHtml}<br>${t.issuedAt(issued)}</div>${condLine}</div><div class="corp">${t.companyName}<br>${t.payoutSubUsd}<br>${t.invoiceNo}</div></div><div class="note">${t.payoutNoteUsd}</div><table><thead><tr><th>${_part ? t.colTargetPeriod : t.colTargetMonth}</th><th class="num">${t.colOrderCount}</th><th class="num">${t.colTargetSales}</th><th class="num">${t.colStripeFee}</th><th class="num">${t.colOurFee}</th><th class="num">${t.colAfterFee}</th><th class="num">${t.colCarried}</th><th class="num">${t.colRunning}</th><th>${t.colStatus}</th><th>${t.colRemitFee}</th><th class="num">${t.colPayoutUsd}</th><th>${t.colPayDateUsd}</th></tr></thead><tbody>${rows || `<tr><td colspan="12" style="text-align:center;color:#999;">${t.noTargetData}</td></tr>`}</tbody></table>${_part ? `<div class="pnote">${t.partialNoteUsd}</div>` : ''}${sumHtml}${machineTable}</div>`;
+    };
     const sections = ledgers.map((L) => {
+      if (L.currency === 'usd') return usdSection(L);
       const _part = !!L.is_partial;
       const rows = (L.rows || []).map((r) => {
         // ★S244: 日単位絞込の行は、繰越・累計・状態・振込関連を算出していないため「—」表示
@@ -755,7 +856,10 @@ ${narrowBlock}
           <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
           <div className="text-sm leading-relaxed">
             <span className="font-medium text-red-600 dark:text-red-400">
-              {t.undispensedBanner(undispensed.count.toLocaleString(), fmtYen(undispensed.yen))}
+              {t.undispensedBanner(undispensed.count.toLocaleString(),
+                (undispensed.usd ?? 0) > 0
+                  ? (undispensed.yen > 0 ? `${fmtYen(undispensed.yen)}・${fmtUsdCents(undispensed.usd ?? 0)}` : fmtUsdCents(undispensed.usd ?? 0))
+                  : fmtYen(undispensed.yen))}
             </span>
             <span className="ml-1 text-xs text-muted-foreground">
               {t.undispensedHint}
@@ -804,6 +908,8 @@ ${narrowBlock}
               totalYen={summary.today.total_yen}
               cashYen={summary.today.cash_yen}
               qrYen={summary.today.qr_yen}
+              usdMinor={summary.today.qr_usd_minor ?? 0}
+              usOnly={usOnly}
               accentClass="text-primary"
             />
             <MedalCard
@@ -820,6 +926,8 @@ ${narrowBlock}
               totalYen={summary.cumulative.total_yen}
               cashYen={summary.cumulative.cash_yen}
               qrYen={summary.cumulative.qr_yen}
+              usdMinor={summary.cumulative.qr_usd_minor ?? 0}
+              usOnly={usOnly}
               accentClass="text-sky-400"
             />
             <MedalCard
@@ -993,8 +1101,16 @@ ${narrowBlock}
                           : <span className="text-muted-foreground">—</span>}
                       </td>
                       <td className="text-right tabular-nums py-1.5 px-3 text-amber-500">{r.cash_total > 0 ? fmtYen(r.cash_total) : '—'}</td>
-                      <td className="text-right tabular-nums py-1.5 px-3 text-emerald-500">{(r.qr_total ?? 0) > 0 ? fmtYen(r.qr_total ?? 0) : '—'}</td>
-                      <td className="text-right tabular-nums py-1.5 pl-3 font-semibold">{fmtYen(r.total_sales ?? (r.cash_total + (r.qr_total ?? 0)))}</td>
+                      <td className="text-right tabular-nums py-1.5 px-3 text-emerald-500">
+                        {usOnly ? ((r.qr_usd_minor ?? 0) > 0 ? fmtUsdCents(r.qr_usd_minor ?? 0) : '—') : <>
+                        {(r.qr_total ?? 0) > 0 || !(r.qr_usd_minor ?? 0) ? ((r.qr_total ?? 0) > 0 ? fmtYen(r.qr_total ?? 0) : '—') : null}
+                        {(r.qr_usd_minor ?? 0) > 0 && <div>{fmtUsdCents(r.qr_usd_minor ?? 0)}</div>}</>}
+                      </td>
+                      <td className="text-right tabular-nums py-1.5 pl-3 font-semibold">
+                        {usOnly || ((r.qr_usd_minor ?? 0) > 0 && !(r.total_sales ?? (r.cash_total + (r.qr_total ?? 0))))
+                          ? fmtUsdCents(r.qr_usd_minor ?? 0)
+                          : <>{fmtYen(r.total_sales ?? (r.cash_total + (r.qr_total ?? 0)))}{(r.qr_usd_minor ?? 0) > 0 && <div>{fmtUsdCents(r.qr_usd_minor ?? 0)}</div>}</>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1022,7 +1138,7 @@ ${narrowBlock}
                   <div className="tabular-nums text-sm font-medium">
                     {e.kind === 'token'
                       ? <span className="inline-flex items-center gap-1"><Coins className="h-3 w-3 text-amber-400" />{e.token_count} {t.tokenUnit}</span>
-                      : <span className={e.is_undispensed ? 'text-red-600 dark:text-red-400' : undefined}>{fmtYen(e.amount_yen ?? 0)}</span>}
+                      : <span className={e.is_undispensed ? 'text-red-600 dark:text-red-400' : undefined}>{eventAmount(e)}</span>}
                   </div>
                   <div className="mt-1 text-xs">
                     {e.is_undispensed
@@ -1087,7 +1203,7 @@ ${narrowBlock}
                 <TableCell className="text-right tabular-nums text-sm font-medium">
                   {e.kind === 'token'
                     ? <span className="inline-flex items-center gap-1"><Coins className="h-3 w-3 text-amber-400" />{e.token_count} {t.tokenUnit}</span>
-                    : <span className={e.is_undispensed ? 'text-red-600 dark:text-red-400' : undefined}>{fmtYen(e.amount_yen ?? 0)}</span>}
+                    : <span className={e.is_undispensed ? 'text-red-600 dark:text-red-400' : undefined}>{eventAmount(e)}</span>}
                 </TableCell>
                 <TableCell className="text-xs">
                   {e.is_undispensed

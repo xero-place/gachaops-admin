@@ -568,4 +568,6 @@ export interface SalesEvent {
   is_undispensed?: boolean;   // ★P1: 未排出(課金済み・排出なし)。QR(キャッシュレス)のみ
   payment_provider?: string | null;  // storegroup2: QRのPSP種別(paypay/veritrans/paypal/stripe/square)。cash/tokenはnull
   group_names?: string[];     // storegroup: 端末が所属するグループ名(複数可)
+  currency?: 'jpy' | 'usd';   // S409d: ドルの行は usd（金額は amount_minor のセント）
+  amount_minor?: number | null;
 }

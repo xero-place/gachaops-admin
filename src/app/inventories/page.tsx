@@ -33,6 +33,7 @@ type Store = {
   name: string;
 };
 import { fmtRelative, fmtDate, fmtYen } from '@/lib/format';
+import { fmtUsdCents } from '@/lib/market';
 import {
   Select,
   SelectContent,
@@ -60,6 +61,7 @@ export default function InventoriesPage() {
     ts: string; device_id: string; device_name: string;
     kind: string; delta: number; payment_method: string | null;
     amount: number | null; note: string | null;
+    currency?: 'jpy' | 'usd'; amount_minor?: number | null;  // S409d: ドルの販売はセント
   };
   const [showHistory, setShowHistory] = useState(false);
   const [movements, setMovements] = useState<Movement[]>([]);
@@ -99,7 +101,10 @@ export default function InventoriesPage() {
     const dir = movSortDir === 'asc' ? 1 : -1;
     arr.sort((a, b) => {
       let av: number | string; let bv: number | string;
-      if (movSortKey === 'amount') { av = a.amount ?? -1; bv = b.amount ?? -1; }
+      if (movSortKey === 'amount') {
+        av = a.amount == null ? -1 : (a.currency === 'usd' ? (a.amount_minor ?? 0) : a.amount);
+        bv = b.amount == null ? -1 : (b.currency === 'usd' ? (b.amount_minor ?? 0) : b.amount);
+      }
       else if (movSortKey === 'payment_method') { av = a.payment_method ?? ''; bv = b.payment_method ?? ''; }
       else { av = a.ts; bv = b.ts; }
       if (av < bv) return -1 * dir;
@@ -321,7 +326,7 @@ export default function InventoriesPage() {
                           : m.payment_method ?? '—'}
                       </TableCell>
                       <TableCell className="text-right text-xs tabular-nums">
-                        {m.amount != null ? fmtYen(m.amount) : '—'}
+                        {m.amount != null ? (m.currency === 'usd' ? fmtUsdCents(m.amount_minor ?? 0) : fmtYen(m.amount)) : '—'}
                       </TableCell>
                     </TableRow>
                   ))}

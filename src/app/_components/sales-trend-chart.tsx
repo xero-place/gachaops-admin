@@ -24,7 +24,7 @@ const METRICS: { value: Metric; dataKey: string; unit: 'yen' | 'mai' }[] = [
   { value: 'medal', dataKey: 'medal_count', unit: 'mai' },
 ];
 
-export function SalesTrendChart({ data }: { data: SalesStat[] }) {
+export function SalesTrendChart({ data, usd = false }: { data: SalesStat[]; usd?: boolean }) {
   const t = usePageT(salesTrendDict);
   const [metric, setMetric] = useState<Metric>('total');
   const conf = METRICS.find((m) => m.value === metric) ?? METRICS[0];
@@ -76,7 +76,7 @@ export function SalesTrendChart({ data }: { data: SalesStat[] }) {
               axisLine={false}
               allowDecimals={false}
               tickFormatter={(v: number) =>
-                isYen ? '¥' + (v / 1000).toFixed(0) + 'k' : String(v)
+                isYen ? (usd ? '$' + v.toLocaleString('en-US') : '¥' + (v / 1000).toFixed(0) + 'k') : String(v)
               }
             />
             <Tooltip
@@ -87,7 +87,7 @@ export function SalesTrendChart({ data }: { data: SalesStat[] }) {
                 fontSize: '12px',
               }}
               formatter={(v: number) => [
-                isYen ? `¥${v.toLocaleString()}` : t.medalUnit(v.toLocaleString()),
+                isYen ? (usd ? '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : `¥${v.toLocaleString()}`) : t.medalUnit(v.toLocaleString()),
                 metricLabel(conf.value),
               ]}
               labelFormatter={(l) => t.dateLabel(String(l))}
