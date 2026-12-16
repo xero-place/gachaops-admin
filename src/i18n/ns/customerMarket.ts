@@ -29,6 +29,7 @@ export const customerMarketDict = {
     saved: "保存しました",
     loadFailed: "読み込めませんでした",
     usLabel: "米国",
+    contact: "問い合わせ先",
   },
   en: {
     title: "Country and payout route",
@@ -59,5 +60,6 @@ export const customerMarketDict = {
     saved: "Saved",
     loadFailed: "Could not load",
     usLabel: "US",
+    contact: "Contact email",
   },
 } as const;

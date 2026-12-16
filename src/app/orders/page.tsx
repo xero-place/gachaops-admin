@@ -33,7 +33,7 @@ import { Label } from '@/components/ui/label';
 import { OrderStatusBadge } from '@/components/domain/status-badges';
 import { api } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
-import { fmtYen, fmtDate } from '@/lib/format';
+import { fmtYen, fmtDate, fmtOrderAmount } from '@/lib/format';
 import { Search, Receipt, RotateCcw } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
@@ -472,7 +472,7 @@ export default function OrdersPage() {
                   <div className="text-[10.5px] text-muted-foreground">{o.device_name}</div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="tabular-nums text-sm font-medium">{fmtYen(o.amount_yen)}</div>
+                  <div className="tabular-nums text-sm font-medium">{fmtOrderAmount(o)}</div>
                   <div className="mt-1">{renderStatus(o)}</div>
                 </div>
               </div>
@@ -527,7 +527,7 @@ export default function OrdersPage() {
                   <div className="text-[10.5px] text-muted-foreground">{o.device_name}</div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums text-sm font-medium">
-                  {fmtYen(o.amount_yen)}
+                  {fmtOrderAmount(o)}
                 </TableCell>
                 <TableCell className="text-xs">
                   <div>{providerLabel(o.payment_provider, t)}</div>
@@ -603,7 +603,7 @@ export default function OrdersPage() {
               <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1">
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{pendingTarget.id}</span></div>
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldMachine}</span><span className="min-w-0 text-right">{pendingTarget.device_name}</span></div>
-                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums">{fmtYen(pendingTarget.amount_yen)}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums">{fmtOrderAmount(pendingTarget)}</span></div>
               </div>
               <ol className="space-y-3 text-[13px]">
                 <li className="flex gap-3">
@@ -673,7 +673,7 @@ export default function OrdersPage() {
               <div className="rounded-md border bg-muted/40 p-3 space-y-1 text-xs">
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{refundTarget.id}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldProduct}</span><span>{refundTarget.product_name}</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums font-medium">{fmtYen(refundTarget.amount_yen)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums font-medium">{fmtOrderAmount(refundTarget)}</span></div>
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldPaymentId}</span><span className="min-w-0 break-all text-right font-mono text-[10px]">{refundTarget.paypay_payment_id}</span></div>
               </div>
               <div className="space-y-2">

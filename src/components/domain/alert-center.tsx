@@ -5,7 +5,7 @@ import { Bell, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAdminAlerts, type AdminAlert } from '@/lib/use-admin-alerts';
 import { tokenStore } from '@/lib/token-store';
-import { fmtYen } from '@/lib/format';
+import { fmtYen, fmtOrderAmount } from '@/lib/format';
 import { usePageT } from '@/i18n/usePageT';
 import { alertCenterDict } from '@/i18n/ns/alertCenter';
 
@@ -189,7 +189,9 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
   const title = k?.title ?? t.fallbackTitle;
   const machine = str(p.device_name) || str(p.device_id);
   const customer = isOps ? str(p.customer_name) : '';
-  const amount = typeof p.amount_yen === 'number' ? fmtYen(p.amount_yen) : '';
+  const amount = p.currency === 'usd' && typeof p.amount_minor === 'number'
+    ? fmtOrderAmount({ amount_yen: 0, currency: 'usd', amount_minor: p.amount_minor })
+    : typeof p.amount_yen === 'number' ? fmtYen(p.amount_yen) : '';
   const orderId = str(p.order_id);
   const bar = alert.severity === 'critical' ? 'bg-red-600' : alert.severity === 'warning' ? 'bg-amber-600' : 'bg-gray-400';
 

@@ -351,6 +351,9 @@ export interface Order {
   pay_selected_at?: string | null;
   next_paid_order_id?: string | null;
   next_paid_at?: string | null;
+  /** S409b: 通貨。usd のとき amount_minor はセント（amount_yen は 0） */
+  currency?: string;
+  amount_minor?: number | null;
 }
 
 // ===== APK =====

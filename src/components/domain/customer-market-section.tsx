@@ -25,6 +25,7 @@ export type CustomerMarket = {
   livemode: boolean | null;
   verified_at: string | null;
   direct_fee_bp: number | null;
+  support_email: string | null;
 };
 
 function errText(e: unknown, fallback: string) {
@@ -50,6 +51,7 @@ function MarketSection({ customerId }: { customerId: string }) {
   const [pk, setPk] = useState('');
   const [rk, setRk] = useState('');
   const [fee, setFee] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState<'save' | 'verify' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -62,6 +64,7 @@ function MarketSection({ customerId }: { customerId: string }) {
     setPk(x.stripe_pk ?? '');
     setRk('');
     setFee(x.direct_fee_bp == null ? '' : String(x.direct_fee_bp / 100));
+    setEmail(x.support_email ?? '');
   };
 
   useEffect(() => {
@@ -87,6 +90,7 @@ function MarketSection({ customerId }: { customerId: string }) {
         stripe_pk: direct ? pk.trim() || null : null,
         stripe_rk: direct ? rk.trim() || null : null,
         direct_fee_bp: direct ? feeBp : null,
+        ...(region === 'us' ? { support_email: email.trim() || null } : {}),
       });
       apply(x);
       setNotice(t.saved);
@@ -113,6 +117,24 @@ function MarketSection({ customerId }: { customerId: string }) {
       <Choice label={t.region} value={region} onChange={(v) => setRegion(v as 'jp' | 'us')} options={[['jp', t.jp], ['us', t.us]]} />
       {region === 'us' && (
         <Choice label={t.route} value={route} onChange={(v) => setRoute(v as 'platform' | 'direct')} options={[['platform', t.platform], ['direct', t.direct]]} />
+      )}
+      {region === 'us' && (
+        <div className="space-y-1">
+          <div className="grid grid-cols-[6em_minmax(0,1fr)] items-center gap-3">
+            <span className="text-sm text-muted-foreground">{t.contact}</span>
+            <Input
+              type="email"
+              inputMode="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="gtchax@xeroplace.jp"
+              autoComplete="off"
+              spellCheck={false}
+              className="min-w-0"
+            />
+          </div>
+          {err('support_email')}
+        </div>
       )}
       {direct && (
         <div className="space-y-3">

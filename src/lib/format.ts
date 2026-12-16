@@ -15,6 +15,14 @@ export function fmtYen(amount: number): string {
   return '¥' + amount.toLocaleString('ja-JP');
 }
 
+// S409b: 注文の金額。ドルの注文（米国の台）はセントから $1.00 の形で出す。それ以外は fmtYen と同じ
+export function fmtOrderAmount(o: { amount_yen: number; currency?: string | null; amount_minor?: number | null }): string {
+  if (o.currency === 'usd' && typeof o.amount_minor === 'number') {
+    return '$' + (o.amount_minor / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return fmtYen(o.amount_yen);
+}
+
 // 日時は、見ているパソコンの時刻の設定にかかわらず日本時間で出す
 const jstParts = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Tokyo',
