@@ -4,6 +4,7 @@
 // GET /devices/pay-summary（新しい読み取り専用 API）を1回だけ呼ぶ。失敗・未配備(404)なら null を返し、表示を出さない。
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { fmtUsdCents } from '@/lib/market';
 
 export interface PaySummary {
   device_id: string;
@@ -33,7 +34,7 @@ export function usePaySummary(): Record<string, PaySummary> | null {
   return map;
 }
 
-const yen = (n: number) => `${n.toLocaleString('ja-JP')}円`;
+const yenText = (n: number) => `${n.toLocaleString('ja-JP')}円`;
 
 function Word({ tone, children }: { tone: 'cash' | 'qr' | 'token' | 'none' | 'warn'; children: React.ReactNode }) {
   const cls = {
@@ -47,8 +48,9 @@ function Word({ tone, children }: { tone: 'cash' | 'qr' | 'token' | 'none' | 'wa
 }
 
 /** 例：「1回 400円　QR・現金なし」「1回 100円　現金・QR」「メダル」「料金未設定」 */
-export function PaySummaryText({ s, className, stacked = false }: { s: PaySummary | undefined; className?: string; stacked?: boolean }) {
+export function PaySummaryText({ s, className, stacked = false, usd = false }: { s: PaySummary | undefined; className?: string; stacked?: boolean; usd?: boolean }) {
   if (!s) return <span className={`text-muted-foreground ${className ?? ''}`}>—</span>;
+  const yen = (n: number) => (usd ? fmtUsdCents(n) : yenText(n));  // S409c: 米国の台はドル
   // S314: stacked=true は一覧用の2行表示（1行目=料金、2行目=支払い方法）。未指定なら従来どおり1行。
   if (stacked) {
     const price = s.price_per_draw != null

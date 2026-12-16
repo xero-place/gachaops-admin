@@ -3,6 +3,7 @@
 
 import { useEffect } from "react";
 import { useLocale } from "@/store/useLocale";
+import { fetchMyMarket } from "@/lib/market";
 
 /**
  * ログインユーザーの言語設定を読み込む初期化コンポーネント。
@@ -29,6 +30,22 @@ export function LocaleBootstrap({ userId }: { userId: string | null }) {
   useEffect(() => {
     loadForUser(userId);
   }, [userId, loadForUser]);
+
+  // S409c: 米国の顧客（代理操作を含む）は、まだ言語を選んでいなければ英語で始める。
+  //   一度選べば、その人の選択（日本語を含む）をそのまま使う。
+  const setLocale = useLocale((s) => s.setLocale);
+  useEffect(() => {
+    if (!userId || typeof window === "undefined") return;
+    const key = "gachaops.admin.locale." + userId;
+    try { if (window.localStorage.getItem(key)) return; } catch { return; }
+    let alive = true;
+    fetchMyMarket().then((m) => {
+      if (!alive || !m || m.region !== "us") return;
+      try { if (window.localStorage.getItem(key)) return; } catch { return; }
+      if (useLocale.getState().userId === userId) setLocale("en");
+    });
+    return () => { alive = false; };
+  }, [userId, setLocale]);
 
   // 選択中の言語に合わせてブラウザタブのタイトルと <html lang> を同期する。
   // （メタデータはサーバ側静的なので、クライアントで locale 反映する）

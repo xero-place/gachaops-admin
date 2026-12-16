@@ -21,6 +21,7 @@ import { Trash2, AlertTriangle, Loader2, Pencil, UserCog, CalendarX, Undo2 } fro
 import { usePageT } from '@/i18n/usePageT';
 import { customersDict } from '@/i18n/ns/customers';
 import { PendingCustomersSection } from '@/components/domain/pending-customers';
+import { startPrepareSession } from '@/lib/signup-admin';
 import { CustomerMarketSection } from '@/components/domain/customer-market-section';
 
 type CustomerRow = {
@@ -66,7 +67,17 @@ export default function CustomersPage() {
       );
       const list = Array.isArray(res) ? res : (res.items ?? []);
       if (list.length === 0) {
-        alert(t.noUsersToOperate);
+        // S409c: アカウントがまだ無い顧客（スクリプトで作った「米国テスト」など）は、
+        //   登録待ちの顧客と同じ「この顧客として準備する」の形で入る（隠しユーザ・ログイン不可・一覧に出ない）。
+        const name = customers.find((c) => c.id === cid)?.name ?? '';
+        try {
+          await startPrepareSession(cid, name);
+        } catch {
+          alert(t.noUsersToOperate);
+          return;
+        }
+        if (typeof window !== 'undefined') window.location.href = '/';
+        else router.replace('/');
         return;
       }
       // Prefer a lv2_admin; otherwise fall back to the first user.

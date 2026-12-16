@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/table';
 import { DeviceStatusBadge, TaskStatusBadge } from '@/components/domain/status-badges';
 import { PaySummaryText, usePaySummary } from '@/components/domain/pay-summary';
+import { useUsCustomerIds, fmtUsdCents, usdInputToCents, centsToUsdInput } from '@/lib/market';
 import { LiveControlSheet } from '@/components/domain/live-control-sheet';
 import { useLiveStore, applyOverridesToDevice } from '@/stores/live-control-store';
 import { fmtDate, fmtRelative, fmtYen } from '@/lib/format';
@@ -125,6 +126,7 @@ export default function DeviceDetailPage() {
   const [tab, setTab] = useState('overview');
   // S262r: 見出しの横に出す料金・支払いの短い表示（表示のみ・取れなければ出さない）
   const paySummary = usePaySummary();
+  const usIds = useUsCustomerIds();  // S409c: 米国の顧客の台は料金をドルで出す（中身はセント）
   // S262: ?tab=settings / ?tab=stock で開いたときは、そのタブを最初に表示する（ホームの「1回の価格を変える」など）
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab');
@@ -329,6 +331,7 @@ export default function DeviceDetailPage() {
   const [savingLocale, setSavingLocale] = useState(false);
   const [savingPulseUnit, setSavingPulseUnit] = useState(false);
   const [pulseUnitInput, setPulseUnitInput] = useState<string>('');
+  const [pulseUsd, setPulseUsd] = useState<string | null>(null);  // S409c: ドルで入れている途中の文字
 
   const handleQrToggle = async (next: boolean) => {
     setSavingQr(true);
@@ -525,6 +528,8 @@ export default function DeviceDetailPage() {
   const [effectPacks, setEffectPacks] = useState<GachaEffectPack[]>([]);
   const [curPool, setCurPool] = useState<GachaPool | null>(null);
   const [setPrice, setSetPrice] = useState('');
+  const [priceUsd, setPriceUsd] = useState<string | null>(null);  // S409c: ドルで入れている途中の文字
+  useEffect(() => { setPriceUsd(null); }, [curPool]);
   const [setPayQr, setSetPayQr] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
@@ -740,7 +745,7 @@ export default function DeviceDetailPage() {
           <Link href="/devices"><ArrowLeft className="h-3.5 w-3.5 mr-1" />{t.common.back}</Link>
         </Button>
         <DeviceStatusBadge status={detail.status} />
-        {paySummary && paySummary[detail.id] && <PaySummaryText s={paySummary[detail.id]} className="text-xs" />}
+        {paySummary && paySummary[detail.id] && <PaySummaryText s={paySummary[detail.id]} className="text-xs" usd={usIds.has(detail.customer_id)} />}
         <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
           <Button
             variant="default"
@@ -1156,7 +1161,8 @@ export default function DeviceDetailPage() {
                         const qrOn = !!detail.qr_enabled;
                         const priceUsed = acceptMode === 'cash' || qrOn;
                         const n = parseInt(setPrice, 10);
-                        const yen = Number.isFinite(n) && n > 0 ? `${n.toLocaleString('ja-JP')}円` : '—';
+                        const usd = usIds.has(detail.customer_id);
+                        const yen = Number.isFinite(n) && n > 0 ? (usd ? fmtUsdCents(n) : `${n.toLocaleString('ja-JP')}円`) : '—';
                         const head =
                           acceptMode === 'cash' && qrOn ? '現金 ＋ キャッシュレス決済（QR）'
                           : acceptMode === 'cash' ? '現金のみ（キャッシュレス決済は受け付けていません）'
@@ -1177,18 +1183,28 @@ export default function DeviceDetailPage() {
                               <span className={`text-sm font-bold ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{head}</span>
                             </div>
                             <div className="flex items-center gap-2">
+                              {usd ? (
+                                <div className={`flex w-40 items-center rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 ${priceUsed ? '' : 'opacity-60'}`}>
+                                  <span className="text-lg font-bold text-muted-foreground">$</span>
+                                  <input id="set-price" type="text" inputMode="decimal"
+                                    className={`ml-1 w-full min-w-0 bg-transparent text-lg font-bold outline-none ${priceUsed ? '' : 'text-muted-foreground'}`}
+                                    value={priceUsd ?? centsToUsdInput(setPrice)}
+                                    onChange={(e) => { setPriceUsd(e.target.value); setSetPrice(usdInputToCents(e.target.value)); }} />
+                                </div>
+                              ) : (
                               <input id="set-price" type="number" inputMode="numeric" min={1}
                                 className={`w-40 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
                                 value={setPrice} onChange={(e) => setSetPrice(e.target.value)} />
-                              <span className="text-sm text-muted-foreground">{t.pricing.pricePerPlay.suffix}</span>
+                              )}
+                              <span className="text-sm text-muted-foreground">{usd ? (locale === 'en' ? 'USD (per play)' : 'ドル（ハンドル1回ぶん）') : t.pricing.pricePerPlay.suffix}</span>
                             </div>
-                            {locale === 'en' && (
+                            {locale === 'en' && !usd && (
                               <div className="text-xs text-muted-foreground">≈ {formatPrice(parseInt(setPrice, 10) || 0)}</div>
                             )}
                             <p className={`text-sm ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{sub}</p>
                             {curPool && String(curPool.price_per_draw ?? '') !== setPrice && setPrice !== '' && (
                               <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                                まだ保存していません（いまの料金：{curPool.price_per_draw ?? '—'}円）。下の「保存する」を押すと変わります。マシン本体の設定も同じ金額にしてください。
+                                まだ保存していません（いまの料金：{curPool.price_per_draw == null ? '—' : usd ? fmtUsdCents(curPool.price_per_draw) : `${curPool.price_per_draw}円`}）。下の「保存する」を押すと変わります。マシン本体の設定も同じ金額にしてください。
                               </p>
                             )}
                           </div>
@@ -1264,17 +1280,28 @@ export default function DeviceDetailPage() {
                         {/* S183: 1パルス単価（円）— 運営専用。什器コインアクセプタ物理設定と一致必須。 */}
                         <div className="pt-2 space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium">{t.pricing.pulseUnit.label}</span>
+                            <span className="text-sm font-medium">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse' : '1パルス単価（ドル）') : t.pricing.pulseUnit.label}</span>
                             {savingPulseUnit && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
                           </div>
                           <div className="flex items-center gap-2">
+                            {usIds.has(detail.customer_id) ? (
+                              <div className="flex w-32 items-center rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm">
+                                <span className="text-muted-foreground">$</span>
+                                <input type="text" inputMode="decimal" className="ml-1 w-full min-w-0 bg-transparent outline-none"
+                                  value={pulseUsd ?? centsToUsdInput(pulseUnitInput === '' ? (detail.pulse_unit_yen ?? 100) : pulseUnitInput)}
+                                  disabled={savingPulseUnit}
+                                  onChange={(e) => { setPulseUsd(e.target.value); setPulseUnitInput(usdInputToCents(e.target.value) || 'x'); }}
+                                  onBlur={() => { void handlePulseUnitSave(); setPulseUsd(null); }} />
+                              </div>
+                            ) : (
                             <input type="number" inputMode="numeric" min={1}
                               className="w-32 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
                               value={pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput}
                               disabled={savingPulseUnit}
                               onChange={(e) => setPulseUnitInput(e.target.value)}
                               onBlur={() => void handlePulseUnitSave()} />
-                            <span className="text-sm text-muted-foreground">{t.pricing.pulseUnit.suffix}</span>
+                            )}
+                            <span className="text-sm text-muted-foreground">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse (staff only)' : 'ドル ／ 1パルス（運営専用）') : t.pricing.pulseUnit.suffix}</span>
                           </div>
                           {(() => {
                             const unit = parseInt(pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput, 10);
@@ -1288,7 +1315,9 @@ export default function DeviceDetailPage() {
                             const over9 = pulses > 9;
                             return (
                               <div className="text-xs space-y-0.5">
-                                <p className="text-muted-foreground">{price}{t.pricing.pulseUnit.exampleMid}{unit}{t.pricing.pulseUnit.exampleTail}{pulses}{t.pricing.pulseUnit.pulseWord}</p>
+                                <p className="text-muted-foreground">{usIds.has(detail.customer_id)
+                                  ? `${fmtUsdCents(price)} ÷ ${fmtUsdCents(unit)} = ${pulses}${t.pricing.pulseUnit.pulseWord}`
+                                  : <>{price}{t.pricing.pulseUnit.exampleMid}{unit}{t.pricing.pulseUnit.exampleTail}{pulses}{t.pricing.pulseUnit.pulseWord}</>}</p>
                                 {over9 && <p className="text-red-600 dark:text-red-400">{t.pricing.pulseUnit.warnOver9}</p>}
                                 {indivisible && <p className="text-amber-600 dark:text-amber-400">{t.pricing.pulseUnit.warnIndivisible}</p>}
                               </div>

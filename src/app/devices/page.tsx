@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { PaySummaryText, usePaySummary } from '@/components/domain/pay-summary';
+import { useUsCustomerIds } from '@/lib/market';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Volume2, Search, Zap, Undo2, X, Loader2, Plus, ExternalLink, CalendarClock, Pencil } from 'lucide-react';
 import {
@@ -71,6 +72,7 @@ export default function DevicesPage() {
   const [latestApkCode, setLatestApkCode] = useState<number | null>(null);  // 最新APKのversionCode(最大)
   // S262r: 料金・支払い（新しい読み取り専用API。取れなければ列ごと隠す）
   const paySummary = usePaySummary();
+  const usIds = useUsCustomerIds();  // S409c
 
   useEffect(() => {
     let cancelled = false;
@@ -477,7 +479,7 @@ export default function DevicesPage() {
                   <div className="mt-1 text-[11px] text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</div>
                 </TableCell>
                 {paySummary && (
-                  <TableCell className="text-xs"><PaySummaryText s={paySummary[d.id]} stacked /></TableCell>
+                  <TableCell className="text-xs"><PaySummaryText s={paySummary[d.id]} stacked usd={usIds.has(d.customer_id)} /></TableCell>
                 )}
                 {/* S147c: モード列セル非表示（ヘッダーと対応）。発送後ルート1で復活。
                 <TableCell>
