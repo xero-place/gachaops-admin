@@ -21,7 +21,7 @@ export const loginDict = {
     codeSent: "A verification code was sent to your email. Enter it within 10 minutes.",
     enter2fa: "Please enter your 2FA code",
     loginFailed: "Login failed",
-    adminLogin: "Admin console login",
+    adminLogin: "Admin Console login",
     email: "Email address",
     password: "Password",
     twoFaCode: "2FA code (6 digits)",
@@ -29,6 +29,6 @@ export const loginDict = {
     loggingIn: "Logging in...",
     confirmCode: "Verify code",
     login: "Log in",
-    footer: "© 2026 Xero Place Inc. · GTCHA X Admin Console",
+    footer: "© 2026 Xero Place Co.,Ltd. · GTCHA X Admin Console",
   },
 } as const;

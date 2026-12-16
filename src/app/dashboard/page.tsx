@@ -151,12 +151,14 @@ export default function DashboardPage() {
           icon={<Coins className="h-4 w-4" />}
         />
         )}
+        {!usOnly && (
         <KpiCard
           label={t.medalCount}
           value={t.medalUnit(overview.medal_count_today)}
           deltaLabel={t.medalDelta}
           icon={<HandCoins className="h-4 w-4" />}
         />
+        )}
       </div>
 
       <Card className="mb-6">

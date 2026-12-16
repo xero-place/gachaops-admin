@@ -102,7 +102,7 @@ export function CustomerHome() {
             <StatTile label={t.offline} value={offline} unit={t.unitMachine} href="/devices" />
             {usCustomer
               ? <StatTile label={t.salesToday} value={ov ? fmtUsdCents(ov.qr_revenue_today_usd_minor ?? 0) : null} unit="" href="/sales-events" />
-              : <StatTile label={t.salesToday} value={revenue} unit={t.unitYen} href="/sales-events" />}
+              : <StatTile label={t.salesToday} value={revenue !== null && t.yenBefore ? `¥${revenue}` : revenue} unit={t.unitYen} href="/sales-events" />}
           </div>
         </Panel>
       )}

@@ -27,8 +27,17 @@ import { salesEventsDict } from '@/i18n/ns/salesEvents';
 
 interface CustomerLite { id: string; name: string }
 interface DeviceLite { id: string; name: string; customer_id?: string }
-interface StoreLite { id: string; name: string }
-interface GroupLite { id: string; name: string }
+interface StoreLite { id: string; name: string; customer_id?: string }
+interface GroupLite { id: string; name: string; customer_id?: string }
+
+// 明細書・レポートの日付（2027-01-31 → 2027年1月31日 ／ Jan 31, 2027）
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function dayLabel(v: string, lang: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
+  if (!m) return v;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  return lang === 'ja' ? `${y}年${mo}月${d}日` : `${MONTHS_EN[mo - 1]} ${d}, ${y}`;
+}
 
 interface SummaryBucket {
   cash_yen: number;
@@ -283,8 +292,16 @@ export default function SalesEventsPage() {
       const cid = devices.find((d) => d.id === effectiveDeviceId)?.customer_id;
       return !!cid && usc.ids.has(cid);
     }
+    if (storeFilter !== 'all') {
+      const cid = stores.find((s) => s.id === storeFilter)?.customer_id;
+      return !!cid && usc.ids.has(cid);
+    }
+    if (groupFilter !== 'all') {
+      const cid = groups.find((g) => g.id === groupFilter)?.customer_id;
+      return !!cid && usc.ids.has(cid);
+    }
     return false;
-  }, [usc, isSuper, customerFilter, effectiveDeviceId, devices]);
+  }, [usc, isSuper, customerFilter, effectiveDeviceId, devices, storeFilter, stores, groupFilter, groups]);
 
   // ── 売上リセット（運営 lv1_super 専用・破壊的）──
   type ResetResult = { deleted_draws: number; deleted_orders: number; deleted_coin_events: number; machines_reset: number };
@@ -544,7 +561,7 @@ export default function SalesEventsPage() {
     const storeName = storeFilter === 'all' ? '' : (stores.find((s) => s.id === storeFilter)?.name ?? storeFilter);
     const machineName = effectiveDeviceId ? (devices.find((d) => d.id === effectiveDeviceId)?.name ?? effectiveDeviceId) : '';
     const kindLabel = kindFilter === 'all' ? '' : (kindFilter === 'qr' ? t.kindQr : kindFilter === 'cash' ? t.kindCash : kindFilter === 'token' ? t.kindMedal : kindFilter);
-    const periodLabel = (dateFrom || dateTo) ? t.periodRange(dateFrom || t.dash, dateTo || t.dash) : t.allPeriod;
+    const periodLabel = (dateFrom || dateTo) ? t.periodRange(dateFrom ? dayLabel(dateFrom, t.htmlLang) : t.dash, dateTo ? dayLabel(dateTo, t.htmlLang) : t.dash) : t.allPeriod;
     const issued = new Date().toLocaleString(t.dateLocale, { timeZone: 'Asia/Tokyo' });
     const yen = (n: number) => '¥' + (n ?? 0).toLocaleString('ja-JP');
     const usd = (n: number) => fmtUsdCents(n ?? 0);
@@ -615,7 +632,7 @@ export default function SalesEventsPage() {
         // S409d: 米国の顧客・台だけ → ドルで（現金は無い）
         const rowsU = rowsSrc.filter((d) => (d.qr_revenue_usd_minor || 0) > 0).map((d) => `
       <tr>
-        <td>${d.date}</td>
+        <td>${dayLabel(d.date, t.htmlLang)}</td>
         <td class="num">${usd(d.qr_revenue_usd_minor || 0)}</td>
         <td class="num strong">${usd(d.qr_revenue_usd_minor || 0)}</td>
       </tr>`).join('');
@@ -630,7 +647,7 @@ export default function SalesEventsPage() {
       const withUsd = tot.usd > 0;  // S409d: ドルがある期間だけ「ドル売上」の列を足す
       const rows = rowsSrc.map((d) => `
       <tr>
-        <td>${d.date}</td>
+        <td>${dayLabel(d.date, t.htmlLang)}</td>
         <td class="num">${yen(d.qr_revenue_yen)}</td>
         <td class="num">${yen(d.cash_revenue_yen)}</td>
         <td class="num strong">${yen(d.revenue_yen)}</td>
@@ -653,8 +670,9 @@ export default function SalesEventsPage() {
 
     const html = `<!DOCTYPE html>
 <html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${t.reportTitle}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  * { font-family: "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN", sans-serif; box-sizing: border-box; }
+  * { font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif; box-sizing: border-box; }
   body { margin: 0; padding: 32px 36px; color: #1a1a1a; font-size: 12px; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #c0392b; padding-bottom: 12px; margin-bottom: 20px; }
   .head .title { font-size: 20px; font-weight: 700; }
@@ -702,7 +720,7 @@ export default function SalesEventsPage() {
 ${narrowBlock}
 
   <div class="foot">${t.reportFoot}</div>
-  <script>window.onload = function() { setTimeout(function(){ window.print(); }, 300); };</script>
+  <script>window.onload = function() { var r = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve(); r.then(function(){ setTimeout(function(){ window.print(); }, 300); }); };</script>
 </body></html>`;
 
     const w = window.open('', '_blank');
@@ -743,7 +761,7 @@ ${narrowBlock}
     const groupName = groupFilter === 'all' ? '' : (groups.find((g) => g.id === groupFilter)?.name ?? groupFilter);
     const storeName = storeFilter === 'all' ? '' : (stores.find((s) => s.id === storeFilter)?.name ?? storeFilter);
     const machineName = effectiveDeviceId ? (devices.find((d) => d.id === effectiveDeviceId)?.name ?? effectiveDeviceId) : '';
-    const periodLabel = (dateFrom || dateTo) ? t.periodRange(dateFrom || t.dash, dateTo || t.dash) : t.allPeriod;
+    const periodLabel = (dateFrom || dateTo) ? t.periodRange(dateFrom ? dayLabel(dateFrom, t.htmlLang) : t.dash, dateTo ? dayLabel(dateTo, t.htmlLang) : t.dash) : t.allPeriod;
     const condParts: string[] = [];
     void groupName; // グループは振込明細に記載しない（顧客/店舗/マシンのみ）
     if (storeName) condParts.push(t.condStore(esc(storeName)));
@@ -772,7 +790,7 @@ ${narrowBlock}
         const willPay = r.is_transfer || (r.is_provisional && (r.running_total_minor ?? 0) >= 50000);
         const amtCell = willPay ? u(r.is_transfer ? r.transfer_minor : r.running_total_minor) : '—';
         const feeCell = willPay ? t.remitFeeActual : '—';
-        const dateCell = r.pay_date || (willPay ? _nextMonthEnd(r.month) : '—');
+        const dateCell = `<span style="white-space:nowrap">${dayLabel(r.pay_date || (willPay ? _nextMonthEnd(r.month) : '—'), t.htmlLang)}</span>`;
         return `<tr><td>${ymL(r.month)}</td><td class="num">${(r.order_count ?? 0).toLocaleString('ja-JP')}</td><td class="num">${u(r.gross_minor)}</td><td class="num">−${u(r.stripe_fee_minor)}</td><td class="num">−${u(r.our_fee_minor)}</td><td class="num">${u(r.after_fee_minor)}</td><td class="num">${u(r.carried_in_minor)}</td><td class="num">${u(r.running_total_minor)}</td><td>${state}</td><td>${feeCell}</td><td class="num strong">${amtCell}</td><td>${dateCell}</td></tr>`;
       }).join('');
       const machines = L.machines || [];
@@ -803,7 +821,7 @@ ${narrowBlock}
         const willPay = r.is_transfer || (r.is_provisional && (r.running_total_yen ?? 0) >= 10000);
         const feeCell = willPay ? yen(r.is_transfer ? r.transfer_fee_yen : 200) : '—';
         const amtCell = willPay ? yen(r.is_transfer ? r.transfer_yen : ((r.running_total_yen ?? 0) - 200)) : '—';
-        const dateCell = r.pay_date || (willPay ? _nextMonthEnd(r.month) : '—');
+        const dateCell = `<span style="white-space:nowrap">${dayLabel(r.pay_date || (willPay ? _nextMonthEnd(r.month) : '—'), t.htmlLang)}</span>`;
         return `<tr><td>${ymL(r.month)}</td><td class="num">${(r.order_count ?? 0).toLocaleString('ja-JP')}</td><td class="num">${yen(r.gross_yen)}</td><td class="num">${yen(r.after_fee_yen)}</td><td class="num">${yen(r.carried_in_yen)}</td><td class="num">${yen(r.running_total_yen)}</td><td>${state}</td><td class="num">${feeCell}</td><td class="num strong">${amtCell}</td><td>${dateCell}</td></tr>`;
       }).join('');
       const machines = L.machines || [];
@@ -821,8 +839,8 @@ ${narrowBlock}
       return `<div class="stmt"><div class="head"><div><div class="title">${t.statementTitle}</div><div class="sub">${nameHtml}<br>${t.issuedAt(issued)}</div>${condLine}</div><div class="corp">${t.companyName}<br>${t.payoutSub}<br>${t.invoiceNo}</div></div><div class="note">${t.payoutNote}</div><table><thead><tr><th>${_part ? t.colTargetPeriod : t.colTargetMonth}</th><th class="num">${t.colOrderCount}</th><th class="num">${t.colTargetSales}</th><th class="num">${t.colAfterFee}</th><th class="num">${t.colCarried}</th><th class="num">${t.colRunning}</th><th>${t.colStatus}</th><th class="num">${t.colTransferFee}</th><th class="num">${t.colPayout}</th><th>${t.colPayDate}</th></tr></thead><tbody>${rows || `<tr><td colspan="10" style="text-align:center;color:#999;">${t.noTargetData}</td></tr>`}</tbody></table>${_part ? `<div class="pnote">${t.partialNote}</div>` : ''}${sumHtml}${machineTable}</div>`;
     }).join('');
     const toolbar = isSuper ? `<div class="toolbar no-print"><span>${t.toolbarNote}</span><button onclick="window.print()">${t.printSave}</button></div>` : '';
-    const autoPrint = isSuper ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},300);};</script>';
-    const html = `<!DOCTYPE html><html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${ledgers.every((L) => L.currency === 'usd') ? t.statementTitleUsd : t.statementTitle}</title><style>* { font-family: "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN", sans-serif; box-sizing: border-box; } body { margin:0; padding:28px 32px; color:#1a1a1a; font-size:12px; } .toolbar{position:sticky;top:0;background:#fff3cd;border:1px solid #ffe08a;padding:8px 12px;font-size:12px;margin-bottom:14px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:12px;} .toolbar button{font:inherit;padding:6px 14px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer;white-space:nowrap;} .rcpt{outline:none;border-bottom:1px dashed #c0392b;padding:0 3px;min-width:140px;display:inline-block;} .rcpt:focus{background:#fff7f5;} .stmt{page-break-after:always;} .stmt:last-of-type{page-break-after:auto;} .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c0392b;padding-bottom:12px;margin-bottom:14px;} .head .title{font-size:20px;font-weight:700;} .head .sub{font-size:12px;color:#333;margin-top:6px;line-height:1.7;} .head .cond{font-size:11px;color:#c0392b;margin-top:4px;} .head .corp{text-align:right;font-size:11px;color:#444;line-height:1.6;} .note{font-size:10.5px;color:#555;line-height:1.7;margin-bottom:12px;} .pnote{font-size:10.5px;color:#c0392b;line-height:1.7;margin:-2px 0 12px;padding:6px 8px;background:#fdf3f2;border-left:3px solid #c0392b;} table{width:100%;border-collapse:collapse;margin-bottom:10px;} th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;} th{background:#f5f5f5;font-weight:600;font-size:10.5px;} td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;} td.strong{font-weight:700;} .sum{display:flex;gap:28px;justify-content:flex-end;font-size:12px;margin-top:6px;} .mtitle{font-size:12px;font-weight:700;margin:14px 0 6px;padding-left:8px;border-left:4px solid #c0392b;} .mtbl{width:60%;} tr.mtot td{background:#fafafa;font-weight:700;border-top:2px solid #c0392b;} .foot{margin-top:20px;font-size:10px;color:#999;text-align:center;border-top:1px solid #eee;padding-top:8px;} @media print{body{padding:0;} .no-print{display:none!important;} .rcpt{border-bottom:none;} @page{margin:12mm;size:A4 landscape;}}</style></head><body>${toolbar}${sections}<div class="foot">${t.payoutFoot}</div>${autoPrint}</body></html>`;
+    const autoPrint = isSuper ? '' : '<script>window.onload=function(){var r=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();r.then(function(){setTimeout(function(){window.print();},300);});};</script>';
+    const html = `<!DOCTYPE html><html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${ledgers.every((L) => L.currency === 'usd') ? t.statementTitleUsd : t.statementTitle}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet"><style>* { font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif; box-sizing: border-box; } body { margin:0; padding:28px 32px; color:#1a1a1a; font-size:12px; } .toolbar{position:sticky;top:0;background:#fff3cd;border:1px solid #ffe08a;padding:8px 12px;font-size:12px;margin-bottom:14px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:12px;} .toolbar button{font:inherit;padding:6px 14px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer;white-space:nowrap;} .rcpt{outline:none;border-bottom:1px dashed #c0392b;padding:0 3px;min-width:140px;display:inline-block;} .rcpt:focus{background:#fff7f5;} .stmt{page-break-after:always;} .stmt:last-of-type{page-break-after:auto;} .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c0392b;padding-bottom:12px;margin-bottom:14px;} .head .title{font-size:20px;font-weight:700;} .head .sub{font-size:12px;color:#333;margin-top:6px;line-height:1.7;} .head .cond{font-size:11px;color:#c0392b;margin-top:4px;} .head .corp{text-align:right;font-size:11px;color:#444;line-height:1.6;} .note{font-size:10.5px;color:#555;line-height:1.7;margin-bottom:12px;} .pnote{font-size:10.5px;color:#c0392b;line-height:1.7;margin:-2px 0 12px;padding:6px 8px;background:#fdf3f2;border-left:3px solid #c0392b;} table{width:100%;border-collapse:collapse;margin-bottom:10px;} th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;} th{background:#f5f5f5;font-weight:600;font-size:10.5px;} td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;} td.strong{font-weight:700;} .sum{display:flex;gap:28px;justify-content:flex-end;font-size:12px;margin-top:6px;} .mtitle{font-size:12px;font-weight:700;margin:14px 0 6px;padding-left:8px;border-left:4px solid #c0392b;} .mtbl{width:60%;} tr.mtot td{background:#fafafa;font-weight:700;border-top:2px solid #c0392b;} .foot{margin-top:20px;font-size:10px;color:#999;text-align:center;border-top:1px solid #eee;padding-top:8px;} @media print{body{padding:0;} .no-print{display:none!important;} .rcpt{border-bottom:none;} @page{margin:12mm;size:A4 landscape;}}</style></head><body>${toolbar}${sections}<div class="foot">${t.payoutFoot}</div>${autoPrint}</body></html>`;
     const w = window.open('', '_blank');
     if (!w) { window.alert(t.popupBlocked); return; }
     w.document.write(html); w.document.close();
@@ -902,7 +920,7 @@ ${narrowBlock}
       {summaryOpen && (
         <>
           {/* 本日 */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <div className={`grid grid-cols-1 ${usOnly ? '' : 'sm:grid-cols-2 '}gap-3 mb-3`}>
             <SalesCard
               label={t.cardSales} badge={t.cardToday} badgeClass={badgeToday}
               totalYen={summary.today.total_yen}
@@ -912,13 +930,15 @@ ${narrowBlock}
               usOnly={usOnly}
               accentClass="text-primary"
             />
+            {!usOnly && (
             <MedalCard
               label={t.cardMedalCount} badge={t.cardToday} badgeClass={badgeToday}
               count={summary.today.medal_count}
             />
+            )}
           </div>
           {/* 累計 */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+          <div className={`grid grid-cols-1 ${usOnly ? '' : 'sm:grid-cols-2 '}gap-3 mb-5`}>
             <SalesCard
               label={t.cardPeriodSales}
               badge={(dateFrom || dateTo) ? t.periodRange(dateFrom || t.rangeFirst, dateTo || t.rangeNow) : t.allPeriod}
@@ -930,12 +950,14 @@ ${narrowBlock}
               usOnly={usOnly}
               accentClass="text-sky-400"
             />
+            {!usOnly && (
             <MedalCard
               label={t.cardMedalTotal}
               badge={(dateFrom || dateTo) ? t.periodRange(dateFrom || t.rangeFirst, dateTo || t.rangeNow) : t.allPeriod}
               badgeClass={badgeCumulative}
               count={summary.cumulative.medal_count}
             />
+            )}
           </div>
         </>
       )}

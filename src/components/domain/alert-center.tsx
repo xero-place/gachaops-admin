@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useAdminAlerts, type AdminAlert } from '@/lib/use-admin-alerts';
 import { tokenStore } from '@/lib/token-store';
 import { fmtYen, fmtOrderAmount } from '@/lib/format';
+import { fmtUsdCents } from '@/lib/market';
 import { usePageT } from '@/i18n/usePageT';
 import { alertCenterDict } from '@/i18n/ns/alertCenter';
 
@@ -198,7 +199,9 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
   let meta = [machine, amount].filter(Boolean).join('　');
   if (alert.kind === 'daily_undispensed_digest') {
     const n = Number(p.undispensed_count ?? 0);
-    const yen = fmtYen(Number(p.undispensed_yen ?? 0));
+    const yenN = Number(p.undispensed_yen ?? 0);
+    const usdN = Number(p.undispensed_usd_minor ?? 0);
+    const yen = usdN > 0 ? (yenN > 0 ? t.amountJoin(fmtYen(yenN), fmtUsdCents(usdN)) : fmtUsdCents(usdN)) : fmtYen(yenN);
     meta = isOps ? t.digestOps(n, yen) : t.digestCust(n, yen);
   } else if (alert.kind === 'low_stock') {
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
