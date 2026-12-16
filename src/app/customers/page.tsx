@@ -69,11 +69,16 @@ export default function CustomersPage() {
       if (list.length === 0) {
         // S409c: アカウントがまだ無い顧客（スクリプトで作った「米国テスト」など）は、
         //   登録待ちの顧客と同じ「この顧客として準備する」の形で入る（隠しユーザ・ログイン不可・一覧に出ない）。
+        //   国内の顧客は今までどおり（隠しユーザを作らない）。
+        if (!usIds.has(cid)) {
+          alert(t.noUsersToOperate);
+          return;
+        }
         const name = customers.find((c) => c.id === cid)?.name ?? '';
         try {
           await startPrepareSession(cid, name);
-        } catch {
-          alert(t.noUsersToOperate);
+        } catch (e) {
+          alert(e instanceof ApiError ? (e.problem.detail || e.problem.title || t.impersonateFailed) : t.impersonateFailed);
           return;
         }
         if (typeof window !== 'undefined') window.location.href = '/';

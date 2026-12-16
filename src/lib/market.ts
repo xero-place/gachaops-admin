@@ -19,21 +19,32 @@ export function fetchMyMarket(): Promise<MyMarket | null> {
   return p;
 }
 
-/** 米国の顧客の ID。読めなかったときは空（＝今までどおり円で出す）。 */
-export function useUsCustomerIds(): Set<string> {
-  const [ids, setIds] = useState<Set<string>>(new Set());
+export type UsCustomers = { ids: Set<string>; ready: boolean; failed: boolean };
+
+/** 米国の顧客の ID と、読み終わったか・読めなかったか。料金の入力は ready かつ失敗していないときだけ許す。 */
+export function useUsCustomers(): UsCustomers {
+  const [st, setSt] = useState<UsCustomers>({ ids: new Set(), ready: false, failed: false });
   useEffect(() => {
     let alive = true;
     if (tokenStore.getUser()?.role === 'lv1_super') {
       api.get<{ customer_id: string; region: string }[]>('/customer-markets')
-        .then((r) => { if (alive) setIds(new Set(r.filter((x) => x.region === 'us').map((x) => x.customer_id))); })
-        .catch(() => {});
+        .then((r) => { if (alive) setSt({ ids: new Set(r.filter((x) => x.region === 'us').map((x) => x.customer_id)), ready: true, failed: false }); })
+        .catch(() => { if (alive) setSt({ ids: new Set(), ready: true, failed: true }); });
     } else {
-      fetchMyMarket().then((m) => { if (alive && m && m.region === 'us') setIds(new Set([m.customer_id])); });
+      fetchMyMarket().then((m) => {
+        if (!alive) return;
+        if (m == null) { setSt({ ids: new Set(), ready: true, failed: true }); return; }
+        setSt({ ids: m.region === 'us' ? new Set([m.customer_id]) : new Set(), ready: true, failed: false });
+      });
     }
     return () => { alive = false; };
   }, []);
-  return ids;
+  return st;
+}
+
+/** 米国の顧客の ID だけ（表示用。読めなかったときは空＝円で出す）。 */
+export function useUsCustomerIds(): Set<string> {
+  return useUsCustomers().ids;
 }
 
 /** セント → $1,234.50 */

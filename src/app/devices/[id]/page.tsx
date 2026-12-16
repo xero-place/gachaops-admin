@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/table';
 import { DeviceStatusBadge, TaskStatusBadge } from '@/components/domain/status-badges';
 import { PaySummaryText, usePaySummary } from '@/components/domain/pay-summary';
-import { useUsCustomerIds, fmtUsdCents, usdInputToCents, centsToUsdInput } from '@/lib/market';
+import { useUsCustomers, fmtUsdCents, usdInputToCents, centsToUsdInput } from '@/lib/market';
 import { LiveControlSheet } from '@/components/domain/live-control-sheet';
 import { useLiveStore, applyOverridesToDevice } from '@/stores/live-control-store';
 import { fmtDate, fmtRelative, fmtYen } from '@/lib/format';
@@ -126,7 +126,9 @@ export default function DeviceDetailPage() {
   const [tab, setTab] = useState('overview');
   // S262r: 見出しの横に出す料金・支払いの短い表示（表示のみ・取れなければ出さない）
   const paySummary = usePaySummary();
-  const usIds = useUsCustomerIds();  // S409c: 米国の顧客の台は料金をドルで出す（中身はセント）
+  const usc = useUsCustomers();  // S409c: 米国の顧客の台は料金をドルで出す（中身はセント）
+  const usIds = usc.ids;
+  const priceLocked = !usc.ready || usc.failed;  // 円かドルか決まるまで料金は入れさせない
   // S262: ?tab=settings / ?tab=stock で開いたときは、そのタブを最初に表示する（ホームの「1回の価格を変える」など）
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab');
@@ -1192,12 +1194,15 @@ export default function DeviceDetailPage() {
                                     onChange={(e) => { setPriceUsd(e.target.value); setSetPrice(usdInputToCents(e.target.value)); }} />
                                 </div>
                               ) : (
-                              <input id="set-price" type="number" inputMode="numeric" min={1}
+                              <input id="set-price" type="number" inputMode="numeric" min={1} disabled={priceLocked}
                                 className={`w-40 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
                                 value={setPrice} onChange={(e) => setSetPrice(e.target.value)} />
                               )}
                               <span className="text-sm text-muted-foreground">{usd ? (locale === 'en' ? 'USD (per play)' : 'ドル（ハンドル1回ぶん）') : t.pricing.pricePerPlay.suffix}</span>
                             </div>
+                            {usc.failed && (
+                              <p className="text-xs font-bold text-amber-700 dark:text-amber-400">{locale === 'en' ? 'Could not load the country setting. Please reload the page.' : '国の設定を読めませんでした。ページを開き直してください。'}</p>
+                            )}
                             {locale === 'en' && !usd && (
                               <div className="text-xs text-muted-foreground">≈ {formatPrice(parseInt(setPrice, 10) || 0)}</div>
                             )}
@@ -1290,14 +1295,14 @@ export default function DeviceDetailPage() {
                                 <input type="text" inputMode="decimal" className="ml-1 w-full min-w-0 bg-transparent outline-none"
                                   value={pulseUsd ?? centsToUsdInput(pulseUnitInput === '' ? (detail.pulse_unit_yen ?? 100) : pulseUnitInput)}
                                   disabled={savingPulseUnit}
-                                  onChange={(e) => { setPulseUsd(e.target.value); setPulseUnitInput(usdInputToCents(e.target.value) || 'x'); }}
+                                  onChange={(e) => { setPulseUsd(e.target.value); setPulseUnitInput(usdInputToCents(e.target.value)); }}
                                   onBlur={() => { void handlePulseUnitSave(); setPulseUsd(null); }} />
                               </div>
                             ) : (
                             <input type="number" inputMode="numeric" min={1}
                               className="w-32 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
                               value={pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput}
-                              disabled={savingPulseUnit}
+                              disabled={savingPulseUnit || priceLocked}
                               onChange={(e) => setPulseUnitInput(e.target.value)}
                               onBlur={() => void handlePulseUnitSave()} />
                             )}
