@@ -418,7 +418,7 @@ export default function OrdersPage() {
                     return (
                     <TableRow key={`${c.customer_id}-${c.currency ?? 'jpy'}`}>
                       <TableCell className="text-xs">{c.customer_name || c.customer_id}</TableCell>
-                      <TableCell className="text-right text-xs tabular-nums">{u ? '5.6%＋3%' : c.fee_pcts.map(fmtPct).join(' → ')}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{u ? t.usdFeeRate : c.fee_pcts.map(fmtPct).join(' → ')}</TableCell>
                       <TableCell className="text-right text-xs tabular-nums">{c.order_count.toLocaleString('ja-JP')}</TableCell>
                       <TableCell className="text-right text-xs tabular-nums">{m(c.gross_yen, c.gross_minor)}</TableCell>
                       <TableCell className="text-right text-xs tabular-nums">{m(c.customer_fee_yen, c.customer_fee_minor)}</TableCell>
@@ -883,9 +883,9 @@ function KpiCell({ label, value, accent, sub }: { label: string; value: string; 
       <div className={`text-xl font-semibold tabular-nums mt-1 ${c}`}>{value}</div>
       {sub && (
         // S409d: 円の下に小さくドル
-        <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">{sub.label}</span>
-          <span className="tabular-nums font-semibold">{sub.value}</span>
+        <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+          <span className="text-muted-foreground whitespace-nowrap">{sub.label}</span>
+          <span className="tabular-nums font-semibold whitespace-nowrap">{sub.value}</span>
         </div>
       )}
     </div>

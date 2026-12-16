@@ -603,7 +603,7 @@ export default function SalesEventsPage() {
     </table>`;
     };
     const narrowName = [storeName, groupName, machineName, kindLabel, providerName].filter(Boolean).map((x) => esc(x)).join(' ＋ ');
-    const dailyTable = (rowsSrc: typeof daily) => {
+    const dailyTable = (rowsSrc: typeof daily, usdOnly: boolean) => {
       const tot = rowsSrc.reduce((a, d) => ({
         qr: a.qr + (d.qr_revenue_yen || 0),
         cash: a.cash + (d.cash_revenue_yen || 0),
@@ -611,7 +611,7 @@ export default function SalesEventsPage() {
         medal: a.medal + (d.medal_count || 0),
         usd: a.usd + (d.qr_revenue_usd_minor || 0),
       }), { qr: 0, cash: 0, rev: 0, medal: 0, usd: 0 });
-      if (usOnly) {
+      if (usdOnly) {
         // S409d: 米国の顧客・台だけ → ドルで（現金は無い）
         const rowsU = rowsSrc.filter((d) => (d.qr_revenue_usd_minor || 0) > 0).map((d) => `
       <tr>
@@ -649,7 +649,7 @@ export default function SalesEventsPage() {
     const narrowBlock = hasNarrow ? `
   <h2>${t.dailyTrendNarrow(narrowName)}</h2>
   <div class="cap">${t.dailyCaptionNarrow}</div>
-  ${dailyTable(dailyNarrow)}` : '';
+  ${dailyTable(dailyNarrow, usOnly)}` : '';
 
     const html = `<!DOCTYPE html>
 <html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${t.reportTitle}</title>
@@ -698,7 +698,7 @@ export default function SalesEventsPage() {
 
   <h2>${hasNarrow ? t.dailyTrendAll : t.dailyTrend}</h2>
   <div class="cap">${hasNarrow ? t.dailyCaptionAll : t.dailyCaption}</div>
-  ${dailyTable(daily)}
+  ${dailyTable(daily, usOnly && (!isSuper || customerFilter !== 'all'))}
 ${narrowBlock}
 
   <div class="foot">${t.reportFoot}</div>
@@ -709,7 +709,7 @@ ${narrowBlock}
     if (!w) { window.alert(t.popupBlocked); return; }
     w.document.write(html);
     w.document.close();
-  }, [summary, customerFilter, customers, dateFrom, dateTo, byDevice, deviceFilter, groupFilter, storeFilter, groups, stores, devices, effectiveDeviceId, kindFilter, providerFilter, t, usOnly]);
+  }, [summary, customerFilter, customers, dateFrom, dateTo, byDevice, deviceFilter, groupFilter, storeFilter, groups, stores, devices, effectiveDeviceId, kindFilter, providerFilter, t, usOnly, isSuper]);
 
   type _LedgerRow = { month: string; order_count: number; gross_yen: number; after_fee_yen: number; carried_in_yen: number; running_total_yen: number; is_transfer: boolean; transfer_done: boolean; transfer_fee_yen: number; transfer_yen: number; carried_out_yen: number; pay_date: string; is_provisional: boolean; is_partial?: boolean;
     currency?: 'jpy' | 'usd'; gross_minor?: number; stripe_fee_minor?: number; our_fee_minor?: number; after_fee_minor?: number;
@@ -822,7 +822,7 @@ ${narrowBlock}
     }).join('');
     const toolbar = isSuper ? `<div class="toolbar no-print"><span>${t.toolbarNote}</span><button onclick="window.print()">${t.printSave}</button></div>` : '';
     const autoPrint = isSuper ? '' : '<script>window.onload=function(){setTimeout(function(){window.print();},300);};</script>';
-    const html = `<!DOCTYPE html><html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${t.statementTitle}</title><style>* { font-family: "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN", sans-serif; box-sizing: border-box; } body { margin:0; padding:28px 32px; color:#1a1a1a; font-size:12px; } .toolbar{position:sticky;top:0;background:#fff3cd;border:1px solid #ffe08a;padding:8px 12px;font-size:12px;margin-bottom:14px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:12px;} .toolbar button{font:inherit;padding:6px 14px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer;white-space:nowrap;} .rcpt{outline:none;border-bottom:1px dashed #c0392b;padding:0 3px;min-width:140px;display:inline-block;} .rcpt:focus{background:#fff7f5;} .stmt{page-break-after:always;} .stmt:last-of-type{page-break-after:auto;} .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c0392b;padding-bottom:12px;margin-bottom:14px;} .head .title{font-size:20px;font-weight:700;} .head .sub{font-size:12px;color:#333;margin-top:6px;line-height:1.7;} .head .cond{font-size:11px;color:#c0392b;margin-top:4px;} .head .corp{text-align:right;font-size:11px;color:#444;line-height:1.6;} .note{font-size:10.5px;color:#555;line-height:1.7;margin-bottom:12px;} .pnote{font-size:10.5px;color:#c0392b;line-height:1.7;margin:-2px 0 12px;padding:6px 8px;background:#fdf3f2;border-left:3px solid #c0392b;} table{width:100%;border-collapse:collapse;margin-bottom:10px;} th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;} th{background:#f5f5f5;font-weight:600;font-size:10.5px;} td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;} td.strong{font-weight:700;} .sum{display:flex;gap:28px;justify-content:flex-end;font-size:12px;margin-top:6px;} .mtitle{font-size:12px;font-weight:700;margin:14px 0 6px;padding-left:8px;border-left:4px solid #c0392b;} .mtbl{width:60%;} tr.mtot td{background:#fafafa;font-weight:700;border-top:2px solid #c0392b;} .foot{margin-top:20px;font-size:10px;color:#999;text-align:center;border-top:1px solid #eee;padding-top:8px;} @media print{body{padding:0;} .no-print{display:none!important;} .rcpt{border-bottom:none;} @page{margin:12mm;size:A4 landscape;}}</style></head><body>${toolbar}${sections}<div class="foot">${t.payoutFoot}</div>${autoPrint}</body></html>`;
+    const html = `<!DOCTYPE html><html lang="${t.htmlLang}"><head><meta charset="utf-8"><title>${ledgers.every((L) => L.currency === 'usd') ? t.statementTitleUsd : t.statementTitle}</title><style>* { font-family: "ヒラギノ角ゴ ProN", "Hiragino Kaku Gothic ProN", sans-serif; box-sizing: border-box; } body { margin:0; padding:28px 32px; color:#1a1a1a; font-size:12px; } .toolbar{position:sticky;top:0;background:#fff3cd;border:1px solid #ffe08a;padding:8px 12px;font-size:12px;margin-bottom:14px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:12px;} .toolbar button{font:inherit;padding:6px 14px;border:none;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer;white-space:nowrap;} .rcpt{outline:none;border-bottom:1px dashed #c0392b;padding:0 3px;min-width:140px;display:inline-block;} .rcpt:focus{background:#fff7f5;} .stmt{page-break-after:always;} .stmt:last-of-type{page-break-after:auto;} .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c0392b;padding-bottom:12px;margin-bottom:14px;} .head .title{font-size:20px;font-weight:700;} .head .sub{font-size:12px;color:#333;margin-top:6px;line-height:1.7;} .head .cond{font-size:11px;color:#c0392b;margin-top:4px;} .head .corp{text-align:right;font-size:11px;color:#444;line-height:1.6;} .note{font-size:10.5px;color:#555;line-height:1.7;margin-bottom:12px;} .pnote{font-size:10.5px;color:#c0392b;line-height:1.7;margin:-2px 0 12px;padding:6px 8px;background:#fdf3f2;border-left:3px solid #c0392b;} table{width:100%;border-collapse:collapse;margin-bottom:10px;} th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;} th{background:#f5f5f5;font-weight:600;font-size:10.5px;} td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;} td.strong{font-weight:700;} .sum{display:flex;gap:28px;justify-content:flex-end;font-size:12px;margin-top:6px;} .mtitle{font-size:12px;font-weight:700;margin:14px 0 6px;padding-left:8px;border-left:4px solid #c0392b;} .mtbl{width:60%;} tr.mtot td{background:#fafafa;font-weight:700;border-top:2px solid #c0392b;} .foot{margin-top:20px;font-size:10px;color:#999;text-align:center;border-top:1px solid #eee;padding-top:8px;} @media print{body{padding:0;} .no-print{display:none!important;} .rcpt{border-bottom:none;} @page{margin:12mm;size:A4 landscape;}}</style></head><body>${toolbar}${sections}<div class="foot">${t.payoutFoot}</div>${autoPrint}</body></html>`;
     const w = window.open('', '_blank');
     if (!w) { window.alert(t.popupBlocked); return; }
     w.document.write(html); w.document.close();
@@ -858,7 +858,7 @@ ${narrowBlock}
             <span className="font-medium text-red-600 dark:text-red-400">
               {t.undispensedBanner(undispensed.count.toLocaleString(),
                 (undispensed.usd ?? 0) > 0
-                  ? (undispensed.yen > 0 ? `${fmtYen(undispensed.yen)}・${fmtUsdCents(undispensed.usd ?? 0)}` : fmtUsdCents(undispensed.usd ?? 0))
+                  ? (undispensed.yen > 0 ? `${fmtYen(undispensed.yen)}${t.amountSep}${fmtUsdCents(undispensed.usd ?? 0)}` : fmtUsdCents(undispensed.usd ?? 0))
                   : fmtYen(undispensed.yen))}
             </span>
             <span className="ml-1 text-xs text-muted-foreground">

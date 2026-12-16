@@ -143,12 +143,14 @@ export default function DashboardPage() {
           usdLabel={t.usdLine}
           icon={<ReceiptText className="h-4 w-4" />}
         />
+        {!usOnly && (
         <KpiCard
           label={t.cashRevenue}
           value={fmtYen(overview.coin_revenue_today_yen)}
           deltaLabel={t.cashRevenueDelta}
           icon={<Coins className="h-4 w-4" />}
         />
+        )}
         <KpiCard
           label={t.medalCount}
           value={t.medalUnit(overview.medal_count_today)}

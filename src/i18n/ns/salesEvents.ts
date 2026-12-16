@@ -200,6 +200,7 @@ export const salesEventsDict = {
     statePaidUsd: "お支払い済み",
     stateScheduledUsd: "お支払い予定",
     colUsdSales: "ドル売上",
+    amountSep: "・",
     statementTitleUsd: "Payout Statement ／ 振込明細書",
   },
   en: {
@@ -391,6 +392,7 @@ export const salesEventsDict = {
     statePaidUsd: "Paid",
     stateScheduledUsd: "Scheduled",
     colUsdSales: "USD sales",
+    amountSep: " / ",
     statementTitleUsd: "Payout Statement",
   },
 } as const;
