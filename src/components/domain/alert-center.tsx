@@ -73,8 +73,8 @@ export function AlertCenter() {
   }, []);
 
   const shown = useMemo(
-    () => alerts.filter((a) => a.ts_ms > hiddenBefore).sort((a, b) => b.ts_ms - a.ts_ms),
-    [alerts, hiddenBefore],
+    () => alerts.filter((a) => a.ts_ms > hiddenBefore && (isOps || !OPS_ONLY_KINDS.has(a.kind))).sort((a, b) => b.ts_ms - a.ts_ms),
+    [alerts, hiddenBefore, isOps],
   );
   const seenSet = useMemo(() => new Set(seen), [seen]);
   const unread = shown.filter((a) => !seenSet.has(a.alert_id)).length;
@@ -184,6 +184,9 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 }
 
+// S410: 運営だけに出す知らせ
+const OPS_ONLY_KINDS = new Set(['qr_missing']);
+
 function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: AlertT; isOps: boolean; onNavigate: () => void }) {
   const p = alert.payload || {};
   const k = t.kinds[alert.kind];
@@ -223,6 +226,8 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
     // S400: その顧客の、未排出の注文だけを出す
     const cid = str(alert.customer_id);
     link = { href: `/sales-events?undispensed=1${cid ? `&customer_id=${encodeURIComponent(cid)}` : ''}`, label: t.openOrders };
+  } else if (isOps && alert.kind === 'qr_missing' && str(p.device_id)) {
+    link = { href: `/devices/${encodeURIComponent(str(p.device_id))}`, label: t.openDevice };
   }
 
   return (

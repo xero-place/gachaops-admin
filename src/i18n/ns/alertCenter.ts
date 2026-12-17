@@ -23,6 +23,7 @@ export const alertCenterDict = {
     locale: "ja-JP",
     openOrder: "この注文を開く",
     openOrders: "注文を確認する",
+    openDevice: "マシンの画面を開く",
     digestCount: (n: number, yen: string) => `${n}件・${yen}`,
     digestOps: (n: number, yen: string) => `返金が必要か確認してください　${n}件・${yen}`,
     digestCust: (n: number, yen: string) => `お支払い済みで、カプセルが出た記録がない注文　${n}件・${yen}`,
@@ -59,6 +60,10 @@ export const alertCenterDict = {
         cust: "お支払いのあと、カプセルを出せませんでした。返金はゼロプレイスで行います。",
         why: "電波の乱れが考えられます。",
       },
+      qr_missing: {
+        title: "QR が出ていません",
+        ops: "マシンはつながっていますが QR を出せていません。自動で出し直しを続けています。",
+      },
       daily_undispensed_digest: {
         title: "未排出のまとめ",
         ops: "お支払い済みで、カプセルが出た記録がない注文です。",
@@ -89,6 +94,7 @@ export const alertCenterDict = {
     locale: "en-US",
     openOrder: "Open this order",
     openOrders: "Check orders",
+    openDevice: "Open machine",
     digestCount: (n: number, yen: string) => `${n} orders · ${yen}`,
     digestOps: (n: number, yen: string) => `Check whether refunds are needed: ${n} orders · ${yen}`,
     digestCust: (n: number, yen: string) => `Paid orders with no dispense record: ${n} · ${yen}`,
@@ -124,6 +130,10 @@ export const alertCenterDict = {
         ops: "The capsule could not be dispensed after payment. Please refund.",
         cust: "The capsule could not be dispensed after payment. Xero Place will refund.",
         why: "A weak radio signal is the likely cause.",
+      },
+      qr_missing: {
+        title: "QR code is not showing",
+        ops: "The machine is online but cannot show the QR code. It keeps being re-sent automatically.",
       },
       daily_undispensed_digest: {
         title: "Undispensed summary",
