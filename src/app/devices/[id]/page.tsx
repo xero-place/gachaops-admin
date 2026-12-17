@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLivePlayback } from '@/hooks/use-live-playback';
 import { useLivePlaybackStore } from '@/stores/live-playback-store';
 import { PlaybackStatus } from '@/components/domain/playback-status';
@@ -33,12 +33,12 @@ import { LiveControlSheet } from '@/components/domain/live-control-sheet';
 import { useLiveStore, applyOverridesToDevice } from '@/stores/live-control-store';
 import { fmtDate, fmtRelative, fmtYen } from '@/lib/format';
 import { PowerScheduleEditor } from './PowerScheduleEditor';
+import { MachineScreen } from './MachineScreen';
 import { api, ApiError } from '@/lib/api';
 import type { GachaMachine, GachaPool, GachaEffectPack } from '@/types/domain';
 import {
   // S201: force-refresh & power-off buttons removed
   ArrowLeft,
-  Camera,
   RefreshCcw,
   Volume2,
   Sun,
@@ -132,9 +132,8 @@ export default function DeviceDetailPage() {
   // S262: ?tab=settings / ?tab=stock で開いたときは、そのタブを最初に表示する（ホームの「1回の価格を変える」など）
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab');
-    // S262d: スクリーンショットは弊社スタッフ(lv1_super)だけ
-    const staff = tokenStore.getUser()?.role === 'lv1_super';
-    const allowed = ['overview', 'settings', 'effects', 'schedules', 'history', 'stock', 'sales', ...(staff ? ['screenshots'] : [])];
+    // S411: マシンの画面は顧客も見られる
+    const allowed = ['overview', 'settings', 'effects', 'screenshots', 'schedules', 'history', 'stock', 'sales'];
     if (q && allowed.includes(q)) setTab(q);
   }, []);
 
@@ -381,40 +380,6 @@ export default function DeviceDetailPage() {
   };
 
 
-  const [capturing, setCapturing] = useState(false);
-  const [liveShot, setLiveShot] = useState<string | null>(null);
-  const [liveOn, setLiveOn] = useState(false);
-  const liveTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // 1サイクル: 撮影リクエスト→裏で画像をプリロード→成功時のみ差し替え(切替時の壊れ防止)
-  const captureCycle = async () => {
-    try {
-      await api.post(`/devices/${detail.id}/screenshot`, {});
-      await new Promise((r) => setTimeout(r, 1200));
-      const nextUrl = `https://api.xero-place.com/videos/screenshots/${detail.id}.png?t=${Date.now()}`;
-      // S144: onload はデコード完了を保証せず「上だけ表示・下が欠ける」が起きる。
-      // img.decode() で完全にデコードできた時だけ差し替える。
-      // 撮れなかった/デコード失敗時は差し替えず前画像維持(従来設計を踏襲)。
-      const img = new window.Image();
-      img.src = nextUrl;
-      try {
-        await img.decode();
-        setLiveShot(nextUrl);
-      } catch {
-        // 画像未生成・切替隙間・デコード失敗 → 前画像維持
-      }
-    } catch {
-      // ライブ中は黙って次サイクルへ
-    }
-  };
-
-  const handleScreenshot = async () => {
-    if (capturing) return;
-    setCapturing(true);
-    await captureCycle();
-    setCapturing(false);
-  };
-
   // S141: 営業時間外モード手動操作
   const [offhoursBusy, setOffhoursBusy] = useState(false);
   const enterOffHours = async (mode: 'message' | 'blackout') => {
@@ -442,22 +407,6 @@ export default function DeviceDetailPage() {
     }
   };
 
-
-  const toggleLive = () => {
-    if (liveOn) {
-      if (liveTimer.current) { clearInterval(liveTimer.current); liveTimer.current = null; }
-      setLiveOn(false);
-    } else {
-      setLiveOn(true);
-      void captureCycle();
-      liveTimer.current = setInterval(() => { void captureCycle(); }, 2500);
-    }
-  };
-
-  // ページ離脱時にライブ停止(メモリリーク防止)
-  useEffect(() => {
-    return () => { if (liveTimer.current) clearInterval(liveTimer.current); };
-  }, []);
 
   const [restarting, setRestarting] = useState(false);
   const handleRestartApp = async () => {
@@ -758,12 +707,6 @@ export default function DeviceDetailPage() {
           >
             <Zap className="h-3.5 w-3.5" />{tp.switchPlayback}
           </Button>
-          {/* S262d: スクリーンショットは弊社スタッフだけ（顧客の画面には出さない） */}
-          {isSuperAdmin && (
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={detail.status !== 'online' || capturing} onClick={handleScreenshot}>
-            <Camera className="h-3.5 w-3.5" />{capturing ? tp.capturing : tp.screenshot}
-          </Button>
-          )}
           <Button variant="outline" size="sm" className="gap-1.5" disabled={detail.status !== 'online' || restarting} onClick={handleRestartApp}>
             <RefreshCcw className="h-3.5 w-3.5" />{tp.restart}
           </Button>
@@ -777,7 +720,7 @@ export default function DeviceDetailPage() {
               <TabsTrigger value="overview">{t.device.tabs.overview}</TabsTrigger>
               <TabsTrigger value="settings">{t.device.tabs.pricing}</TabsTrigger>
               <TabsTrigger value="effects">{t.device.tabs.effects}</TabsTrigger>
-              {isSuperAdmin && <TabsTrigger value="screenshots">{t.device.tabs.screenshots}</TabsTrigger>}
+              <TabsTrigger value="screenshots">{t.device.tabs.screenshots}</TabsTrigger>
               <TabsTrigger value="schedules">{t.device.tabs.powerSchedule}</TabsTrigger>
               <TabsTrigger value="history">{t.device.tabs.apkHistory}</TabsTrigger>
                 <TabsTrigger value="stock">{t.device.tabs.inventory}</TabsTrigger>
@@ -1044,35 +987,9 @@ export default function DeviceDetailPage() {
               {/* === /S161 reassign UI === */}
             </TabsContent>
 
-            {isSuperAdmin && (<TabsContent value="screenshots">
-              <Card className="mb-4">
-                <CardHeader>
-                  <CardTitle className="text-sm">{tp.liveViewTitle}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-2 mb-3">
-                    <Button size="sm" variant={liveOn ? 'destructive' : 'default'} onClick={toggleLive} disabled={detail.status !== 'online'}>
-                      {liveOn ? tp.liveStop : tp.liveStart}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={handleScreenshot} disabled={detail.status !== 'online' || liveOn || capturing}>
-                      {capturing ? tp.capturing : tp.captureOne}
-                    </Button>
-                    {liveOn && <span className="text-xs text-muted-foreground">{tp.autoUpdating}</span>}
-                  </div>
-                  {liveShot ? (
-                    <div className="rounded-md border overflow-hidden" style={{ maxWidth: '240px' }}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={liveShot} alt={tp.liveViewAlt} className="w-full h-auto block" onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} onLoad={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "visible"; }} />
-                    </div>
-                  ) : (
-                    <div className="text-sm text-muted-foreground">
-                      {tp.notCapturedYet}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-{/* S141: スクリーンショット履歴は非表示（ライブビューに一本化） */}
-            </TabsContent>)}
+            <TabsContent value="screenshots">
+              <MachineScreen deviceId={detail.id} online={detail.status === 'online'} active={tab === 'screenshots'} />
+            </TabsContent>
 
             <TabsContent value="schedules">
               <Card className="mb-4">
