@@ -716,7 +716,7 @@ export default function DeviceDetailPage() {
       <div>
         <div className="space-y-4">
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList>
+            <TabsList className="sm:flex-wrap">
               <TabsTrigger value="overview">{t.device.tabs.overview}</TabsTrigger>
               <TabsTrigger value="settings">{t.device.tabs.pricing}</TabsTrigger>
               <TabsTrigger value="effects">{t.device.tabs.effects}</TabsTrigger>
@@ -988,7 +988,7 @@ export default function DeviceDetailPage() {
             </TabsContent>
 
             <TabsContent value="screenshots">
-              <MachineScreen deviceId={detail.id} online={detail.status === 'online'} active={tab === 'screenshots'} />
+              <MachineScreen key={detail.id} deviceId={detail.id} online={detail.status === 'online'} active={tab === 'screenshots'} />
             </TabsContent>
 
             <TabsContent value="schedules">
