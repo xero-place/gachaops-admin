@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { api, ApiError } from '@/lib/api';
 
 /** S238: サーバーが返した理由をそのまま画面に出す（失敗が握りつぶされないように） */
@@ -15,7 +15,8 @@ function apiMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.problem.detail || e.problem.title || fallback;
   return e instanceof Error && e.message ? e.message : fallback;
 }
-import { Loader2, Plus, AlertTriangle, Grid3x3, Play } from 'lucide-react';
+import { Loader2, Plus, AlertTriangle, Grid3x3, Play, Volume2 } from 'lucide-react';
+import { useCurrentUser } from '@/lib/use-current-user';
 import VideoWallPreviewModal from '@/components/videowall/VideoWallPreviewModal';
 import { usePageT } from '@/i18n/usePageT';
 import { deviceGroupsDict } from '@/i18n/ns/deviceGroups';
@@ -36,7 +37,7 @@ type DeviceGroup = {
   created_at?: string;
 };
 
-type DeviceLite = { id: string; name?: string; status?: string; current_program_name?: string | null };
+type DeviceLite = { id: string; name?: string; status?: string; current_program_name?: string | null; volume?: number };
 type CustomerLite = { id: string; name?: string };  // ★uiGrp: 顧客ごとに束ねる見出し名の解決用
 type VwAssetLite = { id: string; name: string; type?: string; url?: string | null };
 type VwTile = { id: string; row: number; col: number; position_index: number; tile_asset_id?: string | null; device_id?: string | null; tile_asset_url?: string | null };
@@ -59,7 +60,25 @@ export default function DeviceGroupsPage() {
   const [editing, setEditing] = useState<DeviceGroup | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<DeviceGroup | null>(null);
+  // S414: グループの音量をまとめて変えられるのは、1台ずつ変えられる人（担当者以上）と同じ
+  const me = useCurrentUser();
+  const canVolume = me.ready && (me.role === 'lv1_super' || me.role === 'lv2_admin' || me.role === 'lv3_operator');
+  const storeLimited = Boolean(me.user?.store_id) && me.role !== 'lv1_super';  // 運営は店舗で絞られない
 
+  // 続けて変えたとき、先に頼んだ取り直しの返事が後から届いても、新しい表示を古い値で上書きしない
+  const volumeSeq = useRef(0);
+  const applyGroupVolume = useCallback(async (ids: string[], volume: number) => {
+    const seq = ++volumeSeq.current;
+    const changed = new Set(ids);
+    setDevices((prev) => prev.map((d) => (changed.has(d.id) ? { ...d, volume } : d)));
+    try {
+      const res = await api.get<{ items?: DeviceLite[] } | DeviceLite[]>('/devices?limit=200');
+      if (seq !== volumeSeq.current) return;
+      setDevices(Array.isArray(res) ? res : (res.items ?? []));
+    } catch {
+      // 取り直せなくても、変えた音量はもう画面に出ている
+    }
+  }, []);
 
   const reload = useCallback(async () => {
     const res = await api.get<{ items?: DeviceGroup[] } | DeviceGroup[]>('/device-groups?limit=200');
@@ -196,6 +215,9 @@ export default function DeviceGroupsPage() {
                   devices={devices}
                   programs={programs}
                   dupIds={dupIds}
+                  canVolume={canVolume}
+                  storeLimited={storeLimited}
+                  onVolumeChanged={applyGroupVolume}
                 />
               ))}
             </ul>
@@ -231,7 +253,7 @@ export default function DeviceGroupsPage() {
 }
 
 function GroupNode({
-  group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds,
+  group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
 }: {
   group: DeviceGroup;
   childrenList: DeviceGroup[];
@@ -243,6 +265,9 @@ function GroupNode({
   devices: DeviceLite[];
   programs: ProgramLite[];
   dupIds: Set<string>;
+  canVolume: boolean;
+  storeLimited: boolean;
+  onVolumeChanged: (ids: string[], volume: number) => Promise<void>;
 }) {
   const t = usePageT(deviceGroupsDict);
   // S145: メンバー端末の状態表示。restProgram名解決（NULL=既定の箸休め）。
@@ -268,6 +293,10 @@ function GroupNode({
         ? 'text-ok'
         : 'text-warn';
   const restLabel = group.rest_program_id ? restName : t.restNone;
+  // S414: 店舗が限られた人は、その店舗の台（台の一覧に出ている台）だけが変わる。
+  //   それ以外の人はグループの全台が変わる（台の一覧は200台までなので、一覧に無い台も数える）。
+  const volumeIds = memberDevices.filter(({ d }) => d).map(({ m }) => m.device_id);
+  const volumeCount = storeLimited ? volumeIds.length : memberDevices.length;
 
   return (
     <li>
@@ -301,6 +330,16 @@ function GroupNode({
           </div>
         </div>
 
+        {canVolume && volumeCount > 0 && (
+          <GroupVolume
+            groupId={group.id}
+            groupName={group.name}
+            volumes={memberDevices.map(({ d }) => d?.volume).filter((v): v is number => typeof v === 'number')}
+            count={volumeCount}
+            onChanged={(v) => onVolumeChanged(volumeIds, v)}
+          />
+        )}
+
         <div className="border-t px-5 py-4 sm:px-[22px]">
           {memberDevices.length > 0 ? (
             <div className="flex flex-col gap-3">
@@ -324,6 +363,9 @@ function GroupNode({
                         </span>
                         {online && d?.current_program_name && (
                           <span className="truncate text-[12px] text-muted-foreground">{t.playing(d.current_program_name)}</span>
+                        )}
+                        {typeof d?.volume === 'number' && (
+                          <span className="text-[12px] tabular-nums text-muted-foreground">{t.volTile(d.volume)}</span>
                         )}
                       </Link>
                     </li>
@@ -370,11 +412,155 @@ function GroupNode({
               devices={devices}
               programs={programs}
               dupIds={dupIds}
+              canVolume={canVolume}
+              storeLimited={storeLimited}
+              onVolumeChanged={onVolumeChanged}
             />
           ))}
         </ul>
       )}
     </li>
+  );
+}
+
+// S414: グループに入っている台の音量をまとめて変える。変える前に一度だけ確かめる。
+function GroupVolume({
+  groupId, groupName, volumes, count, onChanged,
+}: {
+  groupId: string;
+  groupName: string;
+  volumes: number[];
+  count: number;
+  onChanged: (volume: number) => Promise<void>;
+}) {
+  const t = usePageT(deviceGroupsDict);
+  // 一覧に出ている台が無いとき（運営で台が多い場合）は、最後に変えた音量を出す
+  const [lastSet, setLastSet] = useState<number | null>(null);
+  const lo = volumes.length ? Math.min(...volumes) : lastSet;
+  const hi = volumes.length ? Math.max(...volumes) : lastSet;
+  const same = lo !== null && lo === hi;
+  const base = lo === null || hi === null ? 50 : Math.round((lo + hi) / 2);
+  const [local, setLocal] = useState(base);
+  const [dragging, setDragging] = useState(false);
+  const [target, setTarget] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<{ total: number; offline: number; volume: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dragging && target === null) setLocal(base);
+  }, [base, dragging, target]);
+
+  const ask = (v: number) => {
+    setDragging(false);
+    setError(null);
+    setTarget(v);
+  };
+  const release = () => {
+    if (!dragging) return;
+    ask(local);
+  };
+  const dropDrag = () => {
+    if (!dragging) return;
+    setDragging(false);
+    setLocal(base);
+  };
+  const cancel = () => {
+    setTarget(null);
+    setLocal(base);
+  };
+  const apply = async () => {
+    if (target === null) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const r = await api.post<{ volume: number; total: number; online: number; offline: number }>(
+        `/device-groups/${encodeURIComponent(groupId)}/volume`, { volume: target },
+      );
+      setDone({ total: r.total, offline: r.offline, volume: r.volume });
+      setLastSet(r.volume);
+      setLocal(r.volume);
+      // 台の音量を先に書き換えてから確認を閉じる（閉じた瞬間に前の数字へ戻らないように）
+      void onChanged(r.volume).catch(() => undefined);
+      setTarget(null);
+    } catch (e) {
+      setError(apiMessage(e, t.volFailed));
+      setTarget(null);
+      setLocal(base);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const shown = dragging || target !== null ? String(target ?? local) : same ? String(lo) : lo !== null ? t.volRange(lo, hi as number) : '';
+
+  return (
+    <div className="border-t">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
+        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
+          <Volume2 className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
+          {t.volume}
+        </span>
+        <div className="order-last flex min-w-0 basis-full items-center gap-3 sm:order-none sm:flex-[1_1_220px]">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={target ?? local}
+            disabled={saving}
+            aria-label={t.volume}
+            onChange={(e) => { setDragging(true); setDone(null); setLocal(Number(e.target.value)); }}
+            onPointerUp={release}
+            onTouchEnd={release}
+            onMouseUp={release}
+            onPointerCancel={dropDrag}
+            onTouchCancel={dropDrag}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); release(); } }}
+            onBlur={release}
+            className="h-7 min-w-0 flex-1 cursor-pointer accent-primary disabled:opacity-50"
+          />
+          <span className={`shrink-0 text-right tabular-nums ${same || dragging || target !== null ? 'min-w-[2.5rem] font-bold text-foreground' : 'text-sm text-muted-foreground'}`}>
+            {shown}
+          </span>
+        </div>
+        <div className="ml-auto flex gap-2 sm:ml-0">
+          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); ask(0); }}>{t.volZero}</Button>
+          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); ask(100); }}>{t.volMax}</Button>
+        </div>
+      </div>
+      {(done || error) && (
+        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+          {error ? (
+            <span className="text-destructive">{error}</span>
+          ) : done ? (
+            <>
+              <span className="text-foreground">{t.volDone(done.total, done.volume)}</span>
+              {done.offline > 0 && (
+                <span className="block text-[13px] text-muted-foreground">{t.volDoneOffline(done.offline, done.volume)}</span>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+
+      {target !== null && (
+        <Dialog open onOpenChange={(o) => { if (!o && !saving) cancel(); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t.volConfirmTitle}</DialogTitle>
+              <DialogDescription>{t.volConfirmBody(groupName, count, target)}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={saving} onClick={cancel}>{t.volCancel}</Button>
+              <Button disabled={saving} onClick={() => void apply()}>
+                {saving && <Loader2 className="animate-spin" />}
+                {t.volApply}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
   );
 }
 
