@@ -31,7 +31,9 @@ export function CustomerHome() {
   const [ov, setOv] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
   // ★S273: メンバーを追加できるのは顧客の管理者だけ（設定画面の「メンバー」と同じ条件）
-  const { isCustomerAdmin } = useCurrentUser();
+  const { isCustomerAdmin, role } = useCurrentUser();
+  // S418b: 演出を変えられるのは担当者以上（見るだけの人には出さない）
+  const canEffect = role === 'lv2_admin' || role === 'lv3_operator';
 
   useEffect(() => {
     let alive = true;
@@ -87,6 +89,9 @@ export function CustomerHome() {
         <ActionCard href="/programs" icon={ICONS.upload} title={t.aUploadT} desc={t.aUploadD} />
         <ActionCard href="/plan-schedules" icon={ICONS.calendar} title={t.aCalT} desc={t.aCalD} />
         <ActionCard href="/choose-machine?tab=settings" icon={ICONS.tag} title={t.aPriceT} desc={t.aPriceD} />
+        {canEffect && (
+          <ActionCard href="/device-groups" icon={ICONS.film} title={t.aEffectT} desc={t.aEffectD} />
+        )}
         <ActionCard href="/sales-events" icon={ICONS.chart} title={t.aSalesT} desc={t.aSalesD} />
         <ActionCard href="/choose-machine?tab=stock" icon={ICONS.refill} title={t.aRefillT} desc={t.aRefillD} />
         <ActionCard href="/devices" icon={ICONS.clock} title={t.aHoursT} desc={t.aHoursD} />
