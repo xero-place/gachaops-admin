@@ -294,6 +294,24 @@ export default function DevicesPage() {
     };
   }, [devices]);
 
+  // S422: 表が入りきらないときだけ、「操作」の列を右端に残す（入りきるときは今までどおり）
+  const tableCardRef = useRef<HTMLDivElement>(null);
+  const [tableOverflow, setTableOverflow] = useState(false);
+  useEffect(() => {
+    const wrap = tableCardRef.current?.querySelector('table')?.parentElement;
+    if (!wrap || typeof ResizeObserver === 'undefined') return;
+    const check = () => setTableOverflow(wrap.scrollWidth > wrap.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(wrap);
+    const tbl = wrap.querySelector('table');
+    if (tbl) ro.observe(tbl);
+    return () => ro.disconnect();
+  }, [loading, filtered.length]);
+  const actionStick = tableOverflow
+    ? 'sticky right-0 z-[1] bg-card transition-colors shadow-[inset_0_-1px_0_hsl(var(--border)),-6px_0_6px_-6px_rgba(0,0,0,0.18)] group-hover:bg-[color-mix(in_srgb,hsl(var(--muted))_50%,hsl(var(--card)))] group-data-[state=selected]:bg-muted'
+    : '';
+
   if (loading) {
     return (
       <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
@@ -406,10 +424,11 @@ export default function DevicesPage() {
             <div className="flex items-center gap-1.5">
               <span className={st.is_low ? 'text-destructive font-semibold' : ''}>{st.remaining_balls.toLocaleString('ja-JP')}</span>
               <span className="text-muted-foreground">/ {st.total_balls.toLocaleString('ja-JP')}</span>
-              {st.is_low && (
-                <span className="text-[11px] font-bold text-destructive">{t.refill}</span>
-              )}
             </div>
+            {/* S422: 「補充してください」は数字の下（在庫の列を細くする） */}
+            {st.is_low && (
+              <span className="text-[11px] font-bold text-destructive">{t.refill}</span>
+            )}
             <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
               <div className={`h-full rounded-full ${st.is_low ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
             </div>
@@ -527,10 +546,10 @@ export default function DevicesPage() {
       </Card>
 
       {/* Device table（S419: 1,181px 以上だけ。それより狭いときは下のカード） */}
-      <Card className="hidden min-[1181px]:block">
+      <Card ref={tableCardRef} className="hidden overflow-hidden min-[1181px]:block">
         <Table className="min-w-[880px] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:px-2.5 [&_td]:px-2.5">
           <TableHeader>
-            <TableRow>
+            <TableRow className="group">
               <TableHead className="w-10">
                 <Checkbox
                   checked={
@@ -555,12 +574,13 @@ export default function DevicesPage() {
               <TableHead>{t.colEffect}</TableHead>
               <TableHead>{t.colVolume}</TableHead>
               <TableHead>{t.colStock}</TableHead>
-              <TableHead className="text-right">{t.colAction}</TableHead>
+              {/* S422: 表が入りきらない幅でも「操作」は右端に残す */}
+              <TableHead className={`text-right ${actionStick}`}>{t.colAction}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map((d) => (
-              <TableRow key={d.id} data-state={selected.has(d.id) ? 'selected' : undefined}>
+              <TableRow key={d.id} className="group" data-state={selected.has(d.id) ? 'selected' : undefined}>
                 <TableCell>
                   <Checkbox
                     checked={selected.has(d.id)}
@@ -605,7 +625,7 @@ export default function DevicesPage() {
                 <TableCell className="text-xs tabular-nums">
                   {stockBlock(d)}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className={`text-right ${actionStick}`}>
                   {renameButton(d, false)}
                 </TableCell>
               </TableRow>

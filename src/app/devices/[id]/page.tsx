@@ -807,7 +807,7 @@ export default function DeviceDetailPage() {
                         <Sun className="h-4 w-4 text-muted-foreground" />
                         <span className="text-sm">{tp.displayModeLabel}</span>
                       </div>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      <div className="grid grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-6 gap-2">
                         {([
                           { key: 'normal', label: tp.dmNormal },
                           { key: 'grayscale', label: tp.dmGrayscale },

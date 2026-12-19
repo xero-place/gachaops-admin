@@ -2,6 +2,7 @@
 
 // S262: ホームの「1回の価格を変える」「カプセルを補充した」から来たときに、どのマシンかを選ぶ画面。
 // 選ぶと、そのマシンの詳細画面の該当タブ（価格 / 在庫）が開く。マシンが1台だけなら自動で移る。
+// S422: グループの画面（グループが無いとき）の「マシンごとに演出を変える」からも来る（演出タブ）。
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -20,17 +21,18 @@ interface MachineRow {
 const PURPOSE: Record<string, { title: string; lead: string }> = {
   settings: { title: '1回の価格を変える', lead: '価格を変えるマシンを選んでください。' },
   stock: { title: 'カプセルを補充した', lead: '補充したマシンを選んでください。' },
+  effects: { title: '演出を変える', lead: '演出を変えるマシンを選んでください。' },
 };
 
 export default function ChooseMachinePage() {
   const router = useRouter();
-  const [tab, setTab] = useState<'settings' | 'stock'>('settings');
+  const [tab, setTab] = useState<'settings' | 'stock' | 'effects'>('settings');
   const [rows, setRows] = useState<MachineRow[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab');
-    const t = q === 'stock' ? 'stock' : 'settings';
+    const t = q === 'stock' ? 'stock' : q === 'effects' ? 'effects' : 'settings';
     setTab(t);
     let alive = true;
     api

@@ -31,7 +31,7 @@ export function CustomerHome() {
   const [ov, setOv] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
   // ★S273: メンバーを追加できるのは顧客の管理者だけ（設定画面の「メンバー」と同じ条件）
-  const { isCustomerAdmin, role } = useCurrentUser();
+  const { ready, isCustomerAdmin, role } = useCurrentUser();
   // S418b: 演出を変えられるのは担当者以上（見るだけの人には出さない）
   const canEffect = role === 'lv2_admin' || role === 'lv3_operator';
 
@@ -84,6 +84,8 @@ export function CustomerHome() {
         </div>
       </section>
 
+      {/* S422: だれがログインしているかを読み終えてから出す（途中でカードが割り込まないように） */}
+      {ready && (
       <section aria-label={t.actionsAria} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
         <ActionCard href="/play" icon={ICONS.play} title={t.aPlayT} desc={t.aPlayD} />
         <ActionCard href="/programs" icon={ICONS.upload} title={t.aUploadT} desc={t.aUploadD} />
@@ -99,8 +101,10 @@ export function CustomerHome() {
           <ActionCard href="/settings?add=member#members" icon={ICONS.addUser} title={t.aMemberT} desc={t.aMemberD} />
         )}
       </section>
+      )}
 
-      {!failed && (
+      {/* S422: カードと一緒に出す（下の段だけ先に出てずれないように） */}
+      {ready && !failed && (
         <Panel title={t.machines}>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-3">
             <StatTile label={t.online} value={online} unit={t.unitMachine} href="/devices" />

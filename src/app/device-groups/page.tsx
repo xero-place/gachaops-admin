@@ -214,7 +214,15 @@ export default function DeviceGroupsPage() {
           </section>
         )}
         {roots.length === 0 && (
-          <div className="rounded-card border bg-card px-6 py-10 text-center text-sm text-muted-foreground">{t.noGroups}</div>
+          <div className="rounded-card border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
+            {t.noGroups}
+            {/* S422: グループが無くても、マシンごとに演出を変えられる入口（お客様の管理者・担当者） */}
+            {(me.role === 'lv2_admin' || me.role === 'lv3_operator') && (
+              <div className="mt-3.5">
+                <Link href="/choose-machine?tab=effects" className="text-sm font-bold text-foreground hover:text-primary">{t.effectByMachine}</Link>
+              </div>
+            )}
+          </div>
         )}
         {custOrder.map((custKey) => (
           <section key={custKey} className="flex flex-col gap-3">
