@@ -8,6 +8,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
 
 /** S238: サーバーが返した理由をそのまま画面に出す（失敗が握りつぶされないように） */
@@ -15,7 +16,10 @@ function apiMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.problem.detail || e.problem.title || fallback;
   return e instanceof Error && e.message ? e.message : fallback;
 }
-import { Loader2, Plus, AlertTriangle, Grid3x3, Play, Volume2 } from 'lucide-react';
+import { Loader2, Plus, AlertTriangle, Grid3x3, Play, Volume2, Film, Save, Shuffle, PowerOff } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCurrentUser } from '@/lib/use-current-user';
 import VideoWallPreviewModal from '@/components/videowall/VideoWallPreviewModal';
 import { usePageT } from '@/i18n/usePageT';
@@ -37,7 +41,11 @@ type DeviceGroup = {
   created_at?: string;
 };
 
-type DeviceLite = { id: string; name?: string; status?: string; current_program_name?: string | null; volume?: number };
+type DeviceLite = {
+  id: string; name?: string; status?: string; current_program_name?: string | null; volume?: number;
+  effect_on?: boolean; effect_names?: string[] | null; effect_name?: string | null;  // S416: 台の一覧が返す演出の名前
+};
+type EffectPackLite = { id: string; name: string; effect_type?: string; is_active?: boolean };
 type CustomerLite = { id: string; name?: string };  // ★uiGrp: 顧客ごとに束ねる見出し名の解決用
 type VwAssetLite = { id: string; name: string; type?: string; url?: string | null };
 type VwTile = { id: string; row: number; col: number; position_index: number; tile_asset_id?: string | null; device_id?: string | null; tile_asset_url?: string | null };
@@ -64,6 +72,9 @@ export default function DeviceGroupsPage() {
   const me = useCurrentUser();
   const canVolume = me.ready && (me.role === 'lv1_super' || me.role === 'lv2_admin' || me.role === 'lv3_operator');
   const storeLimited = Boolean(me.user?.store_id) && me.role !== 'lv1_super';  // 運営は店舗で絞られない
+  // S416: 演出の ON/OFF を変えられるのは、1台ずつのときと同じく管理者以上
+  const canEffectOff = me.ready && (me.role === 'lv1_super' || me.role === 'lv2_admin');
+  const isSuper = me.role === 'lv1_super';
 
   // 続けて変えたとき、先に頼んだ取り直しの返事が後から届いても、新しい表示を古い値で上書きしない
   const volumeSeq = useRef(0);
@@ -77,6 +88,18 @@ export default function DeviceGroupsPage() {
       setDevices(Array.isArray(res) ? res : (res.items ?? []));
     } catch {
       // 取り直せなくても、変えた音量はもう画面に出ている
+    }
+  }, []);
+
+  // S416: 演出を変えた後、台の一覧（演出の名前）を取り直す
+  const reloadDevices = useCallback(async () => {
+    const seq = ++volumeSeq.current;  // 音量の取り直しと同じ番号（後から届いた古い返事で上書きしない）
+    try {
+      const res = await api.get<{ items?: DeviceLite[] } | DeviceLite[]>('/devices?limit=200');
+      if (seq !== volumeSeq.current) return;
+      setDevices(Array.isArray(res) ? res : (res.items ?? []));
+    } catch {
+      // 取り直せなくても、結果の文は出ている
     }
   }, []);
 
@@ -218,6 +241,9 @@ export default function DeviceGroupsPage() {
                   canVolume={canVolume}
                   storeLimited={storeLimited}
                   onVolumeChanged={applyGroupVolume}
+                  canEffectOff={canEffectOff}
+                  isSuper={isSuper}
+                  onEffectsChanged={reloadDevices}
                 />
               ))}
             </ul>
@@ -254,6 +280,7 @@ export default function DeviceGroupsPage() {
 
 function GroupNode({
   group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
+  canEffectOff, isSuper, onEffectsChanged,
 }: {
   group: DeviceGroup;
   childrenList: DeviceGroup[];
@@ -268,6 +295,9 @@ function GroupNode({
   canVolume: boolean;
   storeLimited: boolean;
   onVolumeChanged: (ids: string[], volume: number) => Promise<void>;
+  canEffectOff: boolean;
+  isSuper: boolean;
+  onEffectsChanged: () => Promise<void>;
 }) {
   const t = usePageT(deviceGroupsDict);
   // S145: メンバー端末の状態表示。restProgram名解決（NULL=既定の箸休め）。
@@ -340,6 +370,19 @@ function GroupNode({
           />
         )}
 
+        {canVolume && volumeCount > 0 && (
+          <GroupEffects
+            groupId={group.id}
+            groupName={group.name}
+            customerId={group.customer_id}
+            labels={memberDevices.filter(({ d }) => d).map(({ d }) => effectLabel(d as DeviceLite, t))}
+            count={volumeCount}
+            canOff={canEffectOff}
+            isSuper={isSuper}
+            onChanged={onEffectsChanged}
+          />
+        )}
+
         <div className="border-t px-5 py-4 sm:px-[22px]">
           {memberDevices.length > 0 ? (
             <div className="flex flex-col gap-3">
@@ -366,6 +409,9 @@ function GroupNode({
                         )}
                         {typeof d?.volume === 'number' && (
                           <span className="text-[12px] tabular-nums text-muted-foreground">{t.volTile(d.volume)}</span>
+                        )}
+                        {d && (
+                          <span className="truncate text-[12px] text-muted-foreground">{t.effTile(effectLabel(d, t))}</span>
                         )}
                       </Link>
                     </li>
@@ -415,6 +461,9 @@ function GroupNode({
               canVolume={canVolume}
               storeLimited={storeLimited}
               onVolumeChanged={onVolumeChanged}
+              canEffectOff={canEffectOff}
+              isSuper={isSuper}
+              onEffectsChanged={onEffectsChanged}
             />
           ))}
         </ul>
@@ -557,6 +606,250 @@ function GroupVolume({
                 {t.volApply}
               </Button>
             </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+// S416: 台の一覧が返す演出の名前から、欄に出す言葉を決める（マシン一覧の「演出」列と同じ出どころ）
+function effectLabel(d: DeviceLite, t: { effOff: string; effUnset: string; effMulti: string }): string {
+  if (d.effect_on === false) return t.effOff;
+  const names = d.effect_names ?? (d.effect_name ? [d.effect_name] : []);
+  if (names.length === 0) return t.effUnset;
+  if (names.length === 1) return names[0];
+  return t.effMulti;
+}
+
+type GroupEffectsResult = {
+  total: number;
+  changed: number;
+  skipped: { device_id: string; name: string; reason: 'no_settings' | 'shared' }[];
+  left_off: number;
+};
+
+// S416: グループに入っている台の演出をまとめて変える。マシンの画面の「演出の一括設定」と同じ選び方。
+function GroupEffects({
+  groupId, groupName, customerId, labels, count, canOff, isSuper, onChanged,
+}: {
+  groupId: string;
+  groupName: string;
+  customerId?: string;
+  labels: string[];
+  count: number;
+  canOff: boolean;
+  isSuper: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const t = usePageT(deviceGroupsDict);
+  const uniq = Array.from(new Set(labels));
+  const current = uniq.length === 1 ? uniq[0] : uniq.length > 1 ? t.effMixed : '';
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<'edit' | 'confirm'>('edit');
+  const [mode, setMode] = useState<'single' | 'random' | 'off'>('single');
+  const [start, setStart] = useState('1');
+  const [end, setEnd] = useState('100');
+  const [packId, setPackId] = useState('');
+  const [packIds, setPackIds] = useState<string[]>([]);
+  const [replaceAll, setReplaceAll] = useState(true);
+  const [packs, setPacks] = useState<EffectPackLite[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<GroupEffectsResult & { mode: 'single' | 'random' | 'off' } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const openDialog = async () => {
+    setMode('single'); setStart('1'); setEnd('100'); setPackId(''); setPackIds([]); setReplaceAll(true);
+    setStep('edit'); setFormError(null); setLoadError(null); setDone(null); setError(null);
+    setOpen(true);
+    setPacks(null);
+    try {
+      const q = isSuper && customerId ? `?customer_id=${encodeURIComponent(customerId)}` : '';
+      const res = await api.post<EffectPackLite[]>(`/gacha/program-effect-packs/ensure${q}`, {});
+      setPacks((res ?? []).filter((p) => p.is_active !== false && p.effect_type !== 'html5'));
+    } catch (e) {
+      setLoadError(apiMessage(e, t.effLoadFailed));
+    }
+  };
+
+  const nameOf = (id: string) => packs?.find((p) => p.id === id)?.name ?? id;
+  const s = parseInt(start, 10);
+  const e2 = parseInt(end, 10);
+  const rangeOk = Number.isInteger(s) && Number.isInteger(e2) && s >= 1 && e2 <= 100 && s <= e2;
+  const ready = mode === 'off' ? canOff : mode === 'single' ? Boolean(packId) : packIds.length > 0;
+
+  const next = () => {
+    if (mode !== 'off' && !rangeOk) { setFormError(t.effBadRange); return; }
+    setFormError(null);
+    setStep('confirm');
+  };
+  const close = () => { if (!saving) setOpen(false); };
+
+  const apply = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const body = mode === 'off'
+        ? { mode }
+        : { mode, start: s, end: e2, replace_all: replaceAll, effect_pack_ids: mode === 'single' ? [packId] : packIds };
+      const r = await api.post<GroupEffectsResult>(`/device-groups/${encodeURIComponent(groupId)}/effects`, body);
+      setDone({ ...r, mode });
+      setOpen(false);
+      void onChanged().catch(() => undefined);
+    } catch (err) {
+      setError(apiMessage(err, t.effFailed));
+      setOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmText = mode === 'off'
+    ? t.effConfirmOff(groupName, count)
+    : t.effConfirmBody(groupName, count, s, e2, mode === 'single' ? nameOf(packId) : packIds.map(nameOf).join('・'), mode === 'random');
+  const modeBtn = (m: 'single' | 'random' | 'off', icon: ReactNode, label: string) => (
+    <button
+      type="button"
+      onClick={() => { setMode(m); setFormError(null); }}
+      aria-pressed={mode === m}
+      className={`flex min-h-[64px] flex-col items-center justify-center gap-1.5 rounded-[10px] border px-1.5 py-2.5 text-center text-[13px] ${
+        mode === m ? 'border-primary bg-primary/10 font-bold text-primary' : 'border-border text-foreground'
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="border-t">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
+        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
+          <Film className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
+          {t.effect}
+        </span>
+        <span className={`min-w-0 flex-[1_1_160px] truncate text-sm ${uniq.length === 1 ? 'text-foreground' : 'text-muted-foreground'}`}>
+          {current}
+        </span>
+        <Button variant="outline" className="ml-auto min-h-[40px] px-3.5 sm:ml-0" onClick={() => void openDialog()}>{t.effChange}</Button>
+      </div>
+      {(done || error) && (
+        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+          {error ? (
+            <span className="text-destructive">{error}</span>
+          ) : done ? (
+            <>
+              <span className="text-foreground">
+                {done.changed === done.total ? t.effDone(done.changed, done.mode === 'off') : t.effDonePart(done.total, done.changed)}
+              </span>
+              {done.skipped.some((x) => x.reason === 'no_settings') && (
+                <span className="block text-[13px] text-muted-foreground">
+                  {t.effSkippedNone(done.skipped.filter((x) => x.reason === 'no_settings').map((x) => x.name).join('、'))}
+                </span>
+              )}
+              {done.skipped.some((x) => x.reason === 'shared') && (
+                <span className="block text-[13px] text-muted-foreground">
+                  {t.effSkippedShared(done.skipped.filter((x) => x.reason === 'shared').map((x) => x.name).join('、'))}
+                </span>
+              )}
+              {done.left_off > 0 && (
+                <span className="block text-[13px] text-muted-foreground">{t.effLeftOff(done.left_off)}</span>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+
+      {open && (
+        <Dialog open onOpenChange={(o) => { if (!o) close(); }}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
+            {step === 'edit' ? (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{t.effChange}</DialogTitle>
+                  <DialogDescription>{t.effTarget(groupName, count)}</DialogDescription>
+                </DialogHeader>
+                <div className={`grid gap-2 ${canOff ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  {modeBtn('single', <Save className="h-[18px] w-[18px]" aria-hidden="true" />, t.effModeSingle)}
+                  {modeBtn('random', <Shuffle className="h-[18px] w-[18px]" aria-hidden="true" />, t.effModeRandom)}
+                  {canOff && modeBtn('off', <PowerOff className="h-[18px] w-[18px]" aria-hidden="true" />, t.effModeOff)}
+                </div>
+                {mode === 'off' ? (
+                  <p className="text-sm text-foreground">{t.effOffBody}</p>
+                ) : (
+                  <div className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor={`eff-start-${groupId}`}>{t.effStart}</Label>
+                        <Input id={`eff-start-${groupId}`} type="number" inputMode="numeric" min={1} max={100} value={start}
+                          onChange={(ev) => setStart(ev.target.value)} className="text-base" />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor={`eff-end-${groupId}`}>{t.effEnd}</Label>
+                        <Input id={`eff-end-${groupId}`} type="number" inputMode="numeric" min={1} max={100} value={end}
+                          onChange={(ev) => setEnd(ev.target.value)} className="text-base" />
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label>{t.effPacks}</Label>
+                      {loadError ? (
+                        <p className="text-sm text-destructive">{loadError}</p>
+                      ) : packs === null ? (
+                        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                      ) : packs.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t.effNoPacks}</p>
+                      ) : mode === 'single' ? (
+                        <Select value={packId} onValueChange={setPackId}>
+                          <SelectTrigger className="text-base"><SelectValue placeholder={t.effSelect} /></SelectTrigger>
+                          <SelectContent>
+                            {packs.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <div className="max-h-52 divide-y overflow-y-auto rounded-[10px] border">
+                          {packs.map((p) => (
+                            <label key={p.id} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-muted/40">
+                              <input
+                                type="checkbox"
+                                className="accent-primary"
+                                checked={packIds.includes(p.id)}
+                                onChange={() => setPackIds((prev) => (prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]))}
+                              />
+                              <span className="min-w-0 break-words">{p.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <label className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1 accent-primary" checked={replaceAll} onChange={(ev) => setReplaceAll(ev.target.checked)} />
+                      <span>{t.effReplaceAll}</span>
+                    </label>
+                    {formError && <p className="text-sm text-destructive">{formError}</p>}
+                  </div>
+                )}
+                <DialogFooter>
+                  <Button variant="outline" onClick={close}>{t.volCancel}</Button>
+                  <Button disabled={!ready} onClick={next}>{t.effNext}</Button>
+                </DialogFooter>
+              </>
+            ) : (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{t.effConfirmTitle}</DialogTitle>
+                  <DialogDescription>{confirmText}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button variant="outline" disabled={saving} onClick={() => setStep('edit')}>{t.effBack}</Button>
+                  <Button disabled={saving} onClick={() => void apply()}>
+                    {saving && <Loader2 className="animate-spin" />}
+                    {t.volApply}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
           </DialogContent>
         </Dialog>
       )}
