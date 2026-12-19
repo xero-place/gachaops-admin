@@ -46,6 +46,7 @@ import { useLiveStore, applyOverridesToDevices } from '@/stores/live-control-sto
 import { fmtRelative } from '@/lib/format';
 import { getUpcomingReservation, fmtReservation, type PlanScheduleLite } from '@/lib/plan-reservation';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type { DeviceStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { devicesDict } from '@/i18n/ns/devices';
@@ -54,6 +55,7 @@ interface ListResponse<T> { items?: T[]; data?: T[]; total?: number }
 
 export default function DevicesPage() {
   const t = usePageT(devicesDict);
+  const router = useRouter();
   const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';  // S145: 顧客名表示の出し分け
   const myCustomerId = tokenStore.getUser()?.customer_id ?? '';  // S262f: 弊社(在庫)の会社ID
   const { states: playbackStates } = usePlaybackStream();
@@ -302,6 +304,132 @@ export default function DevicesPage() {
     );
   }
 
+  // S419: 表（パソコン）とカード（iPad・スマホ）で同じ中身を出すための部品
+  const nameBlock = (d: Device, big = false) => (
+    <>
+      <div className={big ? 'flex flex-wrap items-center gap-x-1.5 text-[17px] font-bold leading-snug' : 'text-sm flex items-center gap-1.5'}>
+        <span>{d.name}</span>
+        {(() => {
+          if (latestApkCode == null) return null;
+          const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
+          const dvc = nums.length ? Math.max(...nums) : null;
+          if (dvc == null) return null;
+          return dvc >= latestApkCode
+            ? <span className="text-[11px] font-normal text-muted-foreground">{t.latest}</span>
+            : null;
+        })()}
+      </div>
+      {/* S314: 「アプリの更新が必要」は対象マシンのみ、常にマシン名の下の行に出す */}
+      {(() => {
+        if (latestApkCode == null) return null;
+        const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
+        const dvc = nums.length ? Math.max(...nums) : null;
+        if (dvc == null || dvc >= latestApkCode) return null;
+        return <div className="text-[11px] font-bold text-warn">{t.needsUpdate}</div>;
+      })()}
+      {isSuperAdmin && d.customer_name && (
+        <div className="text-xs text-muted-foreground">{d.customer_name}</div>
+      )}
+    </>
+  );
+  const statusBlock = (d: Device) => (
+    <>
+      <DeviceStatusBadge status={d.status as DeviceStatus} />
+      {/* S314: 最終接続は状態の下に小さく（列を1つ減らして横幅を詰める） */}
+      <div className="mt-1 text-[11px] text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</div>
+    </>
+  );
+  const playingBlock = (d: Device, full: boolean) => (
+    <>
+      {d.current_program_name
+        ? <span className={full ? 'block [overflow-wrap:anywhere]' : 'block max-w-[200px] truncate'} title={d.current_program_name}>{d.current_program_name}</span>
+        : <span className="text-muted-foreground">—</span>}
+      {d.current_program_has_media === false && (
+        <div className="mt-0.5 text-[11px] font-bold text-destructive">映像が入っていません（別の映像を流してください）</div>
+      )}
+      {(() => {
+        const rsv = getUpcomingReservation(d.group_ids, planSchedules);
+        return rsv ? (
+          <div className="mt-1 flex items-center gap-1 text-[10px] text-blue-400">
+            <CalendarClock className="h-2.5 w-2.5 shrink-0" />
+            <span>{t.reservationText(fmtReservation(rsv.start_at), rsv.program_name)}</span>
+          </div>
+        ) : null;
+      })()}
+      {playbackStates[d.id] && (
+        <div className="mt-1.5">
+          <PlaybackStatus playback={playbackStates[d.id]} compact />
+        </div>
+      )}
+    </>
+  );
+  const effectBlock = (d: Device, full: boolean) => (
+    <>
+      {/* S313: 詳細「演出」タブの「いまの設定」と同じ素材名。旧来の既定パック名や「ON」は出さない */}
+      {!d.effect_on
+        ? <span className="text-muted-foreground">OFF</span>
+        : d.effect_name
+          ? <span className={full ? 'flex flex-wrap items-baseline gap-x-1' : 'flex max-w-[170px] items-baseline gap-1'} title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
+              <span className={full ? '[overflow-wrap:anywhere]' : 'truncate'}>{d.effect_name}</span>
+              {(d.effect_more ?? 0) > 0 && <span className="shrink-0 text-muted-foreground">{t.effectMore(d.effect_more ?? 0)}</span>}
+            </span>
+          : <span className="text-muted-foreground">{t.effectUnset}</span>}
+    </>
+  );
+  const volumeBlock = (d: Device) => (
+    <div className="flex items-center gap-1.5">
+      <Volume2 className="h-3 w-3 text-muted-foreground" />
+      {d.volume}
+    </div>
+  );
+  const stockBlock = (d: Device) => (
+    <>
+      {(() => {
+        const st = stockMap[d.id];
+        if (!st) return <span className="text-muted-foreground">—</span>;
+        // S235: フリーモード中は個数ではなく Free と表示
+        if (st.free_mode) {
+          return (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-semibold text-primary">{t.freeMode}</span>
+              <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
+                <div className="h-full w-full rounded-full bg-primary" />
+              </div>
+            </div>
+          );
+        }
+        // ★stock-total: 分母を「設定した総数(total_balls)」にする(旧: アラートしきい値)
+        const _denom = st.total_balls > 0 ? st.total_balls : Math.max(st.remaining_balls, 1);
+        const pct = Math.min(100, Math.round((st.remaining_balls / _denom) * 100));
+        return (
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1.5">
+              <span className={st.is_low ? 'text-destructive font-semibold' : ''}>{st.remaining_balls.toLocaleString('ja-JP')}</span>
+              <span className="text-muted-foreground">/ {st.total_balls.toLocaleString('ja-JP')}</span>
+              {st.is_low && (
+                <span className="text-[11px] font-bold text-destructive">{t.refill}</span>
+              )}
+            </div>
+            <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
+              <div className={`h-full rounded-full ${st.is_low ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        );
+      })()}
+    </>
+  );
+  const renameButton = (d: Device, big: boolean) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      className={big ? 'h-10 w-10 border' : 'h-7 w-7'}
+      title={t.renameTooltip}
+      onClick={(e) => { e.stopPropagation(); setRenameDevice(d); setRenameValue(d.name); setRenameError(null); }}
+    >
+      <Pencil className="h-3.5 w-3.5" />
+    </Button>
+  );
+
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
       {loadError && (
@@ -328,17 +456,17 @@ export default function DevicesPage() {
       {/* Filter bar */}
       <Card className="mb-4">
         <CardContent className="p-3 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[240px] max-w-md">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[240px] sm:max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder={t.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-8 text-xs"
+              className="pl-8 h-8 text-xs max-sm:h-11"
             />
           </div>
           <Select value={storeFilter} onValueChange={setStoreFilter}>
-            <SelectTrigger className="w-[200px] h-8 text-xs">
+            <SelectTrigger className="w-[calc(50%-4px)] sm:w-[200px] h-8 text-xs max-sm:h-11">
               <SelectValue placeholder={t.storePlaceholder} />
             </SelectTrigger>
             <SelectContent>
@@ -349,7 +477,7 @@ export default function DevicesPage() {
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[140px] h-8 text-xs">
+            <SelectTrigger className="w-[calc(50%-4px)] sm:w-[140px] h-8 text-xs max-sm:h-11">
               <SelectValue placeholder={t.statusPlaceholder} />
             </SelectTrigger>
             <SelectContent>
@@ -360,7 +488,7 @@ export default function DevicesPage() {
             </SelectContent>
           </Select>
           <Select value={groupFilter} onValueChange={setGroupFilter}>
-            <SelectTrigger className="w-[180px] h-8 text-xs">
+            <SelectTrigger className="w-full sm:w-[180px] h-8 text-xs max-sm:h-11">
               <SelectValue placeholder={t.groupPlaceholder} />
             </SelectTrigger>
             <SelectContent>
@@ -370,13 +498,13 @@ export default function DevicesPage() {
               ))}
             </SelectContent>
           </Select>
-          <div className="ml-auto text-xs text-muted-foreground">
+          <div className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
             {t.itemCount(filtered.length, devices.length)}
           </div>
           <Button
             size="sm"
             variant="outline"
-            className="gap-1.5"
+            className="gap-1.5 max-sm:h-11 max-sm:w-full"
             onClick={() => {
               const ids = filtered.filter((d) => d.status === 'online').map((d) => d.id);
               setSelected(new Set(ids));
@@ -389,7 +517,7 @@ export default function DevicesPage() {
           {isSuperAdmin && (
           <Button
             size="sm"
-            className="gap-1.5"
+            className="gap-1.5 max-sm:h-11 max-sm:w-full"
             onClick={() => setCreateOpen(true)}
           >
             <Plus className="h-3.5 w-3.5" />{t.createDevice}
@@ -398,8 +526,8 @@ export default function DevicesPage() {
         </CardContent>
       </Card>
 
-      {/* Device table */}
-      <Card>
+      {/* Device table（S419: 1,181px 以上だけ。それより狭いときは下のカード） */}
+      <Card className="hidden min-[1181px]:block">
         <Table className="min-w-[880px] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:px-2.5 [&_td]:px-2.5">
           <TableHeader>
             <TableRow>
@@ -443,29 +571,7 @@ export default function DevicesPage() {
                 </TableCell>
                 <TableCell>
                   <Link href={`/devices/${d.id}`} className="hover:underline">
-                    <div className="text-sm flex items-center gap-1.5">
-                      <span>{d.name}</span>
-                      {(() => {
-                        if (latestApkCode == null) return null;
-                        const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
-                        const dvc = nums.length ? Math.max(...nums) : null;
-                        if (dvc == null) return null;
-                        return dvc >= latestApkCode
-                          ? <span className="text-[11px] text-muted-foreground">{t.latest}</span>
-                          : null;
-                      })()}
-                    </div>
-                    {/* S314: 「アプリの更新が必要」は対象マシンのみ、常にマシン名の下の行に出す */}
-                    {(() => {
-                      if (latestApkCode == null) return null;
-                      const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
-                      const dvc = nums.length ? Math.max(...nums) : null;
-                      if (dvc == null || dvc >= latestApkCode) return null;
-                      return <div className="text-[11px] font-bold text-warn">{t.needsUpdate}</div>;
-                    })()}
-                    {isSuperAdmin && d.customer_name && (
-                      <div className="text-xs text-muted-foreground">{d.customer_name}</div>
-                    )}
+                    {nameBlock(d)}
                   </Link>
                 </TableCell>
                 <TableCell className="text-xs">
@@ -474,9 +580,7 @@ export default function DevicesPage() {
                     : <span className="text-muted-foreground">—</span>}
                 </TableCell>
                 <TableCell>
-                  <DeviceStatusBadge status={d.status as DeviceStatus} />
-                  {/* S314: 最終接続は状態の下に小さく（列を1つ減らして横幅を詰める） */}
-                  <div className="mt-1 text-[11px] text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</div>
+                  {statusBlock(d)}
                 </TableCell>
                 {paySummary && (
                   <TableCell className="text-xs"><PaySummaryText s={paySummary[d.id]} stacked usd={usIds.has(d.customer_id)} /></TableCell>
@@ -490,88 +594,19 @@ export default function DevicesPage() {
                 </TableCell>
                 */}
                 <TableCell className="text-xs">
-                  {d.current_program_name
-                    ? <span className="block max-w-[200px] truncate" title={d.current_program_name}>{d.current_program_name}</span>
-                    : <span className="text-muted-foreground">—</span>}
-                  {d.current_program_has_media === false && (
-                    <div className="mt-0.5 text-[11px] font-bold text-destructive">映像が入っていません（別の映像を流してください）</div>
-                  )}
-                  {(() => {
-                    const rsv = getUpcomingReservation(d.group_ids, planSchedules);
-                    return rsv ? (
-                      <div className="mt-1 flex items-center gap-1 text-[10px] text-blue-400">
-                        <CalendarClock className="h-2.5 w-2.5 shrink-0" />
-                        <span>{t.reservationText(fmtReservation(rsv.start_at), rsv.program_name)}</span>
-                      </div>
-                    ) : null;
-                  })()}
-                  {playbackStates[d.id] && (
-                    <div className="mt-1.5">
-                      <PlaybackStatus playback={playbackStates[d.id]} compact />
-                    </div>
-                  )}
+                  {playingBlock(d, false)}
                 </TableCell>
                 <TableCell className="text-xs">
-                  {/* S313: 詳細「演出」タブの「いまの設定」と同じ素材名。旧来の既定パック名や「ON」は出さない */}
-                  {!d.effect_on
-                    ? <span className="text-muted-foreground">OFF</span>
-                    : d.effect_name
-                      ? <span className="flex max-w-[170px] items-baseline gap-1" title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
-                          <span className="truncate">{d.effect_name}</span>
-                          {(d.effect_more ?? 0) > 0 && <span className="shrink-0 text-muted-foreground">{t.effectMore(d.effect_more ?? 0)}</span>}
-                        </span>
-                      : <span className="text-muted-foreground">{t.effectUnset}</span>}
+                  {effectBlock(d, false)}
                 </TableCell>
                 <TableCell className="text-xs tabular-nums">
-                  <div className="flex items-center gap-1.5">
-                    <Volume2 className="h-3 w-3 text-muted-foreground" />
-                    {d.volume}
-                  </div>
+                  {volumeBlock(d)}
                 </TableCell>
                 <TableCell className="text-xs tabular-nums">
-                  {(() => {
-                    const st = stockMap[d.id];
-                    if (!st) return <span className="text-muted-foreground">—</span>;
-                    // S235: フリーモード中は個数ではなく Free と表示
-                    if (st.free_mode) {
-                      return (
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-[11px] font-semibold text-primary">{t.freeMode}</span>
-                          <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
-                            <div className="h-full w-full rounded-full bg-primary" />
-                          </div>
-                        </div>
-                      );
-                    }
-                    // ★stock-total: 分母を「設定した総数(total_balls)」にする(旧: アラートしきい値)
-                    const _denom = st.total_balls > 0 ? st.total_balls : Math.max(st.remaining_balls, 1);
-                    const pct = Math.min(100, Math.round((st.remaining_balls / _denom) * 100));
-                    return (
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className={st.is_low ? 'text-destructive font-semibold' : ''}>{st.remaining_balls}</span>
-                          <span className="text-muted-foreground">/ {st.total_balls}</span>
-                          {st.is_low && (
-                            <span className="text-[11px] font-bold text-destructive">{t.refill}</span>
-                          )}
-                        </div>
-                        <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
-                          <div className={`h-full rounded-full ${st.is_low ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })()}
+                  {stockBlock(d)}
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    title={t.renameTooltip}
-                    onClick={() => { setRenameDevice(d); setRenameValue(d.name); setRenameError(null); }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
+                  {renameButton(d, false)}
                 </TableCell>
               </TableRow>
             ))}
@@ -585,6 +620,60 @@ export default function DevicesPage() {
           </TableBody>
         </Table>
       </Card>
+
+
+      {/* S419: iPad・スマホは1台1枚のカード（表と同じ中身をすべて出す） */}
+      <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 min-[1181px]:hidden ${selected.size > 0 ? 'pb-32' : ''}`}>
+        {filtered.map((d) => (
+          <div
+            key={d.id}
+            role="link"
+            tabIndex={0}
+            onClick={() => router.push(`/devices/${d.id}`)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) router.push(`/devices/${d.id}`); }}
+            className={`flex min-w-0 cursor-pointer flex-col gap-2.5 rounded-card border bg-card p-3.5 transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected.has(d.id) ? 'border-primary' : 'hover:border-foreground/25'}`}
+          >
+            <div className="flex items-start gap-2.5">
+              <div className="-m-2 p-2 pt-3" onClick={(e) => e.stopPropagation()}>
+                <Checkbox
+                  checked={selected.has(d.id)}
+                  onCheckedChange={() => toggleOne(d.id)}
+                  disabled={d.status !== 'online'}
+                  aria-label={t.selectAria(d.name)}
+                />
+              </div>
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">{nameBlock(d, true)}</div>
+              <div className="shrink-0 text-right">{statusBlock(d)}</div>
+              {renameButton(d, true)}
+            </div>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t pt-2.5 text-[13px]">
+              <dt className="whitespace-nowrap text-muted-foreground">{t.colGroup}</dt>
+              <dd className="min-w-0 [overflow-wrap:anywhere]">
+                {d.group_names && d.group_names.length > 0
+                  ? d.group_names.map((g, i) => <span key={`${g}-${i}`} className="block">{g}</span>)
+                  : <span className="text-muted-foreground">—</span>}
+              </dd>
+              {paySummary && (
+                <>
+                  <dt className="whitespace-nowrap text-muted-foreground">料金・支払い</dt>
+                  <dd className="min-w-0"><PaySummaryText s={paySummary[d.id]} stacked usd={usIds.has(d.customer_id)} /></dd>
+                </>
+              )}
+              <dt className="whitespace-nowrap text-muted-foreground">{t.colPlaying}</dt>
+              <dd className="min-w-0">{playingBlock(d, true)}</dd>
+              <dt className="whitespace-nowrap text-muted-foreground">{t.colEffect}</dt>
+              <dd className="min-w-0">{effectBlock(d, true)}</dd>
+              <dt className="whitespace-nowrap text-muted-foreground">{t.colVolume}</dt>
+              <dd className="tabular-nums">{volumeBlock(d)}</dd>
+              <dt className="whitespace-nowrap text-muted-foreground">{t.colStock}</dt>
+              <dd className="tabular-nums">{stockBlock(d)}</dd>
+            </dl>
+          </div>
+        ))}
+        {filtered.length === 0 && (
+          <div className="col-span-full rounded-card border bg-card py-12 text-center text-sm text-muted-foreground">{t.noMatch}</div>
+        )}
+      </div>
 
       {/* Floating selection bar */}
       {selected.size > 0 && (

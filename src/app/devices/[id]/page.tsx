@@ -110,6 +110,9 @@ type DeviceDetail = {
   updated_at?: string;
 };
 
+// S420: 輝度のつまみは出さない（値と送る処理は残す）
+const SHOW_BRIGHTNESS = false;
+
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -785,14 +788,17 @@ export default function DeviceDetailPage() {
                     saving={savingVolume}
                     onCommit={(v) => void sendDeviceCommand('set_volume', v)}
                   />
-                  {/* S303: 輝度リモート制御を復活（root で /sys/class/backlight を直接制御）。屋外視認性対策。 */}
-                  <RemoteSliderRow
-                    icon={<Sun className="h-4 w-4" />}
-                    label="輝度（屋外で見えにくい時は最大へ）"
-                    value={detail.brightness}
-                    saving={savingBrightness}
-                    onCommit={(v) => void sendDeviceCommand('set_brightness', v)}
-                  />
+                  {/* S303: 輝度リモート制御（root で /sys/class/backlight を直接制御）。
+                      S420: 効かない台があるため画面には出さない。戻すときは SHOW_BRIGHTNESS を true に。 */}
+                  {SHOW_BRIGHTNESS && (
+                    <RemoteSliderRow
+                      icon={<Sun className="h-4 w-4" />}
+                      label="輝度（屋外で見えにくい時は最大へ）"
+                      value={detail.brightness}
+                      saving={savingBrightness}
+                      onCommit={(v) => void sendDeviceCommand('set_brightness', v)}
+                    />
+                  )}
 
                   {/* S147c: 表示モード（屋外視認性対策・自分の什器のみ操作可。backendがcustomer_id絞り込みで保証）*/}
                   {detail && (

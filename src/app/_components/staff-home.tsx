@@ -75,6 +75,13 @@ export function StaffHome() {
           cta="はじめる →"
         />
         <ActionCard
+          href="/device-groups"
+          icon={ICONS.film}
+          title="演出を変更・反映する"
+          desc="グループを選んで、ガチャを回したときに流れる演出をまとめて変えます。"
+          cta="はじめる →"
+        />
+        <ActionCard
           href="/sales-events"
           icon={ICONS.chart}
           title="売上を確認する"
