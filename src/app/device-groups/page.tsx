@@ -24,6 +24,7 @@ import { useCurrentUser } from '@/lib/use-current-user';
 import VideoWallPreviewModal from '@/components/videowall/VideoWallPreviewModal';
 import { usePageT } from '@/i18n/usePageT';
 import { deviceGroupsDict } from '@/i18n/ns/deviceGroups';
+import { GroupPayDone } from './GroupPayDone';
 
 type GroupMember = { device_id: string; is_master: boolean };
 
@@ -44,6 +45,7 @@ type DeviceGroup = {
 type DeviceLite = {
   id: string; name?: string; status?: string; current_program_name?: string | null; volume?: number;
   effect_on?: boolean; effect_names?: string[] | null; effect_name?: string | null;  // S416: 台の一覧が返す演出の名前
+  qr_enabled?: boolean;  // S425b
 };
 type EffectPackLite = { id: string; name: string; effect_type?: string; is_active?: boolean };
 type CustomerLite = { id: string; name?: string };  // ★uiGrp: 顧客ごとに束ねる見出し名の解決用
@@ -104,6 +106,20 @@ export default function DeviceGroupsPage() {
     }
   }, []);
 
+  // S425b: 台ごとの「決済が終わった画面」を出すか（グループの行に出す）。取れなければ数だけ出さない
+  const [payDoneOn, setPayDoneOn] = useState<Record<string, boolean> | null>(null);
+  const reloadPayDone = useCallback(async () => {
+    try {
+      const res = await api.get<{ device_id: string; enabled: boolean }[]>('/pay-done/summary');
+      const m: Record<string, boolean> = {};
+      for (const r of res ?? []) m[r.device_id] = r.enabled;
+      setPayDoneOn(m);
+    } catch {
+      // 取り直せなくても、結果の文は出ている
+    }
+  }, []);
+  const canPayDoneCustomer = me.ready && (me.role === 'lv1_super' || me.role === 'lv2_admin');
+
   // S416: 演出を変えた後、台の一覧（演出の名前）を取り直す
   const reloadDevices = useCallback(async () => {
     const seq = ++volumeSeq.current;  // 音量の取り直しと同じ番号（後から届いた古い返事で上書きしない）
@@ -142,6 +158,7 @@ export default function DeviceGroupsPage() {
         setPrograms(progs);  // S145
         setCustomers(custs);  // ★uiGrp
         void reloadStocks();  // S424
+        void reloadPayDone();  // S425b
       } catch (e) {
         console.error('[device-groups] fetch failed:', e);
       } finally {
@@ -149,7 +166,7 @@ export default function DeviceGroupsPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [reloadStocks]);
+  }, [reloadStocks, reloadPayDone]);
 
   if (loading) {
     return (
@@ -268,6 +285,9 @@ export default function DeviceGroupsPage() {
                   onEffectsChanged={reloadDevices}
                   stocks={stocks}
                   onStockChanged={reloadStocks}
+                  payDoneOn={payDoneOn}
+                  canPayDoneCustomer={canPayDoneCustomer}
+                  onPayDoneChanged={reloadPayDone}
                 />
               ))}
             </ul>
@@ -304,7 +324,7 @@ export default function DeviceGroupsPage() {
 
 function GroupNode({
   group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
-  canEffectOff, isSuper, onEffectsChanged, stocks, onStockChanged,
+  canEffectOff, isSuper, onEffectsChanged, stocks, onStockChanged, payDoneOn, canPayDoneCustomer, onPayDoneChanged,
 }: {
   group: DeviceGroup;
   childrenList: DeviceGroup[];
@@ -324,6 +344,9 @@ function GroupNode({
   onEffectsChanged: () => Promise<void>;
   stocks: Record<string, StockLite>;
   onStockChanged: () => Promise<void>;
+  payDoneOn: Record<string, boolean> | null;
+  canPayDoneCustomer: boolean;
+  onPayDoneChanged: () => Promise<void>;
 }) {
   const t = usePageT(deviceGroupsDict);
   // S145: メンバー端末の状態表示。restProgram名解決（NULL=既定の箸休め）。
@@ -353,6 +376,12 @@ function GroupNode({
   //   それ以外の人はグループの全台が変わる（台の一覧は200台までなので、一覧に無い台も数える）。
   const volumeIds = memberDevices.filter(({ d }) => d).map(({ m }) => m.device_id);
   const volumeCount = storeLimited ? volumeIds.length : memberDevices.length;
+  // S425b: キャッシュレス決済を受け付けている台だけが「決済が終わった画面」の対象
+  const qrIds = memberDevices.filter(({ d }) => d?.qr_enabled).map(({ m }) => m.device_id);
+  const payDoneCount = payDoneOn ? qrIds.filter((id) => payDoneOn[id]).length : null;
+  const payDoneSample = payDoneOn
+    ? (qrIds.find((id) => payDoneOn[id]) ?? qrIds.find((id) => id in payDoneOn) ?? null)
+    : (qrIds[0] ?? null);
 
   return (
     <li>
@@ -416,6 +445,18 @@ function GroupNode({
             stocks={memberDevices.map(({ m }) => stocks[m.device_id]).filter((x): x is StockLite => Boolean(x))}
             count={volumeCount}
             onChanged={onStockChanged}
+          />
+        )}
+
+        {canVolume && qrIds.length > 0 && (
+          <GroupPayDone
+            groupId={group.id}
+            groupName={group.name}
+            qrCount={qrIds.length}
+            onCount={payDoneCount}
+            sampleDeviceId={payDoneSample}
+            canCustomer={canPayDoneCustomer}
+            onChanged={onPayDoneChanged}
           />
         )}
 
@@ -502,6 +543,9 @@ function GroupNode({
               onEffectsChanged={onEffectsChanged}
               stocks={stocks}
               onStockChanged={onStockChanged}
+              payDoneOn={payDoneOn}
+              canPayDoneCustomer={canPayDoneCustomer}
+              onPayDoneChanged={onPayDoneChanged}
             />
           ))}
         </ul>
