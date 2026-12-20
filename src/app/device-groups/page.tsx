@@ -25,6 +25,7 @@ import VideoWallPreviewModal from '@/components/videowall/VideoWallPreviewModal'
 import { usePageT } from '@/i18n/usePageT';
 import { deviceGroupsDict } from '@/i18n/ns/deviceGroups';
 import { GroupPayDone } from './GroupPayDone';
+import { GroupScreenExtras } from './GroupScreenExtras';
 
 type GroupMember = { device_id: string; is_master: boolean };
 
@@ -120,6 +121,20 @@ export default function DeviceGroupsPage() {
   }, []);
   const canPayDoneCustomer = me.ready && (me.role === 'lv1_super' || me.role === 'lv2_admin');
 
+  // S426: 台の画面の「残りの数」「QR」を出しているか（グループの行に出す）。P&P のグループには行を出さない
+  const [screenOn, setScreenOn] = useState<Record<string, { remain: boolean; card: boolean }> | null>(null);
+  const [screenExcluded, setScreenExcluded] = useState<string[] | null>(null);
+  const reloadScreen = useCallback(async () => {
+    try {
+      const res = await api.get<{ device_id: string; remain_on: boolean; card_on: boolean }[]>('/screen-extras/summary');
+      const m: Record<string, { remain: boolean; card: boolean }> = {};
+      for (const r of res ?? []) m[r.device_id] = { remain: r.remain_on, card: r.card_on };
+      setScreenOn(m);
+    } catch {
+      // 取り直せなくても、結果の文は出ている
+    }
+  }, []);
+
   // S416: 演出を変えた後、台の一覧（演出の名前）を取り直す
   const reloadDevices = useCallback(async () => {
     const seq = ++volumeSeq.current;  // 音量の取り直しと同じ番号（後から届いた古い返事で上書きしない）
@@ -159,6 +174,10 @@ export default function DeviceGroupsPage() {
         setCustomers(custs);  // ★uiGrp
         void reloadStocks();  // S424
         void reloadPayDone();  // S425b
+        void reloadScreen();  // S426
+        void api.get<{ excluded_customers: string[] }>('/screen-extras/config')
+          .then((c) => { if (!cancelled) setScreenExcluded(c.excluded_customers ?? []); })
+          .catch(() => undefined);  // 読めないときは行を出さない
       } catch (e) {
         console.error('[device-groups] fetch failed:', e);
       } finally {
@@ -166,7 +185,7 @@ export default function DeviceGroupsPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [reloadStocks, reloadPayDone]);
+  }, [reloadStocks, reloadPayDone, reloadScreen]);
 
   if (loading) {
     return (
@@ -288,6 +307,9 @@ export default function DeviceGroupsPage() {
                   payDoneOn={payDoneOn}
                   canPayDoneCustomer={canPayDoneCustomer}
                   onPayDoneChanged={reloadPayDone}
+                  screenOn={screenOn}
+                  screenExcluded={screenExcluded}
+                  onScreenChanged={reloadScreen}
                 />
               ))}
             </ul>
@@ -325,6 +347,7 @@ export default function DeviceGroupsPage() {
 function GroupNode({
   group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
   canEffectOff, isSuper, onEffectsChanged, stocks, onStockChanged, payDoneOn, canPayDoneCustomer, onPayDoneChanged,
+  screenOn, screenExcluded, onScreenChanged,
 }: {
   group: DeviceGroup;
   childrenList: DeviceGroup[];
@@ -347,6 +370,9 @@ function GroupNode({
   payDoneOn: Record<string, boolean> | null;
   canPayDoneCustomer: boolean;
   onPayDoneChanged: () => Promise<void>;
+  screenOn: Record<string, { remain: boolean; card: boolean }> | null;
+  screenExcluded: string[] | null;
+  onScreenChanged: () => Promise<void>;
 }) {
   const t = usePageT(deviceGroupsDict);
   // S145: メンバー端末の状態表示。restProgram名解決（NULL=既定の箸休め）。
@@ -382,6 +408,11 @@ function GroupNode({
   const payDoneSample = payDoneOn
     ? (qrIds.find((id) => payDoneOn[id]) ?? qrIds.find((id) => id in payDoneOn) ?? null)
     : (qrIds[0] ?? null);
+  // S426: 台の画面の残りの数・QR（P&P のグループでは行を出さない）
+  const screenRows = screenExcluded !== null && !screenExcluded.includes(group.customer_id ?? '');
+  const screenIds = storeLimited ? volumeIds : memberDevices.map(({ m }) => m.device_id);
+  const remainOnCount = screenOn ? screenIds.filter((id) => screenOn[id]?.remain).length : null;
+  const cardOnCount = screenOn ? screenIds.filter((id) => screenOn[id]?.card).length : null;
 
   return (
     <li>
@@ -457,6 +488,30 @@ function GroupNode({
             sampleDeviceId={payDoneSample}
             canCustomer={canPayDoneCustomer}
             onChanged={onPayDoneChanged}
+          />
+        )}
+
+        {canVolume && volumeCount > 0 && screenRows && (
+          <GroupScreenExtras
+            part="remain"
+            groupId={group.id}
+            groupName={group.name}
+            count={screenIds.length}
+            onCount={remainOnCount}
+            canCustomer={canPayDoneCustomer}
+            onChanged={onScreenChanged}
+          />
+        )}
+
+        {canVolume && volumeCount > 0 && screenRows && (
+          <GroupScreenExtras
+            part="card"
+            groupId={group.id}
+            groupName={group.name}
+            count={screenIds.length}
+            onCount={cardOnCount}
+            canCustomer={canPayDoneCustomer}
+            onChanged={onScreenChanged}
           />
         )}
 
@@ -546,6 +601,9 @@ function GroupNode({
               payDoneOn={payDoneOn}
               canPayDoneCustomer={canPayDoneCustomer}
               onPayDoneChanged={onPayDoneChanged}
+              screenOn={screenOn}
+              screenExcluded={screenExcluded}
+              onScreenChanged={onScreenChanged}
             />
           ))}
         </ul>

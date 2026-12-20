@@ -35,6 +35,7 @@ import { fmtDate, fmtRelative, fmtYen } from '@/lib/format';
 import { PowerScheduleEditor } from './PowerScheduleEditor';
 import { MachineScreen } from './MachineScreen';
 import { PayDoneEditor } from './PayDoneEditor';
+import { CardEditor, RemainEditor } from './ScreenExtras';
 import { payDoneDict } from '@/i18n/ns/payDone';
 import { api, ApiError } from '@/lib/api';
 import type { GachaMachine, GachaPool, GachaEffectPack } from '@/types/domain';
@@ -1302,8 +1303,14 @@ export default function DeviceDetailPage() {
               </Card>
             </TabsContent>
 
-            {/* S425: 決済が終わった画面（スマホ）に出す画像とボタン */}
-            <TabsContent value="links">
+            {/* S426: 台の画面に出す QR ／ S425: 決済が終わった画面（スマホ）に出す画像とボタン */}
+            <TabsContent value="links" className="space-y-4">
+              <CardEditor
+                deviceId={params.id}
+                readOnly={tokenStore.getUser()?.role === 'lv4_viewer'}
+                remaining={machine?.remaining_balls}
+                lowThreshold={machine?.low_stock_threshold}
+              />
               <PayDoneEditor
                 deviceId={params.id}
                 qrEnabled={!!detail.qr_enabled}
@@ -1521,6 +1528,18 @@ export default function DeviceDetailPage() {
                   )}
                 </CardContent>
               </Card>
+              {/* S426: 台の画面に残りの数を出す */}
+              {machine && !machineMissing && (
+                <div className="mt-4">
+                  <RemainEditor
+                    deviceId={params.id}
+                    readOnly={tokenStore.getUser()?.role === 'lv4_viewer'}
+                    remaining={machine.remaining_balls}
+                    lowThreshold={machine.low_stock_threshold}
+                    freeMode={!!machine.free_mode}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="sales">
