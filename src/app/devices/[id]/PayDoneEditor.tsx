@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
 import { usePageT } from '@/i18n/usePageT';
 import { payDoneDict } from '@/i18n/ns/payDone';
+import { PayDonePhone } from './PayDonePhone';
 
 type PayDoneButton = { label: string; url: string };
 type PayDone = {
@@ -331,26 +332,13 @@ export function PayDoneEditor({
         </CardContent>
       </Card>
 
-      <div className="mx-auto w-full max-w-[280px] rounded-[34px] border-[10px] border-neutral-900 bg-[#f5f6f8] px-3.5 pb-6 pt-5">
-        <div className="mb-3 text-center text-base font-bold tracking-tight">GTCHA X</div>
-        <div className="rounded-2xl border bg-white px-3 py-4 text-center text-xs font-bold">{t.previewDone}</div>
-        {previewOn ? (
-          <div className="mt-3 space-y-2">
-            {form.image_url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={form.image_url} alt="" className="w-full rounded-2xl border bg-white" />
-            )}
-            {previewButtons.map((b, i) => (
-              <div key={i} className="flex min-h-[40px] items-center justify-between gap-2 rounded-xl border-[1.5px] bg-white px-3 text-xs font-bold [overflow-wrap:anywhere]">
-                <span className="min-w-0">{b.label.trim()}</span>
-                <span className="h-2 w-2 shrink-0 -rotate-45 border-b-2 border-r-2 border-neutral-400" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">{t.previewNothing}</p>
-        )}
-      </div>
+      <PayDonePhone
+        show={previewOn}
+        imageUrl={form.image_url}
+        buttons={previewButtons}
+        failedText={t.previewFailed}
+        reloadText={t.reload}
+      />
     </div>
   );
 }
