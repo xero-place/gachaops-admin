@@ -61,52 +61,67 @@ function useExtras(deviceId: string) {
   return { data, setData, failed, load };
 }
 
-/** 台の画面の見本（縦長。下に白い決済の帯）。 */
+/** その台から最後に届いた画面の画像（マシンの画面タブと同じもの）。無ければ null。 */
+function useLatestShot(deviceId: string): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let dead = false;
+    api.get<{ url: string | null }>(`/devices/${deviceId}/screenshot/latest`)
+      .then((r) => { if (!dead) setUrl(r.url ?? null); })
+      .catch(() => undefined);
+    return () => { dead = true; };
+  }, [deviceId]);
+  return url;
+}
+
+/** 台の画面の見本。背景はその台の本物の画面（届いていなければ黒）、上に残りの数と QR を台と同じ位置・大きさで重ねる。 */
 export function MachineScreen({
+  deviceId,
   remain,
   card,
 }: {
+  deviceId: string;
   remain: { on: boolean; pos: RemainPos; count: number; low: boolean } | null;
   card: { on: boolean; pos: CardPos; src: string | null; caption: string } | null;
 }) {
   const t = usePageT(screenExtrasDict);
+  const shot = useLatestShot(deviceId);
+  const [shotOk, setShotOk] = useState(true);
+  useEffect(() => { setShotOk(true); }, [shot]);
   const showCard = !!card?.on && !!card.src;
   const showRemain = !!remain?.on;
   const sameCorner = showCard && showRemain && remain!.pos === card!.pos;
   const remainPlace: Record<RemainPos, string> = {
-    top_left: sameCorner ? 'left-[6%] top-[38%]' : 'left-[6%] top-[5%]',
-    top_right: sameCorner ? 'right-[6%] top-[38%]' : 'right-[6%] top-[5%]',
-    band_right: 'right-[6%] bottom-[20%]',
-    band_left: 'left-[6%] bottom-[20%]',
+    top_left: sameCorner ? 'left-[5%] top-[36%]' : 'left-[5%] top-[4%]',
+    top_right: sameCorner ? 'right-[5%] top-[36%]' : 'right-[5%] top-[4%]',
+    band_right: 'right-[5%] bottom-[15%]',
+    band_left: 'left-[5%] bottom-[15%]',
   };
   return (
     <div className="mx-auto w-full max-w-[300px]">
-      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[22px] bg-[linear-gradient(160deg,#2a2c4a_0%,#16172a_55%,#0f1020_100%)] shadow-[0_18px_40px_-18px_rgba(15,16,32,.6)]">
-        <div className="absolute left-1/2 top-[30%] h-[36%] w-[46%] -translate-x-1/2 rounded-full bg-[#ececf2] shadow-[14px_14px_0_0_#8b7cf0]" />
+      <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[18px] bg-[#111] shadow-[0_18px_40px_-18px_rgba(15,16,32,.5)]">
+        {shot && shotOk && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={shot} alt="" className="absolute inset-0 h-full w-full object-cover" onError={() => setShotOk(false)} />
+        )}
         {showCard && (
-          <div className={`absolute top-[5%] w-[33%] rounded-[10px] bg-white p-[3%] text-center ${card!.pos === 'top_left' ? 'left-[6%]' : 'right-[6%]'}`}>
+          <div className={`absolute top-[4%] w-[27%] rounded-[9px] bg-white p-[2.5%] text-center shadow-[0_4px_14px_rgba(0,0,0,.25)] ${card!.pos === 'top_left' ? 'left-[5%]' : 'right-[5%]'}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={card!.src!} alt="" className="aspect-square w-full object-contain"
+            <img src={card!.src!} alt="" className="block aspect-square w-full object-contain"
               onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
               onLoad={(e) => { e.currentTarget.style.visibility = 'visible'; }} />
             {card!.caption.trim() && (
-              <div className="mt-1 truncate text-[9px] font-bold leading-tight text-neutral-900">{card!.caption.trim()}</div>
+              <div className="mt-[3px] truncate text-[8.5px] font-bold leading-tight text-neutral-900">{card!.caption.trim()}</div>
             )}
           </div>
         )}
         {showRemain && (
-          <div className={`absolute rounded-[10px] bg-black/55 px-2.5 pb-1.5 pt-1 text-white ring-1 ring-white/10 backdrop-blur-md ${remainPlace[remain!.pos]}`}>
-            <div className="text-[8px] font-semibold tracking-[0.08em] text-white/80">{remain!.low ? t.low : t.remain}</div>
-            <div className="flex items-baseline gap-0.5 leading-none">
-              <span className="text-[22px] font-bold tabular-nums">{remain!.count.toLocaleString('ja-JP')}</span>
-              {t.unit && <span className="text-[9px] text-white/80">{t.unit}</span>}
-            </div>
+          <div className={`absolute flex items-baseline gap-[3px] rounded-[10px] border border-white/15 bg-[rgba(17,17,24,.58)] px-2.5 pb-1.5 pt-[5px] text-white shadow-[0_4px_14px_rgba(0,0,0,.25)] backdrop-blur-[10px] ${remainPlace[remain!.pos]}`}>
+            <span className="mr-[3px] self-center text-[8px] font-bold tracking-[0.06em] text-white/85">{remain!.low ? t.low : t.remain}</span>
+            <span className="text-[22px] font-bold leading-none tabular-nums">{remain!.count.toLocaleString('ja-JP')}</span>
+            {t.unit && <span className="text-[9px] text-white/85">{t.unit}</span>}
           </div>
         )}
-        <div className="absolute inset-x-[6%] bottom-[5%] flex h-[11%] items-center rounded-[8px] bg-white pl-[22%] pr-2">
-          <div className="absolute -top-[18%] left-[2%] aspect-square h-[136%] rounded-[6px] border-2 border-white bg-[repeating-conic-gradient(#111_0_25%,#fff_0_50%)] bg-[length:6px_6px]" />
-          <span className="truncate text-[8px] font-bold text-neutral-800">{t.band}</span>
-        </div>
       </div>
     </div>
   );
@@ -238,6 +253,7 @@ export function RemainEditor({
       </Card>
       {data && form && !free && (
         <MachineScreen
+          deviceId={deviceId}
           remain={{ on: form.on, pos: form.pos, count: Math.max(remaining, 0), low: remaining <= lowThreshold }}
           card={cardSrc ? { on: true, pos: data.card.pos, src: cardSrc, caption: data.card.caption } : null}
         />
@@ -416,6 +432,7 @@ export function CardEditor({
       </Card>
       {data && form && (
         <MachineScreen
+          deviceId={deviceId}
           remain={remainOn && typeof remaining === 'number'
             ? { on: true, pos: data.remain.pos, count: Math.max(remaining, 0), low: remaining <= (lowThreshold ?? 0) }
             : null}

@@ -38,7 +38,6 @@ export const screenExtrasDict = {
     remain: "残り",
     low: "あと少し",
     unit: "個",
-    band: "スマホで読み取って支払う",
     // グループの画面
     groupRemain: "残りの数",
     groupCard: "台の画面の QR",
@@ -98,7 +97,6 @@ export const screenExtrasDict = {
     remain: "Left",
     low: "Almost gone",
     unit: "",
-    band: "Scan to pay",
     groupRemain: "Remaining count",
     groupCard: "Screen QR",
     groupOn: (n: number) => `Shown ${n.toLocaleString('en-US')}`,
