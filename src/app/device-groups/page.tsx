@@ -16,7 +16,7 @@ function apiMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.problem.detail || e.problem.title || fallback;
   return e instanceof Error && e.message ? e.message : fallback;
 }
-import { Loader2, Plus, AlertTriangle, Grid3x3, Play, Volume2, Film, Save, Shuffle, PowerOff } from 'lucide-react';
+import { Loader2, Plus, AlertTriangle, Grid3x3, Play, Volume2, Film, Save, Shuffle, PowerOff, Package } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -91,6 +91,19 @@ export default function DeviceGroupsPage() {
     }
   }, []);
 
+  // S424: 台ごとの在庫（グループの「在庫」の行に出す）。取れなければ行の数字だけ出さない
+  const [stocks, setStocks] = useState<Record<string, StockLite>>({});
+  const reloadStocks = useCallback(async () => {
+    try {
+      const res = await api.get<StockLite[]>('/gacha/machines');
+      const m: Record<string, StockLite> = {};
+      for (const r of res ?? []) m[r.device_id] = r;
+      setStocks(m);
+    } catch {
+      // 取り直せなくても、結果の文は出ている
+    }
+  }, []);
+
   // S416: 演出を変えた後、台の一覧（演出の名前）を取り直す
   const reloadDevices = useCallback(async () => {
     const seq = ++volumeSeq.current;  // 音量の取り直しと同じ番号（後から届いた古い返事で上書きしない）
@@ -128,6 +141,7 @@ export default function DeviceGroupsPage() {
         setDevices(devs);
         setPrograms(progs);  // S145
         setCustomers(custs);  // ★uiGrp
+        void reloadStocks();  // S424
       } catch (e) {
         console.error('[device-groups] fetch failed:', e);
       } finally {
@@ -135,7 +149,7 @@ export default function DeviceGroupsPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadStocks]);
 
   if (loading) {
     return (
@@ -252,6 +266,8 @@ export default function DeviceGroupsPage() {
                   canEffectOff={canEffectOff}
                   isSuper={isSuper}
                   onEffectsChanged={reloadDevices}
+                  stocks={stocks}
+                  onStockChanged={reloadStocks}
                 />
               ))}
             </ul>
@@ -288,7 +304,7 @@ export default function DeviceGroupsPage() {
 
 function GroupNode({
   group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
-  canEffectOff, isSuper, onEffectsChanged,
+  canEffectOff, isSuper, onEffectsChanged, stocks, onStockChanged,
 }: {
   group: DeviceGroup;
   childrenList: DeviceGroup[];
@@ -306,6 +322,8 @@ function GroupNode({
   canEffectOff: boolean;
   isSuper: boolean;
   onEffectsChanged: () => Promise<void>;
+  stocks: Record<string, StockLite>;
+  onStockChanged: () => Promise<void>;
 }) {
   const t = usePageT(deviceGroupsDict);
   // S145: メンバー端末の状態表示。restProgram名解決（NULL=既定の箸休め）。
@@ -391,6 +409,16 @@ function GroupNode({
           />
         )}
 
+        {canVolume && volumeCount > 0 && (
+          <GroupStock
+            groupId={group.id}
+            groupName={group.name}
+            stocks={memberDevices.map(({ m }) => stocks[m.device_id]).filter((x): x is StockLite => Boolean(x))}
+            count={volumeCount}
+            onChanged={onStockChanged}
+          />
+        )}
+
         <div className="border-t px-5 py-4 sm:px-[22px]">
           {memberDevices.length > 0 ? (
             <div className="flex flex-col gap-3">
@@ -472,6 +500,8 @@ function GroupNode({
               canEffectOff={canEffectOff}
               isSuper={isSuper}
               onEffectsChanged={onEffectsChanged}
+              stocks={stocks}
+              onStockChanged={onStockChanged}
             />
           ))}
         </ul>
@@ -612,6 +642,108 @@ function GroupVolume({
               <Button disabled={saving} onClick={() => void apply()}>
                 {saving && <Loader2 className="animate-spin" />}
                 {t.volApply}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+// S424: 台ごとの在庫（/gacha/machines の1行）
+type StockLite = { device_id: string; total_balls: number; remaining_balls: number; free_mode?: boolean };
+type GroupStockResult = { total: number; changed: number; skipped: { name: string; reason: string }[] };
+
+// S424: グループの台の在庫をまとめて「満タン（100個）」か「フリー」にする
+function GroupStock({
+  groupId, groupName, stocks, count, onChanged,
+}: {
+  groupId: string;
+  groupName: string;
+  stocks: StockLite[];
+  count: number;
+  onChanged: () => Promise<void>;
+}) {
+  const t = usePageT(deviceGroupsDict);
+  const free = stocks.filter((s) => s.free_mode).length;
+  const full = stocks.filter((s) => !s.free_mode && s.total_balls > 0 && s.remaining_balls >= s.total_balls).length;
+  const other = stocks.length - free - full;
+  const parts: string[] = [];
+  if (full > 0) parts.push(t.stockFull(full));
+  if (free > 0) parts.push(t.stockFree(free));
+  if (other > 0) parts.push(t.stockOther(other));
+  const [target, setTarget] = useState<'full' | 'free' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<GroupStockResult & { mode: 'full' | 'free' } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const apply = async () => {
+    if (!target) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const r = await api.post<GroupStockResult>(`/device-groups/${encodeURIComponent(groupId)}/stock`, { mode: target });
+      setDone({ ...r, mode: target });
+      void onChanged().catch(() => undefined);
+      setTarget(null);
+    } catch (e) {
+      setError(apiMessage(e, t.stockFailed));
+      setTarget(null);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="border-t">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
+        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
+          <Package className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
+          {t.stock}
+        </span>
+        <span className="min-w-0 flex-[1_1_160px] text-sm text-foreground">
+          {parts.length > 0 && (
+            <>
+              {parts[0]}
+              {parts.length > 1 && <span className="ml-2.5 text-[13px] text-muted-foreground">{parts.slice(1).join(t.sep)}</span>}
+            </>
+          )}
+        </span>
+        <div className="ml-auto flex flex-wrap gap-2 sm:ml-0">
+          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); setError(null); setTarget('full'); }}>{t.stockMakeFull}</Button>
+          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); setError(null); setTarget('free'); }}>{t.stockMakeFree}</Button>
+        </div>
+      </div>
+      {(done || error) && (
+        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+          {error ? (
+            <span className="text-destructive">{error}</span>
+          ) : done ? (
+            <>
+              {done.changed > 0 && (
+                <span className="text-foreground">{done.mode === 'full' ? t.stockDoneFull(done.changed) : t.stockDoneFree(done.changed)}</span>
+              )}
+              {done.skipped.length > 0 && (
+                <span className={done.changed > 0 ? 'block text-[13px] text-muted-foreground' : 'block text-foreground'}>{t.stockSkipped(done.skipped.map((x) => x.name).join(t.sep))}</span>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+
+      {target !== null && (
+        <Dialog open onOpenChange={(o) => { if (!o && !saving) setTarget(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{target === 'full' ? t.stockFullTitle : t.stockFreeTitle}</DialogTitle>
+              <DialogDescription>{target === 'full' ? t.stockFullBody(groupName, count) : t.stockFreeBody(groupName, count)}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={saving} onClick={() => setTarget(null)}>{t.volCancel}</Button>
+              <Button disabled={saving} onClick={() => void apply()}>
+                {saving && <Loader2 className="animate-spin" />}
+                {target === 'full' ? t.stockFullApply(count) : t.stockFreeApply(count)}
               </Button>
             </DialogFooter>
           </DialogContent>
