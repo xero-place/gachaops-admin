@@ -34,6 +34,8 @@ import { useLiveStore, applyOverridesToDevice } from '@/stores/live-control-stor
 import { fmtDate, fmtRelative, fmtYen } from '@/lib/format';
 import { PowerScheduleEditor } from './PowerScheduleEditor';
 import { MachineScreen } from './MachineScreen';
+import { PayDoneEditor } from './PayDoneEditor';
+import { payDoneDict } from '@/i18n/ns/payDone';
 import { api, ApiError } from '@/lib/api';
 import type { GachaMachine, GachaPool, GachaEffectPack } from '@/types/domain';
 import {
@@ -118,6 +120,7 @@ export default function DeviceDetailPage() {
   const router = useRouter();
   const { t, locale, formatPrice } = useT();
   const tp = usePageT(deviceDetailDict);
+  const tpd = usePageT(payDoneDict);  // S425
   // S144: 端末削除(危険ゾーン)
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -136,7 +139,7 @@ export default function DeviceDetailPage() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab');
     // S411: マシンの画面は顧客も見られる
-    const allowed = ['overview', 'settings', 'effects', 'screenshots', 'schedules', 'history', 'stock', 'sales'];
+    const allowed = ['overview', 'settings', 'effects', 'links', 'screenshots', 'schedules', 'history', 'stock', 'sales'];
     if (q && allowed.includes(q)) setTab(q);
   }, []);
 
@@ -723,6 +726,7 @@ export default function DeviceDetailPage() {
               <TabsTrigger value="overview">{t.device.tabs.overview}</TabsTrigger>
               <TabsTrigger value="settings">{t.device.tabs.pricing}</TabsTrigger>
               <TabsTrigger value="effects">{t.device.tabs.effects}</TabsTrigger>
+              <TabsTrigger value="links">{tpd.tab}</TabsTrigger>
               <TabsTrigger value="screenshots">{t.device.tabs.screenshots}</TabsTrigger>
               <TabsTrigger value="schedules">{t.device.tabs.powerSchedule}</TabsTrigger>
               <TabsTrigger value="history">{t.device.tabs.apkHistory}</TabsTrigger>
@@ -1296,6 +1300,15 @@ export default function DeviceDetailPage() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            {/* S425: 決済が終わった画面（スマホ）に出す画像とボタン */}
+            <TabsContent value="links">
+              <PayDoneEditor
+                deviceId={params.id}
+                qrEnabled={!!detail.qr_enabled}
+                readOnly={tokenStore.getUser()?.role === 'lv4_viewer'}
+              />
             </TabsContent>
 
             <TabsContent value="stock">
