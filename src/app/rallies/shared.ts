@@ -1,0 +1,113 @@
+import { ApiError } from '@/lib/api';
+import type { ralliesDict } from '@/i18n/ns/rallies';
+
+export type RallyState = 'before' | 'running' | 'ended' | 'stopped';
+
+export type RallyDevice = { device_id: string; label: string; name: string };
+
+export type Rally = {
+  id: string;
+  customer_id: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  need: number | null;
+  prize: string | null;
+  stopped: boolean;
+  state: RallyState;
+  devices: RallyDevice[];
+  players: number;
+  completed: number;
+  redeemed: number;
+  book_url: string;
+};
+
+export type RallyResults = {
+  id: string;
+  players: number;
+  completed: number;
+  redeemed: number;
+  devices: { device_id: string; label: string; stamps: number }[];
+};
+
+export type Candidate = {
+  device_id: string;
+  name: string;
+  customer_id: string;
+  busy: { rally_id: string; name: string; starts_on: string; ends_on: string }[];
+};
+
+export type Dict = (typeof ralliesDict)['ja'] | (typeof ralliesDict)['en'];
+
+export const MAX_NAME = 40;
+export const MAX_PRIZE = 40;
+export const MAX_LABEL = 12;
+export const MAX_DEVICES = 30;
+export const MAX_DAYS = 366;
+
+// サーバーと同じく、絵文字なども 1 文字と数える
+export const chars = (v: string) => Array.from(v).length;
+export const head = (v: string, n: number) => Array.from(v).slice(0, n).join('');
+
+export const num = (v: number) => v.toLocaleString('ja-JP');
+
+// 2027-01-10 → 2027年1月10日
+export function jpDate(s: string, en = false): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return s;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (en) {
+    return new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  return `${y}年${mo}月${d}日`;
+}
+
+export function todayJst(): string {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return p.slice(0, 10);
+}
+
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+}
+
+export function subline(r: Rally, t: Dict, en: boolean): string {
+  if (r.state === 'stopped') return t.stopped;
+  if (r.state === 'before') return t.from(jpDate(r.starts_on, en));
+  if (r.state === 'ended') return t.ended(jpDate(r.ends_on, en));
+  return t.until(jpDate(r.ends_on, en));
+}
+
+const ORDER: Record<RallyState, number> = { running: 0, before: 1, ended: 2, stopped: 3 };
+
+export function sortRallies(list: Rally[]): Rally[] {
+  return list.map((r, i) => ({ r, i })).sort((a, b) => ORDER[a.r.state] - ORDER[b.r.state] || a.i - b.i).map((x) => x.r);
+}
+
+// サーバーのまちがいの文（英語）を、画面の言葉にする
+export function errText(e: unknown, t: Dict, fallback: string): string {
+  if (!(e instanceof ApiError)) return fallback;
+  if (e.status === 401 || e.status === 403) {
+    const d = (e.problem?.detail || '').toLowerCase();
+    return d.includes('cannot use stamp rallies') ? t.errExcluded : t.errPermission;
+  }
+  const raw = e.problem?.detail || '';
+  const d = raw.toLowerCase();
+  if (d.includes('already in another rally')) {
+    const who = raw.split(':').slice(1).join(':').trim();
+    return t.errBusy(who);
+  }
+  if (d.includes('name must be')) return t.errNameLong;
+  if (d.includes('prize is at most')) return t.errPrizeLong;
+  if (d.includes('ends_on must not be before')) return t.errOrder;
+  if (d.includes('days')) return t.errDays;
+  if (d.includes('at least 1 machine')) return t.errNone;
+  if (d.includes('need must be')) return t.errNeed;
+  if (d.includes('label is at most')) return t.errLabel;
+  if (d.includes('same customer')) return t.errSameCustomer;
+  if (d.includes('machine not found')) return t.errNotFound;
+  if (d.includes('stopped rally')) return t.errStopped;
+  if (d.includes('code not found')) return t.errCode;
+  if (e.status === 422 && Array.isArray(e.problem?.errors) && e.problem.errors.some((x) => x.field?.includes('devices'))) return t.errMax;
+  return fallback;
+}

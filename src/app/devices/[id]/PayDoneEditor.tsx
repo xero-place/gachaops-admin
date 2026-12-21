@@ -30,7 +30,7 @@ const isHttps = (v: string) => {
   if (!x || /[\s"<>]/.test(x)) return false;
   try {
     const u = new URL(x);
-    return u.protocol === 'https:' && !!u.host;
+    return u.protocol === 'https:' && !!u.host && x.startsWith('https://');
   } catch {
     return false;
   }

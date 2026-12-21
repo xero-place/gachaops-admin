@@ -18,10 +18,10 @@ import {
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { ready, isStaff } = useCurrentUser();
+  const { ready, isStaff, user } = useCurrentUser();
   const locale = useLocale((s) => s.locale);
   const tr = (ja: string) => (locale === 'en' ? (SHELL_NAV_EN[ja] ?? ja) : ja);
-  const nav = navFor(isStaff);
+  const nav = navFor(isStaff, user?.customer_id);
   const current = activeHref(nav, pathname);
   const moreActive = !!current && nav.more.some((i) => i.href === current);
   const [moreOpen, setMoreOpen] = useState(false);

@@ -22,6 +22,7 @@ export const STAFF_NAV: ShellNav = {
     { href: '/customers', label: '顧客' },
     { href: '/devices', label: 'マシン' },
     { href: '/device-groups', label: 'グループ作成' },
+    { href: '/rallies', label: 'スタンプラリー' },
     { href: '/sales-events', label: '売上' },
     { href: '/orders', label: 'キャッシュレス決済' },
     { href: '/programs', label: '映像' },
@@ -47,6 +48,7 @@ export const CUSTOMER_NAV: ShellNav = {
     { href: '/', label: 'ホーム' },
     { href: '/devices', label: 'マシン' },
     { href: '/device-groups', label: 'グループ作成' },
+    { href: '/rallies', label: 'スタンプラリー' },
     { href: '/programs', label: '映像' },
     { href: '/sales-events', label: '売上' },
   ],
@@ -68,6 +70,7 @@ export const SHELL_NAV_EN: Record<string, string> = {
   'グループ作成': 'Groups',
   'マシン': 'Machines',
   '売上': 'Sales',
+  'スタンプラリー': 'Stamp rallies',
   'キャッシュレス決済': 'Cashless payments',
   '映像': 'Videos',
   'アプリの更新': 'App updates',
@@ -86,8 +89,15 @@ export const SHELL_NAV_EN: Record<string, string> = {
   '通信の確認（開発用）': 'Connection check (dev)',
 };
 
-export function navFor(isStaff: boolean): ShellNav {
-  return isStaff ? STAFF_NAV : CUSTOMER_NAV;
+// S437: スタンプラリーを使わないお客様（P&P）にはメニューを出さない
+export const NO_RALLY_CUSTOMERS = ['cust_rtvrg9hj9sar'];
+
+export function navFor(isStaff: boolean, customerId?: string | null): ShellNav {
+  if (isStaff) return STAFF_NAV;
+  if (customerId && NO_RALLY_CUSTOMERS.includes(customerId)) {
+    return { ...CUSTOMER_NAV, main: CUSTOMER_NAV.main.filter((i) => i.href !== '/rallies') };
+  }
+  return CUSTOMER_NAV;
 }
 
 /** いちばん長く一致するメニュー項目の href を返す（/devices と /devices/map が両方光らないように）。 */
