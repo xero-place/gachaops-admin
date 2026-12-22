@@ -323,6 +323,7 @@ export default function InventoriesPage() {
                         {m.payment_method === 'cash' ? t.payCash
                           : m.payment_method === 'qr' ? t.payQr
                           : m.payment_method === 'token' ? t.payToken
+                          : m.payment_method === 'mission' ? t.payMission
                           : m.payment_method ?? '—'}
                       </TableCell>
                       <TableCell className="text-right text-xs tabular-nums">

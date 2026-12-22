@@ -30,6 +30,25 @@ export type RallyResults = {
   devices: { device_id: string; label: string; stamps: number }[];
 };
 
+export type Mission = {
+  device_id: string;
+  label: string;
+  title: string | null;
+  note: string | null;
+  button_label: string | null;
+  button_url: string | null;
+  stamp_image_url: string | null;
+  stamp_url: string;
+  limit_kind: 'none' | 'total' | 'daily';
+  limit_n: number | null;
+  today: number;
+  total: number;
+  left: number | null;
+  booth_url: string;
+  booth_qr_url: string;
+  staff_url: string;
+};
+
 export type Candidate = {
   device_id: string;
   name: string;
@@ -105,9 +124,14 @@ export function errText(e: unknown, t: Dict, fallback: string): string {
   if (d.includes('need must be')) return t.errNeed;
   if (d.includes('label is at most')) return t.errLabel;
   if (d.includes('same customer')) return t.errSameCustomer;
-  if (d.includes('machine not found')) return t.errNotFound;
-  if (d.includes('stopped rally')) return t.errStopped;
+  if (d.includes('machine not found') || d.includes('not in this rally')) return t.errNotFound;
+  if (d.includes('stopped rally') || d.includes('rally is stopped')) return t.errStopped;
   if (d.includes('code not found')) return t.errCode;
+  if (d.includes('button_url')) return t.errLink;
+  if (d.includes('limit_n')) return t.errLimit;
+  if (d.includes('png or jpeg')) return t.errImageKind;
+  if (d.includes('2 mb') || e.status === 413) return t.errImageSize;
+  if (d.includes('too long')) return t.errTextLong;
   if (e.status === 422 && Array.isArray(e.problem?.errors) && e.problem.errors.some((x) => x.field?.includes('devices'))) return t.errMax;
   return fallback;
 }

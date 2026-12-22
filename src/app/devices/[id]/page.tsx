@@ -1492,7 +1492,7 @@ export default function DeviceDetailPage() {
                                       <td className="py-1.5 whitespace-nowrap">{fmtDate(m.ts)}</td>
                                       <td className="py-1.5">{m.kind === 'sale' ? tp.kindSale : m.kind === 'replenish' ? tp.kindReplenish : tp.kindAdjust}</td>
                                       <td className={`py-1.5 text-right tabular-nums ${m.delta < 0 ? 'text-destructive' : 'text-emerald-600'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
-                                      <td className="py-1.5">{m.payment_method === 'cash' ? tp.payCash : m.payment_method === 'qr' ? tp.payQr : m.payment_method === 'token' ? tp.payToken : (m.payment_method ?? '—')}</td>
+                                      <td className="py-1.5">{m.payment_method === 'cash' ? tp.payCash : m.payment_method === 'qr' ? tp.payQr : m.payment_method === 'token' ? tp.payToken : m.payment_method === 'mission' ? tp.payMission : (m.payment_method ?? '—')}</td>
                                       <td className="py-1.5 text-right tabular-nums">{m.amount != null ? (m.currency === 'usd' ? fmtUsdCents(m.amount_minor ?? 0) : fmtYen(m.amount)) : '—'}</td>
                                     </tr>
                                   ))}

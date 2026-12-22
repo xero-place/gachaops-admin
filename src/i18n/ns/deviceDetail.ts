@@ -157,6 +157,7 @@ export const deviceDetailDict = {
     payCash: "現金",
     payQr: "QR決済",
     payToken: "トークン",
+    payMission: "ミッション",  // S438
     salesTitle: "この端末の売上・回転数",
     loadingDots: "読み込み中…",
     noSalesData: "売上データがありません。",
@@ -340,6 +341,7 @@ export const deviceDetailDict = {
     payCash: "Cash",
     payQr: "QR payment",
     payToken: "Token",
+    payMission: "Mission",  // S438
     salesTitle: "Sales & plays for this device",
     loadingDots: "Loading…",
     noSalesData: "No sales data.",

@@ -33,6 +33,7 @@ export const inventoriesDict = {
     payCash: "現金",
     payQr: "QR決済",
     payToken: "トークン",
+    payMission: "ミッション",  // S438
     noHistory: "変動履歴がありません",
     dialogTitle: "在庫補充の記録",
     dialogDesc: "現場での補充作業をシステムに記録します。実際の補充作業後に行ってください。",
@@ -79,6 +80,7 @@ export const inventoriesDict = {
     payCash: "Cash",
     payQr: "QR payment",
     payToken: "Token",
+    payMission: "Mission",  // S438
     noHistory: "No change history",
     dialogTitle: "Record stock refill",
     dialogDesc: "Records the on-site refill work in the system. Do this after the actual refill.",

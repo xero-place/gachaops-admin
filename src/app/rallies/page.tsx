@@ -14,6 +14,7 @@ import { useLocale } from '@/store/useLocale';
 import { usePageT } from '@/i18n/usePageT';
 import { ralliesDict } from '@/i18n/ns/rallies';
 import { RallyForm } from './RallyForm';
+import { Booths } from './Booths';
 import { errText, jpDate, num, sortRallies, subline, type Dict, type Rally, type RallyResults } from './shared';
 
 const WRITERS = ['lv1_super', 'lv2_admin', 'lv3_operator'];
@@ -271,6 +272,8 @@ function RallyDetail({ rally, t, en, canWrite, customer, onEdit, onChanged }: {
           </ul>
         )}
       </div>
+
+      <Booths rallyId={rally.id} t={t} canWrite={canWrite && !rally.stopped} />
 
       <div className="grid gap-6 border-t pt-6 lg:grid-cols-2">
         {canWrite && (
