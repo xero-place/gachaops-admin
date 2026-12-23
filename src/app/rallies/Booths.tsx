@@ -2,6 +2,7 @@
 
 // S438: ラリーのブース（台）ごとのミッション・スタンプ・回せる回数・スタッフ用のリンク
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { chars, errText, num, type Dict, type Mission } from './shared';
+
+const digits = (v: string) => v.normalize('NFKC').replace(/[^0-9]/g, '').slice(0, 6);
 
 const MAX_IMAGE = 2 * 1024 * 1024;
 
@@ -107,6 +110,7 @@ function BoothEditor({ rallyId, m, t, canWrite, onSaved, onClose }: {
   const [preview, setPreview] = useState(m.stamp_url);
   const [kind, setKind] = useState<Mission['limit_kind']>(m.limit_kind);
   const [limit, setLimit] = useState(m.limit_n ? String(m.limit_n) : '');
+  const [typing, setTyping] = useState(false);  // 打っている間はカンマを付けない（途中を直すとカーソルが飛ぶため）
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -239,8 +243,20 @@ function BoothEditor({ rallyId, m, t, canWrite, onSaved, onClose }: {
               </div>
               {kind !== 'none' && (
                 <div className="flex items-center gap-2">
-                  <Input value={limit} inputMode="numeric" aria-label={t.mLimit} className="w-28 text-right tabular-nums"
-                    onChange={(e) => { setLimit(e.target.value.replace(/[^0-9]/g, '').slice(0, 6)); touch(); }} />
+                  <Input value={limit && !typing ? num(Number(limit)) : limit} onFocus={(e) => {
+                    // Tab で入ったときの全選択を、カンマを外したあとも残す
+                    const el = e.currentTarget;
+                    const all = el.selectionStart === 0 && el.selectionEnd === el.value.length;
+                    flushSync(() => setTyping(true));
+                    if (all) el.select();
+                  }} onBlur={() => { setLimit(digits); setTyping(false); }}
+                    onCompositionEnd={(e) => setLimit(digits(e.currentTarget.value))} inputMode="numeric" aria-label={t.mLimit} className="w-28 text-right tabular-nums"
+                    onChange={(e) => {
+                      // 日本語入力の変換中に書き換えると数字が二重になるので、確定してから半角にする
+                      const v = e.target.value;
+                      setLimit((e.nativeEvent as InputEvent).isComposing ? v : digits(v));
+                      touch();
+                    }} />
                   <span className="text-sm">{t.limitUnit}</span>
                 </div>
               )}

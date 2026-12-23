@@ -15,6 +15,7 @@ import { usePageT } from '@/i18n/usePageT';
 import { ralliesDict } from '@/i18n/ns/rallies';
 import { RallyForm } from './RallyForm';
 import { Booths } from './Booths';
+import { RallyDemo, RallyFlow, useFlowOpen } from './Demo';
 import { errText, jpDate, num, sortRallies, subline, type Dict, type Rally, type RallyResults } from './shared';
 
 const WRITERS = ['lv1_super', 'lv2_admin', 'lv3_operator'];
@@ -32,6 +33,8 @@ export default function RalliesPage() {
   const [mode, setMode] = useState<'view' | 'new' | 'edit'>('view');
   const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
   const paneRef = useRef<HTMLDivElement>(null);
+  const [flowOpen, setFlowOpen] = useFlowOpen();
+  const [demo, setDemo] = useState<{ start: number; auto: boolean } | null>(null);
 
   const load = useCallback(async () => {
     setLoadErr(false);
@@ -74,11 +77,17 @@ export default function RalliesPage() {
   return (
     <AppShell title={t.title}>
       <div className="mx-auto max-w-[1200px] space-y-5">
-        {canWrite && (
-          <div className="flex justify-end">
-            <Button onClick={() => { setMode('new'); toPane(); }} disabled={mode === 'new'}>{t.create}</Button>
+        {(canWrite || flowOpen === false) && !noRally && (
+          <div className="flex justify-end gap-2.5">
+            {flowOpen === false && <Button variant="outline" onClick={() => setFlowOpen(true)}>{t.flowShow}</Button>}
+            {canWrite && <Button onClick={() => { setMode('new'); toPane(); }} disabled={mode === 'new'}>{t.create}</Button>}
           </div>
         )}
+
+        {me.ready && !noRally && flowOpen && (
+          <RallyFlow t={t} onDemo={(start, auto) => setDemo({ start, auto })} onClose={() => setFlowOpen(false)} />
+        )}
+        <RallyDemo rally={sel} start={demo?.start ?? null} auto={!!demo?.auto} t={t} onClose={() => setDemo(null)} />
 
         {loadErr && !list ? (
           <div className="flex flex-col items-start gap-3 rounded-card border bg-card p-6">
