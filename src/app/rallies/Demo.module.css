@@ -176,3 +176,136 @@
   .bigMachine { width: 180px; }
   .sideMachine { width: 120px; }
 }
+
+/* S440: まだ使っていないお客様への案内。上に流れかデモ、下にいつも問い合わせ先 */
+.intro { display: flex; flex-direction: column; }
+.introMain { flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; }
+.introMain .head { flex: none; }
+.introMain .body { flex: 1; }
+.introMain .stage { min-height: 560px; }
+.introFlow { padding: 28px 28px 26px; }
+.contact { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; border-top: 1px solid hsl(var(--border)); padding: 18px 28px; background: hsl(var(--card)); }
+.contact p { font-size: 15px; font-weight: 700; line-height: 1.6; }
+.contact p span { display: inline-block; white-space: pre-wrap; }
+@media (max-width: 767px) {
+  .introMain .stage { min-height: 0; }
+  .introMain .title { margin-right: auto; }
+  .introMain .back { padding: 0 12px; font-size: 13px; }
+  .introFlow { padding: 20px 16px; }
+  .introFlow .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .introFlow .step span { font-size: 13px; letter-spacing: 0; }
+  .introMain .view:not(.duo) .phone { zoom: 0.76; }
+  .contact { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px 16px 14px; text-align: center; }
+  .contact p { font-size: 14px; }
+}
+@media (max-width: 767px) and (max-height: 740px) {
+  .introFlow .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; }
+  .introFlow .step span { font-size: 12px; letter-spacing: -0.04em; white-space: nowrap; }
+  .introMain .stage { padding-top: 8px; }
+  .introMain .view { padding: 4px 0; }
+  .introMain .view:not(.duo) .phone { zoom: 0.6; }
+  .introMain .duo .phone { height: 278px; }
+  .introMain .bigMachine { width: 270px; }
+  .contact { gap: 6px; padding: 9px 16px 10px; }
+  .contact p { font-size: 13px; }
+  .contact a { height: 42px; }
+}
+@media (max-width: 359px) {
+  .introFlow { padding: 12px 14px; }
+  .introFlow .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .introFlow .step { padding-bottom: 0; }
+  .introFlow .step svg { width: 78%; margin: 0 auto; }
+  .introFlow .step span { margin-top: 5px; }
+  .introMain .view:not(.duo) .phone { zoom: 0.52; }
+  .introMain .duo .phone { height: 236px; }
+  .introMain .bigMachine { width: 210px; }
+  .introMain .head { padding: 8px 12px; gap: 6px; }
+  .introMain .head > button { padding: 0 11px; font-size: 13px; }
+  .introMain .title { font-size: 16px; }
+}
+@media (min-width: 768px) and (max-height: 830px) {
+  .introMain .stage { min-height: 0; padding-top: 12px; }
+  .introMain .view { min-height: 0; padding: 6px 0; }
+  .introMain .phone { zoom: 0.72; }
+  .introMain .bigMachine { width: 320px; }
+  .introMain .row svg { width: 72px; }
+  .introMain .row { grid-template-columns: 72px minmax(0, 1fr); padding: 5px; }
+  .introMain .nav { padding-bottom: 10px; }
+  .contact { padding: 12px 28px; }
+}
+@media (max-width: 359px) and (max-height: 600px) {
+  .introFlow { padding: 8px 14px; }
+  .introFlow .steps { gap: 8px 12px; }
+  .introFlow .step svg { width: 66%; }
+  .introFlow .step span { font-size: 12px; margin-top: 2px; }
+  .introMain .view:not(.duo) .phone { zoom: 0.4; }
+  .introMain .duo .phone { height: 222px; }
+  .introMain .duo .h { font-size: 12px; }
+  .introMain .duo .qr svg { width: 64px; }
+  .introMain .duo .okMark { width: 46px; height: 46px; }
+  .introMain .bigMachine { width: 170px; }
+  .introMain .nav { padding: 6px 0; }
+}
+@media (min-width: 768px) and (min-height: 640px) and (max-height: 700px) {
+  .introMain .phone { zoom: 0.66; }
+  .introMain .bigMachine { width: 290px; }
+  .introMain .sideMachine { width: 215px; }
+}
+@media (max-height: 639px) and (orientation: landscape) {
+  .contact { flex-direction: row; align-items: center; justify-content: space-between; padding: 5px 14px; gap: 12px; text-align: left; }
+  .contact p { font-size: 13px; line-height: 1.4; }
+  .contact a { height: 40px; flex: none; padding: 0 14px; font-size: 14px; }
+  .introFlow { padding: 14px; }
+  .introFlow .steps { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .introFlow .step span { font-size: 12px; letter-spacing: -0.04em; }
+  .introMain .stage { min-height: 0; }
+  .introMain .view .phone, .introMain .view:not(.duo) .phone { zoom: 0.48; }
+  .introMain .duo .phone { height: 452px; }
+  .introMain .bigMachine { width: 230px; }
+}
+@media (min-height: 501px) and (max-height: 639px) and (orientation: landscape) {
+  .introMain .view .phone, .introMain .view:not(.duo) .phone { zoom: 0.72; }
+  .introMain .bigMachine { width: 320px; }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .introMain .view .phone, .introMain .view:not(.duo) .phone { zoom: 0.35; }
+  .introMain .bigMachine { width: 180px; }
+  .introMain .sideMachine { width: 100px; }
+}
+@media (max-width: 600px) and (orientation: landscape) and (max-height: 639px) {
+  .introFlow { padding: 12px 10px; }
+  .introFlow .steps { gap: 4px; }
+  .introFlow .step span { font-size: 10.5px; letter-spacing: -0.06em; }
+}
+@media (max-height: 316px) and (orientation: landscape) {
+  .introMain .view .phone, .introMain .view:not(.duo) .phone { zoom: 0.25; }
+  .introMain .bigMachine { width: 140px; }
+  .introMain .sideMachine { width: 76px; }
+}
+@media (min-width: 768px) and (min-height: 640px) {
+  .introDemo { flex: 0 1 716px; }
+}
+@media (min-width: 600px) and (max-width: 767px) and (min-height: 741px) {
+  .introFlow .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .introMain .head { padding: 10px 12px; gap: 6px; }
+  .introMain .head > button { padding: 0 11px; font-size: 13px; }
+}
+@media (min-width: 360px) and (max-width: 767px) and (max-height: 600px) and (orientation: portrait) {
+  .introMain .view:not(.duo) .phone { zoom: 0.42; }
+  .introMain .duo .phone { height: 214px; }
+  .introMain .duo .h { font-size: 12px; }
+  .introMain .duo .qr svg { width: 66px; }
+  .introMain .duo .okMark { width: 46px; height: 46px; }
+  .introMain .bigMachine { width: 185px; }
+  .introMain .nav { padding: 6px 0; }
+}
+@media (max-width: 359px) and (max-height: 500px) and (orientation: portrait) {
+  .introMain .say { font-size: 14px; }
+  .introMain .view:not(.duo) .phone { zoom: 0.24; }
+  .introMain .duo .phone { height: 150px; }
+  .introMain .duo .logo { display: none; }
+  .introMain .duo .qr svg { width: 40px; }
+  .introMain .bigMachine { width: 110px; }
+}

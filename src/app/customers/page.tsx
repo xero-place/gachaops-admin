@@ -23,6 +23,7 @@ import { customersDict } from '@/i18n/ns/customers';
 import { PendingCustomersSection } from '@/components/domain/pending-customers';
 import { startPrepareSession } from '@/lib/signup-admin';
 import { CustomerMarketSection } from '@/components/domain/customer-market-section';
+import { CustomerRallySection } from '@/components/domain/customer-rally-section';
 
 type CustomerRow = {
   id: string;
@@ -484,6 +485,7 @@ function EditCustomerDialog({
         </div>
         {/* S409: 国と入金先（名前とは別に保存する） */}
         <CustomerMarketSection customerId={target.id} />
+        <CustomerRallySection customerId={target.id} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={submitting}>{t.close}</Button>
         </DialogFooter>

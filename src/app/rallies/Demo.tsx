@@ -28,12 +28,12 @@ type Booth = { id: string; label: string; title: string; note: string; button: s
 type Sample = { name: string; until: string; need: number; booths: Booth[] };
 
 const SAMPLE_BOOTHS = [
-  ['ブース A', 'LINE で友だち追加', 'LINE を開く'],
-  ['ブース B', 'アンケートに答える', 'アンケートを開く'],
-  ['ブース C', 'Instagram をフォロー', 'Instagram を開く'],
-  ['ブース D', 'LINE で友だち追加', 'LINE を開く'],
-  ['ブース E', 'アンケートに答える', 'アンケートを開く'],
-  ['ブース F', 'Instagram をフォロー', 'Instagram を開く'],
+  ['A会場', 'LINE で友だち追加', 'LINE を開く'],
+  ['B会場', 'アンケートに答える', 'アンケートを開く'],
+  ['C会場', 'Instagram をフォロー', 'Instagram を開く'],
+  ['D会場', 'LINE で友だち追加', 'LINE を開く'],
+  ['E会場', 'アンケートに答える', 'アンケートを開く'],
+  ['F会場', 'Instagram をフォロー', 'Instagram を開く'],
 ];
 
 function toSample(rally: Rally | null, missions: Mission[] | null): Sample {
@@ -294,7 +294,9 @@ function stepSay(t: Dict, x: Step): string {
   return { qr: t.sayQr, mission: t.sayMission, staff: t.sayStaff, pay: t.sayPay, turn: t.sayTurn, stamp: t.sayStamp, gift: t.sayGift }[x];
 }
 
-function DemoBody({ rally, start, auto, t, onClose }: { rally: Rally | null; start: number; auto: boolean; t: Dict; onClose: () => void }) {
+export function DemoBody({ rally, start, auto, t, onClose, onBack }: {
+  rally: Rally | null; start: number; auto: boolean; t: Dict; onClose: () => void; onBack?: () => void;
+}) {
   const [missions, setMissions] = useState<Mission[] | null>(null);
   const [route, setRoute] = useState<Route>('mission');
   const [at, setAt] = useState(start);
@@ -329,10 +331,11 @@ function DemoBody({ rally, start, auto, t, onClose }: { rally: Rally | null; sta
   return (
     <>
       <div className={s.head}>
+        {onBack && <Button variant="outline" onClick={onBack} className={cn(s.back, 'shrink-0')}>{t.flowBack}</Button>}
         <DialogTitle className={cn(s.title, 'text-lg')}>{t.demoTitle}</DialogTitle>
-        <select className={s.select} value={booth.id} aria-label={t.boothCol} onChange={(e) => setBoothId(e.target.value)}>
+        {!onBack && <select className={s.select} value={booth.id} aria-label={t.boothCol} onChange={(e) => setBoothId(e.target.value)}>
           {data.booths.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-        </select>
+        </select>}
         <div className={s.seg} role="group" aria-label={t.demoTitle}>
           {([['mission', t.byMission], ['cashless', t.byCashless]] as const).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={route === k} className={route === k ? s.on : undefined}
@@ -397,6 +400,16 @@ export function useFlowOpen(): [boolean | null, (v: boolean) => void] {
   return [open, change];
 }
 
+export function FlowSteps({ t, onDemo }: { t: Dict; onDemo: (start: number) => void }) {
+  return (
+    <div className={s.steps}>
+      {ROUTES.mission.map((x, i) => (
+        <button key={x} type="button" className={s.step} onClick={() => onDemo(i)}><Picture step={x} /><span>{stepName(t, x)}</span></button>
+      ))}
+    </div>
+  );
+}
+
 export function RallyFlow({ t, onDemo, onClose }: { t: Dict; onDemo: (start: number, auto: boolean) => void; onClose: () => void }) {
   return (
     <section className={cn(s.flow, 'rounded-card border bg-card')}>
@@ -407,11 +420,7 @@ export function RallyFlow({ t, onDemo, onClose }: { t: Dict; onDemo: (start: num
           <Button variant="outline" onClick={onClose}>{t.close}</Button>
         </div>
       </div>
-      <div className={s.steps}>
-        {ROUTES.mission.map((x, i) => (
-          <button key={x} type="button" className={s.step} onClick={() => onDemo(i, false)}><Picture step={x} /><span>{stepName(t, x)}</span></button>
-        ))}
-      </div>
+      <FlowSteps t={t} onDemo={(i) => onDemo(i, false)} />
     </section>
   );
 }

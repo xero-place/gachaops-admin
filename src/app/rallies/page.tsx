@@ -1,31 +1,54 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { NO_RALLY_CUSTOMERS } from '@/components/layout/nav-config';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useCurrentUser } from '@/lib/use-current-user';
+import { useRallyAccess } from '@/lib/use-rally-access';
 import { useLocale } from '@/store/useLocale';
 import { usePageT } from '@/i18n/usePageT';
 import { ralliesDict } from '@/i18n/ns/rallies';
 import { RallyForm } from './RallyForm';
 import { Booths } from './Booths';
 import { RallyDemo, RallyFlow, useFlowOpen } from './Demo';
+import RallyIntro from './Intro';
 import { errText, jpDate, num, sortRallies, subline, type Dict, type Rally, type RallyResults } from './shared';
 
 const WRITERS = ['lv1_super', 'lv2_admin', 'lv3_operator'];
 
 export default function RalliesPage() {
   const t = usePageT(ralliesDict);
+  const router = useRouter();
+  const access = useRallyAccess();
+  const [refused, setRefused] = useState(false);
+
+  const me = useCurrentUser();
+  const hidden = !me.isStaff && NO_RALLY_CUSTOMERS.includes(me.user?.customer_id ?? '');
+
+  useEffect(() => { if (hidden) router.replace('/'); }, [hidden, router]);
+
+  if (hidden) return null;
+  if (access === 'no' || refused) {
+    return <AppShell title={t.title}><RallyIntro open onClose={() => router.push('/')} /></AppShell>;
+  }
+  if (access === 'loading') {
+    return <AppShell title={t.title}><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></AppShell>;
+  }
+  return <Rallies onRefused={() => setRefused(true)} />;
+}
+
+function Rallies({ onRefused }: { onRefused: () => void }) {
+  const t = usePageT(ralliesDict);
   const en = useLocale((s) => s.locale) === 'en';
   const me = useCurrentUser();
-  const noRally = !me.isStaff && NO_RALLY_CUSTOMERS.includes(me.user?.customer_id ?? '');
-  const canWrite = me.ready && !noRally && WRITERS.includes(me.role ?? '');
+  const canWrite = me.ready && WRITERS.includes(me.role ?? '');
 
   const [list, setList] = useState<Rally[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
@@ -36,14 +59,18 @@ export default function RalliesPage() {
   const [flowOpen, setFlowOpen] = useFlowOpen();
   const [demo, setDemo] = useState<{ start: number; auto: boolean } | null>(null);
 
+  const refusedRef = useRef(onRefused);
+  refusedRef.current = onRefused;
+
   const load = useCallback(async () => {
     setLoadErr(false);
     try {
       const r = sortRallies(await api.get<Rally[]>('/rallies'));
       setList(r);
       setSelId((cur) => (cur && r.some((x) => x.id === cur) ? cur : r[0]?.id ?? null));
-    } catch {
-      setLoadErr(true);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) refusedRef.current();
+      else setLoadErr(true);
     }
   }, []);
 
@@ -77,14 +104,14 @@ export default function RalliesPage() {
   return (
     <AppShell title={t.title}>
       <div className="mx-auto max-w-[1200px] space-y-5">
-        {(canWrite || flowOpen === false) && !noRally && (
+        {(canWrite || flowOpen === false) && (
           <div className="flex justify-end gap-2.5">
             {flowOpen === false && <Button variant="outline" onClick={() => setFlowOpen(true)}>{t.flowShow}</Button>}
             {canWrite && <Button onClick={() => { setMode('new'); toPane(); }} disabled={mode === 'new'}>{t.create}</Button>}
           </div>
         )}
 
-        {me.ready && !noRally && flowOpen && (
+        {me.ready && flowOpen && (
           <RallyFlow t={t} onDemo={(start, auto) => setDemo({ start, auto })} onClose={() => setFlowOpen(false)} />
         )}
         <RallyDemo rally={sel} start={demo?.start ?? null} auto={!!demo?.auto} t={t} onClose={() => setDemo(null)} />

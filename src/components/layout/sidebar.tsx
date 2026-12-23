@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 import { useLocale } from '@/store/useLocale';
 import { ManualButton } from '@/components/domain/manual-button';
 import { useCurrentUser } from '@/lib/use-current-user';
+import { useRallyAccess } from '@/lib/use-rally-access';
+import { useRallyIntro } from '@/store/useRallyIntro';
 import {
   SHELL_NAV_EN,
   activeHref,
@@ -23,6 +25,8 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const tr = (ja: string) => (locale === 'en' ? (SHELL_NAV_EN[ja] ?? ja) : ja);
   const nav = navFor(isStaff, user?.customer_id);
   const current = activeHref(nav, pathname);
+  const rallyAccess = useRallyAccess();
+  const openRallyIntro = useRallyIntro((s) => s.setOpen);
   const moreActive = !!current && nav.more.some((i) => i.href === current);
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {
@@ -31,19 +35,35 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
   const item = (it: ShellNavItem, small = false) => {
     const active = it.href === current;
+    const look = cn(
+      'block rounded-lg px-3 transition-colors',
+      small ? 'py-2 text-[13px]' : 'py-[11px] text-sm',
+      active
+        ? 'bg-[#2A2A2A] font-semibold text-white'
+        : 'text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white',
+    );
+    // まだ使っていないお客様には、画面を移らずに案内を出す
+    if (it.href === '/rallies' && rallyAccess === 'no') {
+      return (
+        <li key={it.href}>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => { onNavigate?.(); openRallyIntro(true); }}
+            className={cn(look, 'w-full text-left')}
+          >
+            {tr(it.label)}
+          </button>
+        </li>
+      );
+    }
     return (
       <li key={it.href}>
         <Link
           href={it.href}
           onClick={onNavigate}
           aria-current={active ? 'page' : undefined}
-          className={cn(
-            'block rounded-lg px-3 transition-colors',
-            small ? 'py-2 text-[13px]' : 'py-[11px] text-sm',
-            active
-              ? 'bg-[#2A2A2A] font-semibold text-white'
-              : 'text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white',
-          )}
+          className={look}
         >
           {tr(it.label)}
         </Link>
