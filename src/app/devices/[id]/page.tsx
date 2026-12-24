@@ -36,6 +36,7 @@ import { PowerScheduleEditor } from './PowerScheduleEditor';
 import { MachineScreen } from './MachineScreen';
 import { PayDoneEditor } from './PayDoneEditor';
 import { CardEditor, RemainEditor } from './ScreenExtras';
+import { latestShot } from './latest-shot';
 import { payDoneDict } from '@/i18n/ns/payDone';
 import { api, ApiError } from '@/lib/api';
 import type { GachaMachine, GachaPool, GachaEffectPack } from '@/types/domain';
@@ -136,6 +137,7 @@ export default function DeviceDetailPage() {
   const usc = useUsCustomers();  // S409c: 米国の顧客の台は料金をドルで出す（中身はセント）
   const usIds = usc.ids;
   const priceLocked = !usc.ready || usc.failed;  // 円かドルか決まるまで料金は入れさせない
+  useEffect(() => { void latestShot(params.id); }, [params.id]);  // 見本に敷く画面の画像を先に読んでおく
   // S262: ?tab=settings / ?tab=stock で開いたときは、そのタブを最初に表示する（ホームの「1回の価格を変える」など）
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('tab');

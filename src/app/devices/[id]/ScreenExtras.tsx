@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
 import { usePageT } from '@/i18n/usePageT';
+import { keptShot, latestShot } from './latest-shot';
 import { screenExtrasDict } from '@/i18n/ns/screenExtras';
 
 // S426: 台の画面に出す「残りの数」（在庫タブ）と「QR」（QR・リンク タブ）。P&P の台では何も出さない。
@@ -63,12 +64,10 @@ function useExtras(deviceId: string) {
 
 /** その台から最後に届いた画面の画像（マシンの画面タブと同じもの）。無ければ null。 */
 function useLatestShot(deviceId: string): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(() => keptShot(deviceId));
   useEffect(() => {
     let dead = false;
-    api.get<{ url: string | null }>(`/devices/${deviceId}/screenshot/latest`)
-      .then((r) => { if (!dead) setUrl(r.url ?? null); })
-      .catch(() => undefined);
+    void latestShot(deviceId).then((u) => { if (!dead) setUrl(u); });
     return () => { dead = true; };
   }, [deviceId]);
   return url;
