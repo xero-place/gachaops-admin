@@ -26,6 +26,7 @@ import { usePageT } from '@/i18n/usePageT';
 import { deviceGroupsDict } from '@/i18n/ns/deviceGroups';
 import { GroupPayDone } from './GroupPayDone';
 import { GroupScreenExtras } from './GroupScreenExtras';
+import { MachinePicker } from './MachinePicker';
 
 type GroupMember = { device_id: string; is_master: boolean };
 
@@ -44,7 +45,7 @@ type DeviceGroup = {
 };
 
 type DeviceLite = {
-  id: string; name?: string; status?: string; current_program_name?: string | null; volume?: number;
+  id: string; name?: string; status?: string; customer_id?: string; current_program_name?: string | null; volume?: number;
   effect_on?: boolean; effect_names?: string[] | null; effect_name?: string | null;  // S416: 台の一覧が返す演出の名前
   qr_enabled?: boolean;  // S425b
 };
@@ -200,18 +201,19 @@ export default function DeviceGroupsPage() {
   const roots = deviceGroups.filter((g) => g.parent_id === null);
   const childrenOf = (id: string) => deviceGroups.filter((g) => g.parent_id === id);
 
-  // ★uiGrp: ルートグループを顧客ごとに束ねる。顧客名の昇順。IDは表示しない。
+  // 新しく作ったグループが上、いちばん古いグループが下。同じお客様が続く間は、1 つの見出しにまとめる。
   const custName = (id?: string) => customers.find((c) => c.id === id)?.name ?? t.custUnset;
-  const custOrder: string[] = [];
-  const rootsByCust = new Map<string, DeviceGroup[]>();
+  roots.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+  const custKeys = new Set(roots.map((r) => r.customer_id ?? '__none__'));
+  const blocks: { cust: string; groups: DeviceGroup[] }[] = [];
   for (const r of roots) {
     const key = r.customer_id ?? '__none__';
-    if (!rootsByCust.has(key)) { rootsByCust.set(key, []); custOrder.push(key); }
-    rootsByCust.get(key)!.push(r);
+    const last = blocks[blocks.length - 1];
+    if (last?.cust === key) last.groups.push(r);
+    else blocks.push({ cust: key, groups: [r] });
   }
-  custOrder.sort((a, b) => custName(a === '__none__' ? undefined : a).localeCompare(custName(b === '__none__' ? undefined : b), 'ja'));
   // 顧客が1件だけ（顧客アカウントでの閲覧など）のときは冗長なので見出しを出さない。
-  const showCustomerHeader = custOrder.length > 1;
+  const showCustomerHeader = custKeys.size > 1;
 
   // S262r: 同じマシンが2つ以上のグループに入っていないか（表示のみ・取得済みデータから計算）
   const groupsByDevice = new Map<string, DeviceGroup[]>();
@@ -274,16 +276,16 @@ export default function DeviceGroupsPage() {
             )}
           </div>
         )}
-        {custOrder.map((custKey) => (
-          <section key={custKey} className="flex flex-col gap-3">
+        {blocks.map(({ cust: custKey, groups }) => (
+          <section key={groups[0].id} className="flex flex-col gap-3">
             {showCustomerHeader && (
               <div className="flex items-baseline gap-3 px-0.5">
                 <h2 className="text-[17px] font-bold text-foreground">{custName(custKey === '__none__' ? undefined : custKey)}</h2>
-                <span className="text-[13px] text-muted-foreground">{t.groupCount(rootsByCust.get(custKey)!.length)}</span>
+                <span className="shrink-0 whitespace-nowrap text-[13px] text-muted-foreground">{t.groupCount(groups.length)}</span>
               </div>
             )}
             <ul className="flex flex-col gap-3">
-              {rootsByCust.get(custKey)!.map((root) => (
+              {groups.map((root) => (
                 <GroupNode
                   key={root.id}
                   group={root}
@@ -321,6 +323,7 @@ export default function DeviceGroupsPage() {
         <EditGroupDialog
           group={editing}
           devices={devices}
+          customers={customers}
           programs={programs}
           onClose={() => setEditing(null)}
           onSaved={async () => { await reload(); setEditing(null); }}
@@ -329,6 +332,7 @@ export default function DeviceGroupsPage() {
       {creating && (
         <CreateGroupDialog
           devices={devices}
+          customers={customers}
           onClose={() => setCreating(false)}
           onSaved={async () => { await reload(); setCreating(false); }}
         />
@@ -1100,10 +1104,11 @@ function GroupEffects({
 }
 
 function EditGroupDialog({
-  group, devices, programs, onClose, onSaved,
+  group, devices, customers, programs, onClose, onSaved,
 }: {
   group: DeviceGroup;
   devices: DeviceLite[];
+  customers: CustomerLite[];
   programs: ProgramLite[];
   onClose: () => void;
   onSaved: () => void;
@@ -1290,6 +1295,9 @@ function EditGroupDialog({
     });
   };
 
+  // マシンが入っているグループは、そのお客様のマシンだけ足せる
+  const lockedCustomer = (initialMemberIds.length > 0 ? group.customer_id : devices.find((d) => memberIds.includes(d.id))?.customer_id) ?? null;
+
   const handleSave = async () => {
     setSaving(true);
     setError(null);
@@ -1322,27 +1330,27 @@ function EditGroupDialog({
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className={`${vwPreview ? "max-w-5xl" : "max-w-lg"} max-h-[85vh] overflow-y-auto`}>
-        <DialogHeader>
-          <DialogTitle className="text-sm">{t.editTitle(group.name)}</DialogTitle>
-          <DialogDescription className="text-xs">
+      <DialogContent className={`${vwPreview ? "max-w-5xl" : "max-w-xl"} flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0`}>
+        <DialogHeader className="shrink-0 px-5 pb-4 pt-6 pr-14 sm:px-7">
+          <DialogTitle>{t.editTitle(group.name)}</DialogTitle>
+          <DialogDescription className="sr-only">
             {t.editDesc}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-5 sm:px-7">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium">{t.groupName}</label>
+            <label className="text-sm font-medium">{t.groupName}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full h-9 rounded-md border bg-background px-3 text-sm"
+              className="h-11 w-full rounded-[10px] border border-input bg-card px-3.5 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30"
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Checkbox id="edit-linked" checked={linked} onCheckedChange={(c) => setLinked(c === true)} />
-            <label htmlFor="edit-linked" className="text-xs">{t.linkedCheckbox}</label>
+          <div className="flex items-center">
+            <Checkbox id="edit-linked" className="h-6 w-6 rounded-[7px] border-2 [&_svg]:h-4 [&_svg]:w-4" checked={linked} onCheckedChange={(c) => setLinked(c === true)} />
+            <label htmlFor="edit-linked" className="cursor-pointer py-2 pl-3 text-[15px]">{t.linkedCheckbox}</label>
           </div>
 
           {/* S145: 演出ON/OFFは端末タブで制御するため非表示。値は常にtrue固定。 */}
@@ -1378,27 +1386,15 @@ function EditGroupDialog({
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium">{t.membersMaster}</label>
-            <div className="max-h-56 overflow-y-auto rounded-md border divide-y">
-              {[...devices]
-                .sort((a, b) => Number(b.status === 'online') - Number(a.status === 'online'))
-                .map((d) => {
-                const isMember = memberIds.includes(d.id);
-                const online = d.status === 'online';
-                return (
-                  <div key={d.id} className={`flex items-center gap-2 px-3 py-2 ${online ? '' : 'opacity-50'}`}>
-                    <Checkbox checked={isMember} onCheckedChange={() => toggleMember(d.id)} />
-                    <span
-                      className={online ? 'text-emerald-500 text-xs leading-none' : 'text-muted-foreground text-xs leading-none'}
-                      title={online ? t.online : t.offline}
-                    >{online ? '●' : '○'}</span>
-                    <span className="text-xs">{d.name || d.id}</span>
-                    <span className="text-[10px] text-muted-foreground">{d.id}</span>
-                    {/* ★S248: master 選択UIは廃止。連動ONなら backend が自動で1台を master にする */}
-                  </div>
-                );
-              })}
-            </div>
+            <div className="text-sm font-medium">{t.membersMaster}</div>
+            <MachinePicker
+              devices={devices}
+              customers={customers}
+              selected={memberIds}
+              lockedCustomer={lockedCustomer}
+              firstCustomer={initialMemberIds.length > 0 ? group.customer_id : undefined}
+              onToggle={toggleMember}
+            />
             <p className="text-[10px] text-muted-foreground">
               {t.masterAutoNote}
             </p>
@@ -1517,14 +1513,17 @@ function EditGroupDialog({
             )}
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>{t.cancel}</Button>
-          <Button size="sm" onClick={handleSave} disabled={saving || !name.trim()}>
+        {error && <p role="alert" className="shrink-0 border-t bg-destructive/5 px-5 py-3 text-sm font-medium text-destructive sm:px-7">{error}</p>}
+        <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 border-t px-5 py-4 sm:justify-between sm:px-7">
+          <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{t.pickCount(memberIds.length)}</span>
+          <span className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <Button variant="ghost" className="px-3 sm:px-4" onClick={onClose} disabled={saving}>{t.cancel}</Button>
+          <Button onClick={handleSave} disabled={saving || !name.trim()}>
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}{t.save}
           </Button>
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1532,9 +1531,10 @@ function EditGroupDialog({
 }
 
 function CreateGroupDialog({
-  devices, onClose, onSaved,
+  devices, customers, onClose, onSaved,
 }: {
   devices: DeviceLite[];
+  customers: CustomerLite[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1555,6 +1555,8 @@ function CreateGroupDialog({
     });
   };
 
+  const lockedCustomer = devices.find((d) => memberIds.includes(d.id))?.customer_id ?? null;
+
   const handleCreate = async () => {
     setSaving(true);
     setError(null);
@@ -1563,6 +1565,7 @@ function CreateGroupDialog({
         name,
         parent_id: null,
         linked,
+        ...(lockedCustomer ? { customer_id: lockedCustomer } : {}),
       });
       const needsPatch = effectDefault === false || memberIds.length > 0 || !!masterId;
       if (created?.id && needsPatch) {
@@ -1571,7 +1574,13 @@ function CreateGroupDialog({
           add_device_ids: memberIds,
         };
         if (masterId) body.master_device_id = masterId;
-        await api.patch(`/device-groups/${created.id}`, body);
+        try {
+          await api.patch(`/device-groups/${created.id}`, body);
+        } catch (e) {
+          // マシンを入れられなかったら、名前だけのグループを残さない
+          await api.delete(`/device-groups/${created.id}`).catch(() => undefined);
+          throw e;
+        }
       }
       onSaved();
     } catch (e) {
@@ -1584,28 +1593,28 @@ function CreateGroupDialog({
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-sm">{t.createTitle}</DialogTitle>
-          <DialogDescription className="text-xs">
+      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 max-w-xl">
+        <DialogHeader className="shrink-0 px-5 pb-4 pt-6 pr-14 sm:px-7">
+          <DialogTitle>{t.createTitle}</DialogTitle>
+          <DialogDescription className="sr-only">
             {t.createDesc}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-5 sm:px-7">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium">{t.groupName}</label>
+            <label className="text-sm font-medium">{t.groupName}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t.namePlaceholder}
-              className="w-full h-9 rounded-md border bg-background px-3 text-sm"
+              className="h-11 w-full rounded-[10px] border border-input bg-card px-3.5 text-base outline-none focus-visible:border-foreground/40 focus-visible:ring-2 focus-visible:ring-ring/30"
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Checkbox id="new-linked" checked={linked} onCheckedChange={(c) => setLinked(c === true)} />
-            <label htmlFor="new-linked" className="text-xs">{t.linkedCheckbox}</label>
+          <div className="flex items-center">
+            <Checkbox id="new-linked" className="h-6 w-6 rounded-[7px] border-2 [&_svg]:h-4 [&_svg]:w-4" checked={linked} onCheckedChange={(c) => setLinked(c === true)} />
+            <label htmlFor="new-linked" className="cursor-pointer py-2 pl-3 text-[15px]">{t.linkedCheckbox}</label>
           </div>
 
           {/* S145: 演出ON/OFFは端末タブで制御するため非表示。値は常にtrue固定。 */}
@@ -1617,37 +1626,27 @@ function CreateGroupDialog({
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium">{t.membersMaster}</label>
-            <div className="max-h-56 overflow-y-auto rounded-md border divide-y">
-              {[...devices]
-                .sort((a, b) => Number(b.status === 'online') - Number(a.status === 'online'))
-                .map((d) => {
-                const isMember = memberIds.includes(d.id);
-                const online = d.status === 'online';
-                return (
-                  <div key={d.id} className={`flex items-center gap-2 px-3 py-2 ${online ? '' : 'opacity-50'}`}>
-                    <Checkbox checked={isMember} onCheckedChange={() => toggleMember(d.id)} />
-                    <span
-                      className={online ? 'text-emerald-500 text-xs leading-none' : 'text-muted-foreground text-xs leading-none'}
-                      title={online ? t.online : t.offline}
-                    >{online ? '●' : '○'}</span>
-                    <span className="text-xs">{d.name || d.id}</span>
-                    <span className="text-[10px] text-muted-foreground">{d.id}</span>
-                    {/* ★S248: master 選択UIは廃止 */}
-                  </div>
-                );
-              })}
-            </div>
+            <div className="text-sm font-medium">{t.membersMaster}</div>
+            <MachinePicker
+              devices={devices}
+              customers={customers}
+              selected={memberIds}
+              lockedCustomer={lockedCustomer}
+              onToggle={toggleMember}
+            />
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>{t.cancel}</Button>
-          <Button size="sm" onClick={handleCreate} disabled={saving || !name.trim()}>
+        {error && <p role="alert" className="shrink-0 border-t bg-destructive/5 px-5 py-3 text-sm font-medium text-destructive sm:px-7">{error}</p>}
+        <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 border-t px-5 py-4 sm:justify-between sm:px-7">
+          <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{t.pickCount(memberIds.length)}</span>
+          <span className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <Button variant="ghost" className="px-3 sm:px-4" onClick={onClose} disabled={saving}>{t.cancel}</Button>
+          <Button onClick={handleCreate} disabled={saving || !name.trim()}>
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}{t.create}
           </Button>
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>
