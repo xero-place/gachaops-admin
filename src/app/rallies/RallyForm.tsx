@@ -7,12 +7,17 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  MAX_DAYS, MAX_DEVICES, MAX_LABEL, MAX_NAME, MAX_PRIZE,
+  MAX_DAYS, MAX_DEVICES, MAX_LABEL, MAX_MACHINES, MAX_NAME, MAX_PRIZE,
   chars, daysBetween, errText, head, jpDate, todayJst,
-  type Candidate, type Dict, type Rally,
+  type Candidate, type Dict, type Group, type Rally,
 } from './shared';
 
 const fieldCls = 'flex h-11 w-full items-center rounded-[10px] border border-input bg-card px-3.5 text-[15px]';
+
+// 選んだブース。グループなら台が 2 台以上入る
+type Booth = { key: string; name: string; ids: string[]; old?: boolean };  // old は、作ったあとにグループの台が変わったブース
+
+const keyOf = (ids: string[]) => [...ids].sort().join('|');
 
 function DateField({ id, value, onChange, placeholder, en }: {
   id: string; value: string; onChange: (v: string) => void; placeholder: string; en: boolean;
@@ -49,15 +54,22 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
   const [name, setName] = useState(editing?.name ?? '');
   const [starts, setStarts] = useState(editing?.starts_on ?? todayJst());
   const [ends, setEnds] = useState(editing?.ends_on ?? '');
-  const [picked, setPicked] = useState<string[]>(editing?.devices.map((d) => d.device_id) ?? []);
+  const [picked, setPicked] = useState<Booth[]>(() => (editing?.devices ?? []).map((d) => {
+    const ids = d.machines?.length ? d.machines.map((x) => x.device_id) : [d.device_id];
+    return { key: keyOf(ids), name: ids.length > 1 ? d.label : d.name, ids };
+  }));
   const [labels, setLabels] = useState<Record<string, string>>(() => {
     const m: Record<string, string> = {};
-    for (const d of editing?.devices ?? []) m[d.device_id] = d.label === head(d.name, MAX_LABEL) ? '' : d.label;
+    for (const d of editing?.devices ?? []) {
+      if ((d.machines?.length ?? 0) > 1) m[keyOf(d.machines!.map((x) => x.device_id))] = d.label;
+      else m[d.device_id] = d.label === head(d.name, MAX_LABEL) ? '' : d.label;
+    }
     return m;
   });
   const [need, setNeed] = useState<number | null>(editing?.need ?? null);
   const [prize, setPrize] = useState(editing?.prize ?? '');
   const [cands, setCands] = useState<Candidate[] | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [loadErr, setLoadErr] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -74,6 +86,10 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     api.get<Candidate[]>(`/rallies/candidates${q}`)
       .then((r) => { if (live) setCands(r); })
       .catch(() => { if (live) setLoadErr(true); });
+    setGroups([]);
+    api.get<{ items?: Group[] } | Group[]>(`/device-groups?limit=200${scopeId ? `&customer_id=${encodeURIComponent(scopeId)}` : ''}`)
+      .then((r) => { if (live) setGroups(Array.isArray(r) ? r : r.items ?? []); })
+      .catch(() => { /* グループが読めなくても、マシンは選べる */ });
     return () => { live = false; };
   }, [scopeId, needCustomer]);
 
@@ -81,7 +97,9 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     const m = new Map<string, Candidate>();
     for (const c of cands ?? []) m.set(c.device_id, c);
     for (const d of editing?.devices ?? []) {
-      if (!m.has(d.device_id)) m.set(d.device_id, { device_id: d.device_id, name: d.name, customer_id: editing!.customer_id, busy: [] });
+      for (const x of d.machines?.length ? d.machines : [d]) {
+        if (!m.has(x.device_id)) m.set(x.device_id, { device_id: x.device_id, name: x.name, customer_id: editing!.customer_id, busy: [] });
+      }
     }
     return m;
   }, [cands, editing]);
@@ -90,10 +108,41 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
   const busyFor = (c: Candidate) => c.busy.filter((b) => b.rally_id !== editing?.id
     && (!starts || !ends || (b.starts_on <= ends && b.ends_on >= starts)));
 
-  const toggle = (id: string) => {
-    if (!picked.includes(id) && picked.length >= MAX_DEVICES) { setMsg(t.errMax); return; }
+  const isBusy = (id: string) => { const c = byId.get(id); return !!c && busyFor(c).length > 0; };
+  const total = picked.reduce((n, b) => n + b.ids.length, 0);
+  const grouped = picked.some((b) => b.ids.length > 1);
+
+  const groupChips = useMemo(() => {
+    const out: Booth[] = [];
+    for (const g of groups) {
+      if (editing && g.customer_id !== editing.customer_id) continue;
+      const ids = (g.members ?? []).map((m) => m.device_id).filter((id) => byId.has(id));
+      const key = keyOf(ids);
+      if (ids.length > 1 && !out.some((x) => x.key === key)) out.push({ key, name: g.name, ids });
+    }
+    // 作ったあとにグループの台が変わったブースも、そのまま残せるようにする
+    for (const b of picked) if (b.ids.length > 1 && !out.some((x) => x.key === b.key)) out.push({ ...b, old: true });
+    return out;
+  }, [groups, byId, picked, editing]);
+
+  const isOld = (b: Booth) => groupChips.some((g) => g.key === b.key && g.old);
+  // グループにまとめた台は、1 台ずつの方には出さない
+  const inGroup = new Set(picked.filter((b) => b.ids.length > 1).flatMap((b) => b.ids));
+
+  const toggle = (b: Booth) => {
+    if (picked.some((x) => x.key === b.key)) {
+      setMsg(null);
+      setPicked((p) => p.filter((x) => x.key !== b.key));
+      return;
+    }
+    const rest = picked.filter((x) => !x.ids.some((id) => b.ids.includes(id)));
+    if (rest.length >= MAX_DEVICES) { setMsg(t.errMax); return; }
+    if (rest.reduce((n, x) => n + x.ids.length, b.ids.length) > MAX_MACHINES) { setMsg(t.errMaxAll); return; }
     setMsg(null);
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    // 今のグループの台に入れ替えるときは、付けた名前を引き継ぐ
+    const from = picked.find((x) => isOld(x) && x.ids.some((id) => b.ids.includes(id)));
+    if (from && labels[from.key] && !labels[b.key]) setLabels((m) => ({ ...m, [b.key]: m[from.key] }));
+    setPicked([...rest, b]);
   };
 
   useEffect(() => {
@@ -109,9 +158,10 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     if (daysBetween(starts, ends) >= MAX_DAYS) return t.errDays;
     if (picked.length === 0) return t.errNone;
     if (picked.length > MAX_DEVICES) return t.errMax;
-    if (picked.some((id) => chars((labels[id] ?? '').trim()) > MAX_LABEL)) return t.errLabel;
+    if (total > MAX_MACHINES) return t.errMaxAll;
+    if (picked.some((b) => chars((labels[b.key] ?? '').trim()) > MAX_LABEL)) return t.errLabel;
     if (chars(prize.trim()) > MAX_PRIZE) return t.errPrizeLong;
-    const hit = picked.map((id) => byId.get(id)).filter((c): c is Candidate => !!c && busyFor(c).length > 0);
+    const hit = picked.flatMap((b) => b.ids).map((id) => byId.get(id)).filter((c): c is Candidate => !!c && busyFor(c).length > 0);
     if (hit.length) return t.errBusy(hit.slice(0, 5).map((c) => c.name).join('、'));
     return null;
   };
@@ -126,7 +176,11 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
       name: name.trim(),
       starts_on: starts,
       ends_on: ends,
-      devices: picked.map((id) => ({ device_id: id, label: (labels[id] ?? '').trim() || null })),
+      devices: picked.map((b) => ({
+        device_id: b.ids[0],
+        label: (labels[b.key] ?? '').trim() || (b.ids.length > 1 ? head(b.name, MAX_LABEL) : null),
+        more: b.ids.slice(1),
+      })),
       need,
       prize: prize.trim() || null,
     };
@@ -142,7 +196,13 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     }
   };
 
-  const shown = [...byId.values()];
+  const shown = [...byId.values()].filter((c) => !inGroup.has(c.device_id));
+  const chipCls = (on: boolean, off: boolean) => cn(
+    'inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border px-4 py-2 text-left text-sm font-medium transition-colors',
+    on && 'border-foreground bg-foreground text-background',
+    !on && !off && 'border-input bg-card hover:bg-accent',
+    off && 'cursor-not-allowed border-dashed border-input bg-transparent text-muted-foreground/70',
+  );
 
   return (
     <div className="space-y-6">
@@ -182,7 +242,29 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
         </div>
       </div>
 
-      {!needCustomer && (
+      {!needCustomer && cands !== null && groupChips.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-sm font-medium">{t.groups}</div>
+          <div className="flex flex-wrap gap-2">
+            {groupChips.map((g) => {
+              const on = picked.some((b) => b.key === g.key);
+              const busy = !on && g.ids.some(isBusy);
+              const off = busy || (!on && picked.some((b) => b.ids.length > 1 && !isOld(b) && b.ids.some((id) => g.ids.includes(id))));
+              return (
+                <button key={g.key} type="button" onClick={() => toggle(g)} disabled={off || saving} aria-pressed={on}
+                  title={g.ids.map((id) => byId.get(id)?.name ?? '').join('　')} className={chipCls(on, off)}>
+                  <span className="min-w-0 break-words">{g.name}</span>
+                  <span className={cn('shrink-0 text-xs font-normal', on ? 'text-background/70' : 'text-muted-foreground')}>
+                    {busy ? t.busy : g.old ? `${t.before} ${t.machineCount(g.ids.length)}` : t.machineCount(g.ids.length)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {!needCustomer && (cands === null || loadErr || shown.length > 0 || groupChips.length === 0) && (
         <div className="space-y-2">
           <div className="text-sm font-medium">{t.machines}</div>
           {loadErr ? (
@@ -194,22 +276,17 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
           ) : (
             <div className="flex flex-wrap gap-2">
               {shown.map((c) => {
-                const on = picked.includes(c.device_id);
+                const on = picked.some((b) => b.key === c.device_id);
                 const busy = !on && busyFor(c).length > 0;
                 return (
                   <button
                     key={c.device_id}
                     type="button"
-                    onClick={() => toggle(c.device_id)}
+                    onClick={() => toggle({ key: c.device_id, name: c.name, ids: [c.device_id] })}
                     disabled={busy || saving}
                     aria-pressed={on}
                     title={busy ? `${c.name}　${busyFor(c).map((b) => b.name).join('、')}` : c.name}
-                    className={cn(
-                      'inline-flex min-h-11 max-w-full items-center gap-2 rounded-[10px] border px-4 py-2 text-left text-sm font-medium transition-colors',
-                      on && 'border-foreground bg-foreground text-background',
-                      !on && !busy && 'border-input bg-card hover:bg-accent',
-                      busy && 'cursor-not-allowed border-dashed border-input bg-transparent text-muted-foreground/70',
-                    )}
+                    className={chipCls(on, busy)}
                   >
                     <span className="min-w-0 break-words">{c.name}</span>
                     {busy && <span className="shrink-0 text-xs">{t.busy}</span>}
@@ -225,17 +302,21 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
         <div className="space-y-2">
           <div className="text-sm font-medium">{t.labels}</div>
           <div className="divide-y rounded-[12px] border">
-            {picked.map((id) => {
-              const c = byId.get(id);
+            {picked.map((b) => {
               return (
-                <div key={id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-                  <div className="min-w-0 break-words text-sm sm:w-48 sm:shrink-0">{c?.name ?? id}</div>
+                <div key={b.key} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
+                  <div className="min-w-0 break-words text-sm sm:w-48 sm:shrink-0">
+                    {b.name}
+                    {b.ids.length > 1 && (
+                      <div className="mt-0.5 text-xs text-muted-foreground">{b.ids.map((id) => byId.get(id)?.name ?? '').join('　')}</div>
+                    )}
+                  </div>
                   <Input
-                    aria-label={`${c?.name ?? id} ${t.labels}`}
-                    value={labels[id] ?? ''}
+                    aria-label={`${b.name} ${t.labels}`}
+                    value={labels[b.key] ?? ''}
                     maxLength={MAX_LABEL * 2}
-                    placeholder={head(c?.name ?? '', MAX_LABEL)}
-                    onChange={(e) => { setLabels((m) => ({ ...m, [id]: e.target.value })); setMsg(null); }}
+                    placeholder={head(b.name, MAX_LABEL)}
+                    onChange={(e) => { setLabels((m) => ({ ...m, [b.key]: e.target.value })); setMsg(null); }}
                     className="sm:max-w-[260px]"
                   />
                 </div>
@@ -256,9 +337,9 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
             className={cn(fieldCls, 'appearance-none [background-size:16px] [background-position:right_14px_center] [background-repeat:no-repeat] pr-10 disabled:opacity-60')}
             style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }}
           >
-            <option value="">{t.needAll(Math.max(picked.length, 1))}</option>
+            <option value="">{(grouped ? t.needAllBooths : t.needAll)(Math.max(picked.length, 1))}</option>
             {Array.from({ length: Math.max(picked.length - 1, 0) }, (_, i) => picked.length - 1 - i).map((k) => (
-              <option key={k} value={k}>{t.needN(k)}</option>
+              <option key={k} value={k}>{(grouped ? t.needNBooths : t.needN)(k)}</option>
             ))}
           </select>
         </div>

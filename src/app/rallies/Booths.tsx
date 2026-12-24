@@ -65,7 +65,12 @@ export function Booths({ rallyId, t, canWrite }: { rallyId: string; t: Dict; can
                   className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]',
                     on ? 'bg-muted' : 'hover:bg-accent/60')}
                 >
-                  <div className="break-words text-left text-sm font-medium">{m.label}</div>
+                  <div className="min-w-0 break-words text-left text-sm font-medium">
+                    {m.label}
+                    {(m.machines?.length ?? 0) > 1 && (
+                      <div className="mt-0.5 text-xs font-normal text-muted-foreground">{m.machines!.map((x) => x.name).join('　')}</div>
+                    )}
+                  </div>
                   <div className="col-span-2 row-start-2 break-words text-left text-sm text-muted-foreground sm:col-span-1 sm:row-start-1 sm:col-start-2">
                     {m.title || t.noMission}
                   </div>
@@ -266,10 +271,17 @@ function BoothEditor({ rallyId, m, t, canWrite, onSaved, onClose }: {
       )}
       <div className={row}>
         <div className={lbl}>{t.boothQr}</div>
-        <CopyRow value={m.booth_url} t={t} extra={
-          <a href={m.booth_qr_url} target="_blank" rel="noopener noreferrer"
-            className="inline-flex h-11 shrink-0 items-center rounded-[10px] border bg-card px-4 text-sm font-bold hover:bg-accent">{t.qrOpen}</a>
-        } />
+        <div className="min-w-0 space-y-4">
+          {(m.machines?.length ? m.machines : [{ device_id: m.device_id, name: '', url: m.booth_url, qr_url: m.booth_qr_url }]).map((x) => (
+            <div key={x.device_id} className="min-w-0 space-y-1.5">
+              {x.name && <div className="break-words text-sm">{x.name}</div>}
+              <CopyRow value={x.url} t={t} extra={
+                <a href={x.qr_url} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex h-11 shrink-0 items-center rounded-[10px] border bg-card px-4 text-sm font-bold hover:bg-accent">{t.qrOpen}</a>
+              } />
+            </div>
+          ))}
+        </div>
       </div>
       {canWrite && m.staff_url && (
         <div className={row}>

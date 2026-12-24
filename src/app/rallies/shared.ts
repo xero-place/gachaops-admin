@@ -3,7 +3,10 @@ import type { ralliesDict } from '@/i18n/ns/rallies';
 
 export type RallyState = 'before' | 'running' | 'ended' | 'stopped';
 
-export type RallyDevice = { device_id: string; label: string; name: string };
+export type Machine = { device_id: string; name: string };
+
+// 1 つのブース。何台かまとめたときは machines に全部の台が入る（device_id は代表の台）
+export type RallyDevice = { device_id: string; label: string; name: string; machines?: Machine[] };
 
 export type Rally = {
   id: string;
@@ -47,6 +50,7 @@ export type Mission = {
   booth_url: string;
   booth_qr_url: string;
   staff_url: string;
+  machines?: { device_id: string; name: string; url: string; qr_url: string }[];
 };
 
 export type Candidate = {
@@ -56,12 +60,15 @@ export type Candidate = {
   busy: { rally_id: string; name: string; starts_on: string; ends_on: string }[];
 };
 
+export type Group = { id: string; name: string; customer_id: string; members?: { device_id: string }[] };
+
 export type Dict = (typeof ralliesDict)['ja'] | (typeof ralliesDict)['en'];
 
 export const MAX_NAME = 40;
 export const MAX_PRIZE = 40;
 export const MAX_LABEL = 12;
 export const MAX_DEVICES = 30;
+export const MAX_MACHINES = 120;
 export const MAX_DAYS = 366;
 
 // サーバーと同じく、絵文字なども 1 文字と数える
@@ -119,6 +126,7 @@ export function errText(e: unknown, t: Dict, fallback: string): string {
   if (d.includes('name must be')) return t.errNameLong;
   if (d.includes('prize is at most')) return t.errPrizeLong;
   if (d.includes('ends_on must not be before')) return t.errOrder;
+  if (d.includes('machines in total')) return t.errMaxAll;
   if (d.includes('days')) return t.errDays;
   if (d.includes('at least 1 machine')) return t.errNone;
   if (d.includes('need must be')) return t.errNeed;
