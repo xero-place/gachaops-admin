@@ -69,7 +69,7 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
   const [need, setNeed] = useState<number | null>(editing?.need ?? null);
   const [prize, setPrize] = useState(editing?.prize ?? '');
   const [cands, setCands] = useState<Candidate[] | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [groups, setGroups] = useState<Group[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -86,7 +86,7 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     api.get<Candidate[]>(`/rallies/candidates${q}`)
       .then((r) => { if (live) setCands(r); })
       .catch(() => { if (live) setLoadErr(true); });
-    setGroups([]);
+    setGroups(null);
     api.get<{ items?: Group[] } | Group[]>(`/device-groups?limit=200${scopeId ? `&customer_id=${encodeURIComponent(scopeId)}` : ''}`)
       .then((r) => { if (live) setGroups(Array.isArray(r) ? r : r.items ?? []); })
       .catch(() => { /* グループが読めなくても、マシンは選べる */ });
@@ -109,19 +109,22 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     && (!starts || !ends || (b.starts_on <= ends && b.ends_on >= starts)));
 
   const isBusy = (id: string) => { const c = byId.get(id); return !!c && busyFor(c).length > 0; };
+  // ブースを外している間だけ「すべて」にする（外したものを戻せば、選んだ数に戻る）
+  const needNow = need !== null && need < picked.length ? need : null;
+  const removed = useRef(new Set<string>());
   const total = picked.reduce((n, b) => n + b.ids.length, 0);
   const grouped = picked.some((b) => b.ids.length > 1);
 
   const groupChips = useMemo(() => {
     const out: Booth[] = [];
-    for (const g of groups) {
+    for (const g of groups ?? []) {
       if (editing && g.customer_id !== editing.customer_id) continue;
       const ids = (g.members ?? []).map((m) => m.device_id).filter((id) => byId.has(id));
       const key = keyOf(ids);
       if (ids.length > 1 && !out.some((x) => x.key === key)) out.push({ key, name: g.name, ids });
     }
     // 作ったあとにグループの台が変わったブースも、そのまま残せるようにする
-    for (const b of picked) if (b.ids.length > 1 && !out.some((x) => x.key === b.key)) out.push({ ...b, old: true });
+    for (const b of picked) if (b.ids.length > 1 && !out.some((x) => x.key === b.key)) out.push({ ...b, old: groups !== null });
     return out;
   }, [groups, byId, picked, editing]);
 
@@ -132,6 +135,7 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
   const toggle = (b: Booth) => {
     if (picked.some((x) => x.key === b.key)) {
       setMsg(null);
+      b.ids.forEach((id) => removed.current.add(id));
       setPicked((p) => p.filter((x) => x.key !== b.key));
       return;
     }
@@ -139,15 +143,22 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
     if (rest.length >= MAX_DEVICES) { setMsg(t.errMax); return; }
     if (rest.reduce((n, x) => n + x.ids.length, b.ids.length) > MAX_MACHINES) { setMsg(t.errMaxAll); return; }
     setMsg(null);
-    // 今のグループの台に入れ替えるときは、付けた名前を引き継ぐ
-    const from = picked.find((x) => isOld(x) && x.ids.some((id) => b.ids.includes(id)));
-    if (from && labels[from.key] && !labels[b.key]) setLabels((m) => ({ ...m, [b.key]: m[from.key] }));
-    setPicked([...rest, b]);
+    // 今のグループの台に入れ替えるときは、付けた名前を引き継ぐ（台の半分より多くが同じブースからだけ）
+    const live = new Set((groups ?? []).map((g) => keyOf((g.members ?? []).map((m) => m.device_id).filter((id) => byId.has(id)))));
+    const from = b.ids.length > 1 && groups !== null ? (editing?.devices ?? [])
+      .map((d) => (d.machines ?? []).map((x) => x.device_id))
+      .find((ids) => {
+        const same = ids.filter((id) => b.ids.includes(id)).length;
+        return ids.length > 1 && !live.has(keyOf(ids)) && same * 2 > ids.length && same * 2 > b.ids.length;
+      }) : undefined;
+    const label = from && labels[keyOf(from)];
+    if (label && !labels[b.key]) setLabels((m) => ({ ...m, [b.key]: label }));
+    // 「すべて」になったあとに別のマシンを足したら、前に選んだ数には戻さない
+    if (need !== null && needNow === null && !b.ids.some((id) => removed.current.has(id))) setNeed(null);
+    picked.filter((x) => !rest.includes(x)).forEach((x) => x.ids.forEach((id) => removed.current.add(id)));
+    const at = picked.findIndex((x) => !rest.includes(x));
+    setPicked(at < 0 ? [...rest, b] : [...rest.slice(0, at), b, ...rest.slice(at)]);
   };
-
-  useEffect(() => {
-    if (need !== null && need >= picked.length) setNeed(null);
-  }, [picked.length, need]);
 
   const problem = (): string | null => {
     const nm = name.trim();
@@ -181,7 +192,7 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
         label: (labels[b.key] ?? '').trim() || (b.ids.length > 1 ? head(b.name, MAX_LABEL) : null),
         more: b.ids.slice(1),
       })),
-      need,
+      need: needNow,
       prize: prize.trim() || null,
     };
     try {
@@ -217,7 +228,7 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
           <select
             id="rly-customer"
             value={customerId}
-            onChange={(e) => { setCustomerId(e.target.value); setPicked([]); setLabels({}); setMsg(null); }}
+            onChange={(e) => { setCustomerId(e.target.value); setPicked([]); setLabels({}); setNeed(null); removed.current.clear(); setMsg(null); }}
             className={cn(fieldCls, 'appearance-none [background-size:16px] [background-position:right_14px_center] [background-repeat:no-repeat] pr-10')}
             style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }}
           >
@@ -331,15 +342,15 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
           <label htmlFor="rly-need" className="text-sm font-medium">{t.need}</label>
           <select
             id="rly-need"
-            value={need ?? ''}
+            value={needNow ?? ''}
             disabled={picked.length < 2}
-            onChange={(e) => setNeed(e.target.value ? Number(e.target.value) : null)}
+            onChange={(e) => { removed.current.clear(); setNeed(e.target.value ? Number(e.target.value) : null); }}
             className={cn(fieldCls, 'appearance-none [background-size:16px] [background-position:right_14px_center] [background-repeat:no-repeat] pr-10 disabled:opacity-60')}
             style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }}
           >
             <option value="">{(grouped ? t.needAllBooths : t.needAll)(Math.max(picked.length, 1))}</option>
             {Array.from({ length: Math.max(picked.length - 1, 0) }, (_, i) => picked.length - 1 - i).map((k) => (
-              <option key={k} value={k}>{(grouped ? t.needNBooths : t.needN)(k)}</option>
+              <option key={k} value={k}>{grouped ? t.needNBooths(k, picked.length) : t.needN(k)}</option>
             ))}
           </select>
         </div>
