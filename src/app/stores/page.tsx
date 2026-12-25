@@ -259,7 +259,7 @@ export default function StoresPage() {
       )}
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t.addStore}</DialogTitle>
             <DialogDescription>{t.addStoreDesc}</DialogDescription>
@@ -339,7 +339,7 @@ export default function StoresPage() {
 
       {/* S236: マシンの割り当て */}
       <Dialog open={!!assignTarget} onOpenChange={(o) => { if (!o) setAssignTarget(null); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{assignTarget ? t.assignTitle(assignTarget.name) : ''}</DialogTitle>
             <DialogDescription>{t.assignDesc}</DialogDescription>
@@ -411,7 +411,7 @@ export default function StoresPage() {
 
       {/* S236: アカウント追加（ログインアドレスのみ） */}
       <Dialog open={acctOpen} onOpenChange={setAcctOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t.addAccount}</DialogTitle>
             <DialogDescription>{t.addAccountDesc}</DialogDescription>
@@ -445,7 +445,7 @@ export default function StoresPage() {
       </Dialog>
 
       <Dialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t.deleteTitle}</DialogTitle>
             <DialogDescription className="font-mono text-xs">{deleteTarget?.id}</DialogDescription>

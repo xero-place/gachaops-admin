@@ -362,12 +362,12 @@ export default function GachaEffectPacksPage() {
         {/* ─── 概要カード ─── */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-purple-500" />
                 {t.listTitle}
               </CardTitle>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={openCreateDialog} disabled={loading}>
                   <Plus className="h-4 w-4" />
                   <span className="ml-1">{t.createNew}</span>

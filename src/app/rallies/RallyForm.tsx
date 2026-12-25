@@ -238,8 +238,8 @@ export function RallyForm({ t, en, isStaff, editing, customers, onDone, onCancel
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_180px_180px]">
-        <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
+      <div className="grid gap-4 sm:grid-cols-2 min-[1240px]:grid-cols-[minmax(0,1fr)_180px_180px]">
+        <div className="space-y-1.5 sm:col-span-2 min-[1240px]:col-span-1">
           <label htmlFor="rly-name" className="text-sm font-medium">{t.name}</label>
           <Input id="rly-name" value={name} maxLength={MAX_NAME * 2} onChange={(e) => { setName(e.target.value); setMsg(null); }} />
         </div>

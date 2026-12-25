@@ -140,8 +140,8 @@
   }
 }
 
-/* iOS/Safari: フォーカス時の自動ズーム防止。フォームコントロールをモバイルで16px以上に固定（ピンチズームは維持） */
-@media screen and (max-width: 767px) {
+/* iOS/Safari: フォーカス時の自動ズーム防止。フォームコントロールをスマホと、指で操作する端末（iPad など）で16px以上に固定（ピンチズームは維持） */
+@media screen and (max-width: 767px), screen and (any-pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
   select,
   textarea {
