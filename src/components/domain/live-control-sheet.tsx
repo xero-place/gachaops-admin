@@ -313,8 +313,7 @@ export function LiveControlSheet({
                     <Zap className="h-3.5 w-3.5 text-primary" />{t.immediateTitle}
                   </div>
                   <p className="text-muted-foreground">
-                    {t.immediateDescPre}<strong>{t.immediateDescStrong}</strong>{t.immediateDescPost}<br />
-                    {t.immediateDescLine2}
+                    {t.immediateDescPre}<strong>{t.immediateDescStrong}</strong>{t.immediateDescPost}
                   </p>
                 </div>
               </TabsContent>

@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button';
 import { PaySummaryText, usePaySummary } from '@/components/domain/pay-summary';
 import { useUsCustomerIds } from '@/lib/market';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Volume2, Search, Zap, Undo2, X, Loader2, Plus, ExternalLink, CalendarClock, Pencil } from 'lucide-react';
+import { Volume2, Search, Zap, X, Loader2, Plus, ExternalLink, CalendarClock, Pencil } from 'lucide-react';
 import {
   DeviceStatusBadge,
 } from '@/components/domain/status-badges';
@@ -209,7 +209,6 @@ export default function DevicesPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const overrides = useLiveStore((s) => s.overrides);
-  const restorePlan = useLiveStore((s) => s.restorePlan);
 
   const effectiveDevices = useMemo(() => applyOverridesToDevices(devices, overrides), [devices, overrides]);
 
@@ -280,10 +279,6 @@ export default function DevicesPage() {
     });
   };
   const clearSelection = () => setSelected(new Set());
-
-  // Number of selected devices that have manual override applied (eligible for restore)
-  const selectedManualCount = useMemo(() =>
-    Array.from(selected).filter((id) => !!overrides[id]).length, [selected, overrides]);
 
   const counts = useMemo(() => {
     return {
@@ -706,24 +701,6 @@ export default function DevicesPage() {
             <span className="text-muted-foreground">{t.selectedSuffix}</span>
           </div>
           <div className="h-5 w-px bg-border" />
-          {/* ★S269: 「計画配信に戻す」は止める操作（計画が無いと待機中になる）ため弊社スタッフだけ */}
-          {selectedManualCount > 0 && isSuperAdmin && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => {
-                const ids = Array.from(selected).filter((id) => !!overrides[id]);
-                restorePlan({
-                  device_ids: ids,
-                  scope_label: t.scopeLabel(ids.length),
-                  applied_by: 'admin@gachaops.example',
-                });
-              }}
-            >
-              <Undo2 className="h-3.5 w-3.5" />{t.restorePlan} ({selectedManualCount})
-            </Button>
-          )}
           <Button size="sm" className="gap-1.5" onClick={() => setSheetOpen(true)}>
             <Zap className="h-3.5 w-3.5" />{t.switchSelected}
           </Button>
