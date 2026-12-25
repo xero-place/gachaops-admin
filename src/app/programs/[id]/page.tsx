@@ -14,6 +14,7 @@ import { tokenStore } from '@/lib/token-store';
 import { fmtDuration, fmtBytes } from '@/lib/format';
 import { usePageT } from '@/i18n/usePageT';
 import { programDetailDict } from '@/i18n/ns/programDetail';
+import { cannotDelete } from '../delete-text';
 
 type Asset = {
   id: string;
@@ -231,14 +232,20 @@ export default function ProgramDetailPage() {
       if (res.status === 409) {
         let detail = t.inUse;
         try { const j = await res.json(); detail = j.detail || j.title || detail; } catch {}
-        if (detail.includes('マシンで流している')) { alert(detail); setBusy(false); return; }  // 強制でも消せない
+        if (cannotDelete(detail)) { alert(detail); setBusy(false); return; }  // 強制でも消せない
         if (!confirm(t.forceDeleteConfirm(detail))) { setBusy(false); return; }
         res = await doDelete(true);
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json()).detail ?? ''; } catch { /* noop */ }
+        alert(cannotDelete(detail) ? detail : t.deleteNg);
+        setBusy(false);
+        return;
+      }
       router.push('/programs');
-    } catch (err) {
-      alert(t.deleteFailed(String(err)));
+    } catch {
+      alert(t.deleteNg);
       setBusy(false);
     }
   };

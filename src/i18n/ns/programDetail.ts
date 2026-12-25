@@ -1,6 +1,7 @@
 export const programDetailDict = {
   ja: {
     confirmDeleteScene: (name: string) => `シーン「${name}」を削除しますか?`,
+    deleteNg: "削除できませんでした。もう一度お試しください。",
     deleteFailed: (err: string) => `削除失敗: ${err}`,
     reorderFailed: (err: string) => `順序変更失敗: ${err}`,
     addSceneFirst: "流せるようにする前に、映像を1つ以上入れてください",
@@ -10,8 +11,8 @@ export const programDetailDict = {
       `⚠️ 顧客「${who}」のプログラムを削除します\n\n「${name}」を完全に削除しますか?\nこれは顧客のアカウントからも消え、シーン・ウィジェットも全て削除されます。\nこの操作は取り消せません。`,
     deleteSelfMsg: (name: string) =>
       `プログラム「${name}」を完全に削除しますか?\nシーン・ウィジェットも全て削除されます。\nこの操作は取り消せません。`,
-    inUse: "このプログラムは使用中です。",
-    forceDeleteConfirm: (detail: string) => `${detail}\n\n該当端末の表示が既定に戻ることを承知で強制削除しますか?`,
+    inUse: "この映像は使っています。",
+    forceDeleteConfirm: (detail: string) => `${detail}\n\nそれでも削除しますか？`,
     loading: "読み込み中...",
     error: "エラー",
     notFound: "プログラムが見つかりません",
@@ -57,6 +58,7 @@ export const programDetailDict = {
   },
   en: {
     confirmDeleteScene: (name: string) => `Delete the scene "${name}"?`,
+    deleteNg: "Could not delete. Please try again.",
     deleteFailed: (err: string) => `Delete failed: ${err}`,
     reorderFailed: (err: string) => `Reorder failed: ${err}`,
     addSceneFirst: "Add at least one scene before publishing",
@@ -67,7 +69,7 @@ export const programDetailDict = {
     deleteSelfMsg: (name: string) =>
       `Permanently delete the program "${name}"?\nAll scenes and widgets will also be deleted.\nThis action cannot be undone.`,
     inUse: "This program is in use.",
-    forceDeleteConfirm: (detail: string) => `${detail}\n\nForce-delete, accepting that affected devices revert to default display?`,
+    forceDeleteConfirm: (detail: string) => `${detail}\n\nDelete it anyway?`,
     loading: "Loading...",
     error: "Error",
     notFound: "Program not found",

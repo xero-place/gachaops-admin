@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Film, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { failText } from './delete-text';
 
 export type DeleteKind = 'program' | 'asset';
 export type DeleteItem = { id: string; name: string; thumb: string | null; owner: string | null };
@@ -30,8 +31,11 @@ export function PickMark({ on, className }: { on: boolean; className?: string })
 export function PickBar({ kind, picked, total, onAll, onDelete, onClose }: {
   kind: DeleteKind; picked: number; total: number; onAll: () => void; onDelete: () => void; onClose: () => void;
 }) {
+  // 小さい画面では、出した時に帯の下が切れることがある。ボタンまで見える所へ送る
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, []);
   return (
-    <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border bg-card px-4 py-3 shadow-[0_12px_32px_-10px_rgba(15,16,32,.35)] sm:px-5">
+    <div ref={ref} className="scroll-mb-3 sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border bg-card px-4 py-3 shadow-[0_12px_32px_-10px_rgba(15,16,32,.35)] sm:px-5">
       <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{count(picked, kind)}を選択中</span>
       <span className="flex flex-wrap items-center gap-1 sm:gap-2">
         <Button variant="ghost" className="px-3" onClick={onAll}>{picked === total && total > 0 ? '選択を外す' : 'すべて選ぶ'}</Button>
@@ -64,7 +68,7 @@ function Rows({ items }: { items: { id: string; name: string; sub?: string | nul
 }
 
 export function BulkDeleteDialog({ kind, items, onClose, onDeleted }: {
-  kind: DeleteKind; items: DeleteItem[]; onClose: () => void; onDeleted: () => void;
+  kind: DeleteKind; items: DeleteItem[]; onClose: () => void; onDeleted: (gone: string[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,9 +85,10 @@ export function BulkDeleteDialog({ kind, items, onClose, onDeleted }: {
         kind === 'program' ? { program_ids: ids } : { asset_ids: ids },
       );
       setDone({ deleted: r.deleted_count, kept: r.kept ?? [] });
-      onDeleted();
+      const kept = new Set((r.kept ?? []).map((x) => x.id));
+      onDeleted(ids.filter((id) => !kept.has(id)));
     } catch (e) {
-      setError(e instanceof ApiError && e.problem.detail ? e.problem.detail : '通信できませんでした。もう一度お試しください。');
+      setError(e instanceof ApiError ? failText(e.status, e.problem.detail) : failText());
     } finally {
       setBusy(false);
     }

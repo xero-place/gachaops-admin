@@ -28,6 +28,7 @@ import { SearchBox } from '@/components/domain/wizard';
 import { cn } from '@/lib/utils';
 import type { Asset } from '@/types/domain';
 import { PlayDialog } from '@/components/domain/play-wizard';
+import { cannotDelete, failText } from './delete-text';
 import { BulkDeleteDialog, PickBar, PickMark, type DeleteItem, type DeleteKind } from './BulkDelete';
 
 type ScenePreview = {
@@ -79,9 +80,11 @@ export default function VideosPage() {
   const canDelete = role === 'lv1_super' || role === 'lv2_admin';
   const myCid = tokenStore.getUser()?.customer_id;
   const [ownerTab, setOwnerTab] = useState<'self' | 'customer'>('self');
+  const ownerNow = useRef<'self' | 'customer'>('self'); // いま開いている方。前の方で始めた読み込みが、あとから混ざらないようにする
   const [programs, setPrograms] = useState<Program[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState('');
   const reqSeq = useRef(0);
 
@@ -96,7 +99,7 @@ export default function VideosPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // ★S271: いま追加した映像（準備が終わったら「この映像をマシンで流す」を出す）
-  const [lastMade, setLastMade] = useState<{ id: string; name: string } | null>(null);
+  const [lastMade, setLastMade] = useState<{ id: string; name: string; assetId: string; owner: 'self' | 'customer' } | null>(null);
   // ★S271: この画面のまま「マシンで流す」（null=閉じている / ''=映像を選ぶところから / id=その映像を選んだ状態で）
   const [playFor, setPlayFor] = useState<string | null>(null);
 
@@ -109,26 +112,29 @@ export default function VideosPage() {
     const seq = ++reqSeq.current;
     try {
       const token = tokenStore.getAccess();
-      const ownerParam = isSuperAdmin ? `&owner=${ownerTab}` : '';
+      const ownerParam = isSuperAdmin ? `&owner=${ownerNow.current}` : '';
       const headers = { Authorization: `Bearer ${token}` };
       const [pr, ar] = await Promise.all([
         fetch(`${apiBase}/programs?limit=500${ownerParam}`, { headers }),
         fetch(`${apiBase}/assets?limit=500${ownerParam}`, { headers }),
       ]);
-      const pj = pr.ok ? await pr.json() : { items: [] };
-      const aj = ar.ok ? await ar.json() : { items: [] };
+      if (!pr.ok || !ar.ok) throw new Error(`HTTP ${pr.status} / ${ar.status}`);
+      const pj = await pr.json();
+      const aj = await ar.json();
       if (seq !== reqSeq.current) return;
+      setLoadFailed(false);
       setPrograms(pj.items ?? pj ?? []);
       const al = aj.items ?? aj.data ?? aj ?? [];
       setAssets(Array.isArray(al) ? al : []);
     } catch (err) {
       console.error('[videos] fetch failed:', err);
+      if (seq === reqSeq.current) setLoadFailed(true); // 出ている一覧はそのまま残す
     } finally {
       if (seq === reqSeq.current) setLoading(false);
     }
-  }, [ownerTab, isSuperAdmin]);
+  }, [isSuperAdmin]);
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => { fetchAll(); }, [fetchAll, ownerTab]);
 
   // ★S270: 変換中（準備中）のものがある間は、5秒ごとに一覧を読み直す（終われば自動で「マシンで流せます」に変わる）
   const anyProcessing = programs.some((p) => p.processing) || assets.some((a) => a.processing);
@@ -217,7 +223,7 @@ export default function VideosPage() {
       }
       try {
         const made = await res.json();
-        if (made?.id) setLastMade({ id: made.id, name: made.name || baseName(a.name) });
+        if (made?.id) setLastMade({ id: made.id, name: made.name || baseName(a.name), assetId: a.id, owner: isSuperAdmin && a.customer_id !== myCid ? 'customer' : 'self' });
       } catch { /* 一覧の読み直しで出る */ }
       setJustUploaded(null);
       await fetchAll();
@@ -246,14 +252,22 @@ export default function VideosPage() {
         let detail = 'このファイルは使われています。';
         try { const j = await res.json(); detail = j.detail || j.title || detail; } catch { /* noop */ }
         // ★S269: マシンで流している最中のファイルは消せない（サーバーが拒否する）。確認を出さずに理由だけ伝える。
-        if (detail.includes('マシンで流している')) { alert(detail); return; }
+        if (cannotDelete(detail)) { alert(detail); return; }
         if (!confirm(`${detail}\n\n使っている映像が正しく流れなくなりますが、削除しますか？`)) return;
         res = await doDelete(true);
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json()).detail ?? ''; } catch { /* noop */ }
+        alert(failText(res.status, detail));
+        return;
+      }
       setAssets((prev) => prev.filter((x) => x.id !== a.id));
-    } catch (err) {
-      alert(`削除できませんでした（${String(err)}）`);
+      setJustUploaded((prev) => (prev?.id === a.id ? null : prev));
+      setLastMade((prev) => (prev?.assetId === a.id ? null : prev));
+      setActionError(null);
+    } catch {
+      alert(failText());
     }
   };
 
@@ -262,6 +276,18 @@ export default function VideosPage() {
   const fa = useMemo(() => assets.filter((a) => !q || a.name.toLowerCase().includes(q)), [assets, q]);
   const ownerLabel = (cid: string, name?: string) => (isSuperAdmin && cid !== myCid ? (name || cid) : null);
 
+  const blank = loadFailed && programs.length === 0 && assets.length === 0; // 一度も読めていない
+  const changeOwner = (k: 'self' | 'customer') => {
+    if (k === ownerNow.current) return;
+    ownerNow.current = k;
+    reqSeq.current += 1;
+    setPrograms([]);
+    setAssets([]);
+    setLoading(true);
+    setLoadFailed(false);
+    startPick(null);
+    setOwnerTab(k);
+  };
   const startPick = (k: DeleteKind | null) => { setPicking(k); setPicked(new Set()); };
   const toggle = (id: string) => setPicked((prev) => {
     const next = new Set(prev);
@@ -326,7 +352,7 @@ export default function VideosPage() {
           {notice && (
             <div role="status" className="rounded-[10px] border border-ok/30 bg-ok/5 px-4 py-3 text-sm font-bold text-ok">{notice}</div>
           )}
-          {lastMade && (() => {
+          {lastMade && lastMade.owner === ownerTab && (() => {
             // ★S271: 準備中はボタンを出さない。準備が終わったら「この映像をマシンで流す」を出す
             const lp = programs.find((x) => x.id === lastMade.id);
             const ready = !!lp && !lp.processing && lp.has_media !== false;
@@ -358,7 +384,7 @@ export default function VideosPage() {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => { setOwnerTab(k); startPick(null); }}
+                  onClick={() => changeOwner(k)}
                   aria-pressed={ownerTab === k}
                   className={cn('min-h-[40px] rounded-lg px-4 text-sm font-bold', ownerTab === k ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}
                 >
@@ -372,13 +398,18 @@ export default function VideosPage() {
         {/* マシンで流せる映像 */}
         <section className="flex flex-col gap-3">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[17px] font-bold">マシンで流す映像（{fp.length.toLocaleString('ja-JP')}本）</h2>
+            <h2 className="text-[17px] font-bold">マシンで流す映像{!loading && !blank && `（${fp.length.toLocaleString('ja-JP')}本）`}</h2>
             {canDelete && fp.length > 0 && picking !== 'program' && (
               <Button variant="outline" onClick={() => startPick('program')}><Trash2 />まとめて削除</Button>
             )}
           </div>
           {loading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />読み込んでいます…</div>
+          ) : blank ? (
+            <div role="alert" className="flex flex-col items-center gap-3 rounded-card border bg-card px-6 py-8 text-sm text-muted-foreground">
+              読み込めませんでした。
+              <Button variant="outline" onClick={() => { setLoading(true); void fetchAll(); }}>もう一度読み込む</Button>
+            </div>
           ) : fp.length === 0 ? (
             <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">
               {programs.length === 0 ? 'まだ映像がありません。上の「ファイルを選んで追加する」から始めてください。' : `「${search}」に当てはまる映像はありません。`}
@@ -458,14 +489,14 @@ export default function VideosPage() {
         <section className="flex flex-col gap-3">
           <div>
             <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[17px] font-bold">追加した映像ファイル（{fa.length.toLocaleString('ja-JP')}件）</h2>
+              <h2 className="text-[17px] font-bold">追加した映像ファイル{!loading && !blank && `（${fa.length.toLocaleString('ja-JP')}件）`}</h2>
               {canDelete && fa.length > 0 && picking !== 'asset' && (
                 <Button variant="outline" onClick={() => startPick('asset')}><Trash2 />まとめて削除</Button>
               )}
             </div>
             <p className="mt-1 text-[13px] text-muted-foreground">追加したファイルは、そのまま上の「マシンで流す映像」に加わります。マシンで流している映像のファイルは削除できません。</p>
           </div>
-          {!loading && fa.length === 0 ? (
+          {loading && fa.length === 0 || blank ? null : fa.length === 0 ? (
             <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">追加したファイルはまだありません。</div>
           ) : (
             <ul className="flex flex-col divide-y rounded-card border bg-card">
@@ -525,7 +556,13 @@ export default function VideosPage() {
           kind={removing.kind}
           items={removing.items}
           onClose={() => setRemoving(null)}
-          onDeleted={() => { startPick(null); void fetchAll(); }}
+          onDeleted={(gone) => {
+            // 追加したばかりのものを消したら、上の「追加しました」も片付ける
+            if (lastMade && (gone.includes(lastMade.id) || gone.includes(lastMade.assetId))) setLastMade(null);
+            if (justUploaded && gone.includes(justUploaded.id)) setJustUploaded(null);
+            startPick(null);
+            void fetchAll();
+          }}
         />
       )}
 
