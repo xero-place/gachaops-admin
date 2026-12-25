@@ -270,13 +270,13 @@ export default function ProgramDetailPage() {
 
   return (
     <AppShell title={program.name} breadcrumb={[t.home, t.bcPrograms, program.id]}>
-      <div className="mb-4 flex items-center gap-2">
-        <Button variant="ghost" size="sm" asChild>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button variant="ghost" size="sm" className="max-sm:-ml-3" asChild>
           <Link href="/programs">
             <ArrowLeft className="h-3.5 w-3.5 mr-1" />{t.backToList}
           </Link>
         </Button>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
           <Button variant="outline" size="sm" className="gap-1.5" onClick={handleDeleteProgram} disabled={busy}>
             <Trash2 className="h-3.5 w-3.5" />{t.delete}
           </Button>
@@ -331,7 +331,7 @@ export default function ProgramDetailPage() {
                       </>
                     )}
                   </div>
-                  <Button asChild variant="outline" className="shrink-0">
+                  <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal py-2 text-left shrink-0">
                     <Link href="/programs/new"><Layers />複数の映像をつなげて1本にする</Link>
                   </Button>
                 </div>
@@ -527,7 +527,7 @@ function AddSceneModal({
     const fetchAssets = async () => {
       try {
         const token = tokenStore.getAccess();
-        const res = await fetch(`${apiBase}/assets?limit=100`, { headers: { Authorization: `Bearer ${token}` }});
+        const res = await fetch(`${apiBase}/assets?limit=500`, { headers: { Authorization: `Bearer ${token}` }});
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         setAssets(data.items ?? data ?? []);
@@ -677,7 +677,7 @@ function AddSceneModal({
                     >
                       {a.thumbnail_url ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={a.thumbnail_url} alt={a.name} className="w-full h-full object-cover" />
+                        <img src={a.thumbnail_url} loading="lazy" alt={a.name} className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full bg-muted flex items-center justify-center">
                           {isImage ? <ImageIcon className="h-8 w-8 text-muted-foreground" /> : <Film className="h-8 w-8 text-muted-foreground" />}

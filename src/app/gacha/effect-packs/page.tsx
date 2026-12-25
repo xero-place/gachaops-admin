@@ -156,7 +156,7 @@ export default function GachaEffectPacksPage() {
     void (async () => {
       try {
         const res = await api.get<{ items?: Asset[]; data?: Asset[] } | Asset[]>(
-          '/assets?limit=100',
+          '/assets?limit=500',
         );
         if (cancelled) return;
         const arr = Array.isArray(res) ? res : (res.items ?? res.data ?? []);

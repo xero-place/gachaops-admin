@@ -72,6 +72,8 @@ type Program = {
 const MAX_BYTES = 1503238553; // 1.4 GiB（旧「映像の素材」と同じ。backend の MAX_UPLOAD_BYTES と一致）
 const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.com/v1';
 
+const NEITHER = { programs: false, assets: false };
+
 const baseName = (n: string) => n.replace(/\.[^.]+$/, '');
 
 export default function VideosPage() {
@@ -84,7 +86,8 @@ export default function VideosPage() {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(NEITHER); // 直近の読み込みで読めなかった方
+  const [seen, setSeen] = useState(NEITHER); // 一度でも読めた方
   const [search, setSearch] = useState('');
   const reqSeq = useRef(0);
 
@@ -110,28 +113,26 @@ export default function VideosPage() {
 
   const fetchAll = useCallback(async () => {
     const seq = ++reqSeq.current;
-    try {
-      const token = tokenStore.getAccess();
+    const token = tokenStore.getAccess();
+    const read = async (path: string) => {
       const ownerParam = isSuperAdmin ? `&owner=${ownerNow.current}` : '';
-      const headers = { Authorization: `Bearer ${token}` };
-      const [pr, ar] = await Promise.all([
-        fetch(`${apiBase}/programs?limit=500${ownerParam}`, { headers }),
-        fetch(`${apiBase}/assets?limit=500${ownerParam}`, { headers }),
-      ]);
-      if (!pr.ok || !ar.ok) throw new Error(`HTTP ${pr.status} / ${ar.status}`);
-      const pj = await pr.json();
-      const aj = await ar.json();
-      if (seq !== reqSeq.current) return;
-      setLoadFailed(false);
-      setPrograms(pj.items ?? pj ?? []);
-      const al = aj.items ?? aj.data ?? aj ?? [];
-      setAssets(Array.isArray(al) ? al : []);
-    } catch (err) {
-      console.error('[videos] fetch failed:', err);
-      if (seq === reqSeq.current) setLoadFailed(true); // 出ている一覧はそのまま残す
-    } finally {
-      if (seq === reqSeq.current) setLoading(false);
-    }
+      const res = await fetch(`${apiBase}/${path}?limit=500${ownerParam}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const j = await res.json();
+      const list = j?.items ?? j?.data ?? j;
+      return Array.isArray(list) ? list : [];
+    };
+    const [p, a] = await Promise.allSettled([read('programs'), read('assets')]);
+    if (seq !== reqSeq.current) return;
+    // 片方だけ読めなかった時は、読めた方だけ入れ替える。読めなかった方は、出ている一覧をそのまま残す
+    if (p.status === 'fulfilled') setPrograms(p.value);
+    else console.error('[videos] programs fetch failed:', p.reason);
+    if (a.status === 'fulfilled') setAssets(a.value);
+    else console.error('[videos] assets fetch failed:', a.reason);
+    const ok = { programs: p.status === 'fulfilled', assets: a.status === 'fulfilled' };
+    setLoadFailed({ programs: !ok.programs, assets: !ok.assets });
+    setSeen((prev) => ({ programs: prev.programs || ok.programs, assets: prev.assets || ok.assets }));
+    setLoading(false);
   }, [isSuperAdmin]);
 
   useEffect(() => { fetchAll(); }, [fetchAll, ownerTab]);
@@ -156,6 +157,7 @@ export default function VideosPage() {
       setUploadError(`ファイルが大きすぎます（${(file.size / 1024 / 1024).toFixed(1)} MB）。1.4GBまでのファイルを選んでください。`);
       return;
     }
+    changeOwner('self'); // 追加した映像は自社に入るので、案内と一覧が見える方にする
     setUploading(true);
     setUploadProgress(0);
     try {
@@ -188,12 +190,13 @@ export default function VideosPage() {
         formData.append('name', file.name);
         xhr.send(formData);
       });
-      setAssets((prev) => [created, ...prev]);
+      if (ownerNow.current === 'self') setAssets((prev) => [created, ...prev]);
       // ★S269: 追加したら、そのままマシンで流せる映像にする（ボタンを押す手間なし）
       if (created.type === 'video' || created.type === 'image' || created.type === 'gif') {
         await makePlayable(created);
       } else {
         setJustUploaded(created);
+        void fetchAll();
       }
     } catch (err) {
       setUploadError(`追加できませんでした：${err instanceof Error ? err.message : '原因がわかりません'}`);
@@ -229,6 +232,7 @@ export default function VideosPage() {
       await fetchAll();
     } catch (err) {
       setActionError(`「${baseName(a.name)}」は追加しましたが、マシンで流せる映像にできませんでした（${err instanceof Error ? err.message : ''}）。下の一覧の「マシンで流せる映像にする」を押してください。`);
+      void fetchAll();
     } finally {
       setMaking(null);
     }
@@ -266,6 +270,7 @@ export default function VideosPage() {
       setJustUploaded((prev) => (prev?.id === a.id ? null : prev));
       setLastMade((prev) => (prev?.assetId === a.id ? null : prev));
       setActionError(null);
+      void fetchAll();
     } catch {
       alert(failText());
     }
@@ -276,7 +281,7 @@ export default function VideosPage() {
   const fa = useMemo(() => assets.filter((a) => !q || a.name.toLowerCase().includes(q)), [assets, q]);
   const ownerLabel = (cid: string, name?: string) => (isSuperAdmin && cid !== myCid ? (name || cid) : null);
 
-  const blank = loadFailed && programs.length === 0 && assets.length === 0; // 一度も読めていない
+  const blank = { programs: loadFailed.programs && !seen.programs, assets: loadFailed.assets && !seen.assets }; // 一度も読めていない
   const changeOwner = (k: 'self' | 'customer') => {
     if (k === ownerNow.current) return;
     ownerNow.current = k;
@@ -284,7 +289,8 @@ export default function VideosPage() {
     setPrograms([]);
     setAssets([]);
     setLoading(true);
-    setLoadFailed(false);
+    setLoadFailed(NEITHER);
+    setSeen(NEITHER);
     startPick(null);
     setOwnerTab(k);
   };
@@ -312,6 +318,16 @@ export default function VideosPage() {
     <PickBar kind={picking} picked={pickedNow.length} total={pickable.length} onAll={pickAll} onDelete={askDelete} onClose={() => startPick(null)} />
   );
 
+  const failedCard = (
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-card border bg-card px-6 py-8 text-sm text-muted-foreground">
+      読み込めませんでした。
+      <Button variant="outline" onClick={() => { setLoading(true); void fetchAll(); }}>もう一度読み込む</Button>
+    </div>
+  );
+  const loadingLine = (
+    <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />読み込んでいます…</div>
+  );
+
   return (
     <AppShell title="映像">
       <div className="flex w-full max-w-[1200px] flex-col gap-6">
@@ -330,7 +346,7 @@ export default function VideosPage() {
                 {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
                 {uploading ? `追加しています… ${uploadProgress}%` : 'ファイルを選んで追加する'}
               </Button>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal py-2 text-left">
                 <Link href="/programs/new"><Layers />複数の映像をつなげて1本にする</Link>
               </Button>
               <Button variant="outline" onClick={() => setPlayFor('')}>
@@ -343,10 +359,10 @@ export default function VideosPage() {
               <div className="h-full bg-primary transition-all" style={{ width: `${uploadProgress}%` }} />
             </div>
           )}
-          {uploadError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive">{uploadError}</div>}
+          {uploadError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive [overflow-wrap:anywhere]">{uploadError}</div>}
           {justUploaded && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-primary/40 bg-primary/5 px-4 py-3.5">
-              <span className="text-[15px] font-bold">「{justUploaded.name}」を追加しました。（この種類のファイルはマシンでは流せません）</span>
+              <span className="min-w-0 text-[15px] font-bold [overflow-wrap:anywhere]">「{justUploaded.name}」を追加しました。（この種類のファイルはマシンでは流せません）</span>
             </div>
           )}
           {notice && (
@@ -358,7 +374,7 @@ export default function VideosPage() {
             const ready = !!lp && !lp.processing && lp.has_media !== false;
             return ready ? (
               <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-ok/40 bg-ok/5 px-4 py-3.5">
-                <span className="text-[15px] font-bold text-ok">「{lastMade.name}」の準備ができました。マシンで流せます。</span>
+                <span className="min-w-0 text-[15px] font-bold text-ok [overflow-wrap:anywhere]">「{lastMade.name}」の準備ができました。マシンで流せます。</span>
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => setPlayFor(lastMade.id)}><Play />この映像をマシンで流す</Button>
                   <Button variant="ghost" onClick={() => setLastMade(null)}>あとで</Button>
@@ -367,11 +383,11 @@ export default function VideosPage() {
             ) : (
               <div role="status" className="flex items-center gap-2.5 rounded-[10px] border border-warn/30 bg-warn/5 px-4 py-3.5 text-[15px] font-bold text-warn">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                「{lastMade.name}」を追加しました。いまマシン向けに変換しています（30秒ほど）。終わると、ここに「マシンで流す」ボタンが出ます。
+                <span className="min-w-0 [overflow-wrap:anywhere]">「{lastMade.name}」を追加しました。いまマシン向けに変換しています（30秒ほど）。終わると、ここに「マシンで流す」ボタンが出ます。</span>
               </div>
             );
           })()}
-          {actionError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive">{actionError}</div>}
+          {actionError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive [overflow-wrap:anywhere]">{actionError}</div>}
         </section>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -398,19 +414,12 @@ export default function VideosPage() {
         {/* マシンで流せる映像 */}
         <section className="flex flex-col gap-3">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[17px] font-bold">マシンで流す映像{!loading && !blank && `（${fp.length.toLocaleString('ja-JP')}本）`}</h2>
-            {canDelete && fp.length > 0 && picking !== 'program' && (
+            <h2 className="text-[17px] font-bold">マシンで流す映像{seen.programs && `（${fp.length.toLocaleString('ja-JP')}本）`}</h2>
+            {canDelete && seen.programs && fp.length > 0 && picking !== 'program' && (
               <Button variant="outline" onClick={() => startPick('program')}><Trash2 />まとめて削除</Button>
             )}
           </div>
-          {loading ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />読み込んでいます…</div>
-          ) : blank ? (
-            <div role="alert" className="flex flex-col items-center gap-3 rounded-card border bg-card px-6 py-8 text-sm text-muted-foreground">
-              読み込めませんでした。
-              <Button variant="outline" onClick={() => { setLoading(true); void fetchAll(); }}>もう一度読み込む</Button>
-            </div>
-          ) : fp.length === 0 ? (
+          {loading && !seen.programs ? loadingLine : blank.programs ? failedCard : fp.length === 0 ? (
             <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">
               {programs.length === 0 ? 'まだ映像がありません。上の「ファイルを選んで追加する」から始めてください。' : `「${search}」に当てはまる映像はありません。`}
             </div>
@@ -450,9 +459,9 @@ export default function VideosPage() {
                       )}
                     </Link>
                     <div className="flex flex-1 flex-col gap-1.5 p-4">
-                      <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-[15px] font-bold leading-snug hover:underline">{p.name}</Link>
+                      <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-[15px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline">{p.name}</Link>
                       {owner && <span className="text-[13px] text-muted-foreground">{owner}</span>}
-                      <span className="text-[13px] text-muted-foreground">
+                      <span className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
                         {fmtDuration(getProgramTotalSec(p.scene_previews, p.total_duration_sec) * 1000)}
                         {(p.scene_count ?? 0) > 1 && `・${p.scene_count}本をつなげた映像`}
                         {files.length > 0 && (p.scene_count ?? 0) <= 1 && `・${files.join('、')}`}
@@ -489,14 +498,14 @@ export default function VideosPage() {
         <section className="flex flex-col gap-3">
           <div>
             <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[17px] font-bold">追加した映像ファイル{!loading && !blank && `（${fa.length.toLocaleString('ja-JP')}件）`}</h2>
-              {canDelete && fa.length > 0 && picking !== 'asset' && (
+              <h2 className="text-[17px] font-bold">追加した映像ファイル{seen.assets && `（${fa.length.toLocaleString('ja-JP')}件）`}</h2>
+              {canDelete && seen.assets && fa.length > 0 && picking !== 'asset' && (
                 <Button variant="outline" onClick={() => startPick('asset')}><Trash2 />まとめて削除</Button>
               )}
             </div>
             <p className="mt-1 text-[13px] text-muted-foreground">追加したファイルは、そのまま上の「マシンで流す映像」に加わります。マシンで流している映像のファイルは削除できません。</p>
           </div>
-          {loading && fa.length === 0 || blank ? null : fa.length === 0 ? (
+          {!seen.assets ? (seen.programs && (loading ? loadingLine : failedCard)) : fa.length === 0 ? (
             <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">追加したファイルはまだありません。</div>
           ) : (
             <ul className="flex flex-col divide-y rounded-card border bg-card">

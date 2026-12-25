@@ -161,7 +161,7 @@ export default function DeviceGroupsPage() {
         const [groupsRes, devRes, progRes, custRes] = await Promise.all([
           api.get<{ items?: DeviceGroup[] } | DeviceGroup[]>('/device-groups?limit=200'),
           api.get<{ items?: DeviceLite[] } | DeviceLite[]>('/devices?limit=200'),
-          api.get<{ items?: ProgramLite[] } | ProgramLite[]>('/programs?limit=200'),  // S145
+          api.get<{ items?: ProgramLite[] } | ProgramLite[]>('/programs?limit=500'),  // S145
           api.get<{ items?: CustomerLite[] } | CustomerLite[]>('/customers?limit=200').catch(() => []),  // ★uiGrp
         ]);
         if (cancelled) return;
@@ -1141,7 +1141,7 @@ function EditGroupDialog({
 
   useEffect(() => {
     if (!vwEnabled || vwAssets.length) return;
-    api.get<{ items?: VwAssetLite[] } | VwAssetLite[]>('/assets?limit=200')
+    api.get<{ items?: VwAssetLite[] } | VwAssetLite[]>('/assets?limit=500')
       .then((r) => {
         const list = Array.isArray(r) ? r : (r.items ?? []);
         setVwAssets(list.filter((a) => (a.type ?? 'video') === 'video'));

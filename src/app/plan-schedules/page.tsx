@@ -102,7 +102,7 @@ export default function PlanSchedulesPage() {
       const [sres, gres, pres] = await Promise.all([
         api.get<{ items?: PlanSchedule[] } | PlanSchedule[]>('/plan-schedules?limit=100'),
         api.get<{ items?: GroupLite[] } | GroupLite[]>('/device-groups?limit=200'),
-        api.get<{ items?: ProgramLite[] } | ProgramLite[]>('/programs?limit=200'),
+        api.get<{ items?: ProgramLite[] } | ProgramLite[]>('/programs?limit=500'),
       ]);
       const sArr = Array.isArray(sres) ? sres : (sres.items ?? []);
       const gArr = Array.isArray(gres) ? gres : (gres.items ?? []);
