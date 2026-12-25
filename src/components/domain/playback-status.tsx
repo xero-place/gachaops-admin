@@ -72,8 +72,8 @@ export function PlaybackStatus({ playback, compact = false }: Props) {
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex items-center gap-2 whitespace-nowrap">
           <StateIcon className={`h-4 w-4 ${stateColor}`} />
           <span className="text-sm font-medium">
             {state === 'playing' ? t.playing : state === 'paused' ? t.paused : t.stopped}

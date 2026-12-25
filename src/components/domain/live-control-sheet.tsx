@@ -70,6 +70,19 @@ export function LiveControlSheet({
   const [mode, setMode] = useState<'immediate' | 'expiring'>('immediate');
   const [duration, setDuration] = useState('30');
   const applySwitch = useLiveStore((s) => s.applySwitch);
+  // 結果の一覧に出すマシンの番号
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!open) return;
+    let dead = false;
+    api.get<DeviceListResp | Device[]>('/devices?limit=200')
+      .then((r) => {
+        const list = Array.isArray(r) ? r : (r.items ?? r.data ?? []);
+        if (!dead) setNames((prev) => ({ ...prev, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
+      })
+      .catch(() => undefined);
+    return () => { dead = true; };
+  }, [open]);
 
   // Fetch programs from API when dialog opens
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -152,6 +165,7 @@ export function LiveControlSheet({
         const res = await api.get<DeviceListResp | Device[]>('/devices?limit=200');
         const list = Array.isArray(res) ? res : (res.items ?? res.data ?? []);
         const byId = new Map(list.map((d) => [d.id, d]));
+        setNames((prev) => ({ ...prev, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
         for (const id of Array.from(remaining)) {
           const d = byId.get(id);
           if (d && d.current_program_id === programId) {
@@ -363,7 +377,7 @@ export function LiveControlSheet({
         {step === 'confirming' && scope && selected && (
           <div className="space-y-3">
             {(() => {
-              const ids = scope.device_ids;
+              const ids = [...scope.device_ids].sort((a, b) => (names[a] ?? '').localeCompare(names[b] ?? '', 'ja', { numeric: true }));
               const okCount = ids.filter((id) => deliveryStatus[id] === 'ok').length;
               const pendingCount = ids.filter((id) => deliveryStatus[id] === 'pending').length;
               const unconfirmedCount = ids.filter((id) => deliveryStatus[id] === 'unconfirmed').length;
@@ -390,7 +404,7 @@ export function LiveControlSheet({
                       const st = deliveryStatus[id] ?? 'pending';
                       return (
                         <div key={id} className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-xs">
-                          <span className="font-mono text-muted-foreground truncate">{id}</span>
+                          <span className="min-w-0 truncate text-[15px] font-bold">{names[id] ?? '…'}</span>
                           {st === 'ok' && (
                             <span className="flex items-center gap-1 text-ok"><CheckCircle2 className="h-3.5 w-3.5" />{t.statusOk}</span>
                           )}

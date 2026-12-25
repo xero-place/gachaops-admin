@@ -46,6 +46,7 @@ type Props = {
   machineWidth?: number;      // 1台の表示幅(px)
   tiles: Tile[];              // position_index順
   onClose: () => void;
+  shown?: number;             // プレビューを押した回数
   sourceUrl?: string | null;  // S159: 元動画URL（実効果モードの素）
   realBezelPx?: number;       // S159: 入力中の実機ベゼル(px, タイル1024基準)
   bezelXPx?: number;          // S289: 横の実機ベゼル(px, タイル1024基準)。横並びの隙間ぶん
@@ -90,7 +91,7 @@ const PH_COLORS = ["#e2403f","#2a9d9d","#3399cc","#fbb333","#7cc555","#cc3999","
 
 export default function VideoWallPreviewModal({
   rows, cols, bezelPx, machineWidth = 180, tiles, onClose,
-  sourceUrl, realBezelPx = 0, bezelXPx, bezelYPx,
+  sourceUrl, realBezelPx = 0, bezelXPx, bezelYPx, shown,
 }: Props) {
   const tr = usePageT(videoWallPreviewDict);
   const [mounted, setMounted] = useState(false);
@@ -214,10 +215,15 @@ export default function VideoWallPreviewModal({
     return () => { if (rafRef.current != null) cancelAnimationFrame(rafRef.current); };
   }, [useReal, mounted, natSize, ordered, cropOf, SCREEN_W, SCREEN_H]);
 
+  // 開いた時に、下の固定ボタンに隠れない所まで送る
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (mounted) boxRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [mounted, shown]);
+
   if (!mounted) return null;
 
   return (
     <div
+      ref={boxRef}
       style={{
         background: "#0b0d11", borderRadius: 14, padding: 16,
         border: "1px solid #1c2230", marginTop: 8, position: "relative",

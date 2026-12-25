@@ -22,12 +22,13 @@ import { useState, useEffect, useCallback, useMemo, useRef, type ChangeEvent } f
 import { AppShell } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { fmtDuration, fmtBytes, fmtRelative } from '@/lib/format';
-import { Film, Image as ImageIcon, Loader2, Upload, Layers, Play } from 'lucide-react';
+import { Film, Image as ImageIcon, Loader2, Upload, Layers, Play, Trash2 } from 'lucide-react';
 import { tokenStore } from '@/lib/token-store';
 import { SearchBox } from '@/components/domain/wizard';
 import { cn } from '@/lib/utils';
 import type { Asset } from '@/types/domain';
 import { PlayDialog } from '@/components/domain/play-wizard';
+import { BulkDeleteDialog, PickBar, PickMark, type DeleteItem, type DeleteKind } from './BulkDelete';
 
 type ScenePreview = {
   scene_id: string;
@@ -73,7 +74,9 @@ const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.
 const baseName = (n: string) => n.replace(/\.[^.]+$/, '');
 
 export default function VideosPage() {
-  const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';
+  const role = tokenStore.getUser()?.role;
+  const isSuperAdmin = role === 'lv1_super';
+  const canDelete = role === 'lv1_super' || role === 'lv2_admin';
   const myCid = tokenStore.getUser()?.customer_id;
   const [ownerTab, setOwnerTab] = useState<'self' | 'customer'>('self');
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -96,6 +99,11 @@ export default function VideosPage() {
   const [lastMade, setLastMade] = useState<{ id: string; name: string } | null>(null);
   // ★S271: この画面のまま「マシンで流す」（null=閉じている / ''=映像を選ぶところから / id=その映像を選んだ状態で）
   const [playFor, setPlayFor] = useState<string | null>(null);
+
+  // まとめて削除: どちらの一覧で選んでいるか・選んだもの・確認に出しているもの
+  const [picking, setPicking] = useState<DeleteKind | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState<{ kind: DeleteKind; items: DeleteItem[] } | null>(null);
 
   const fetchAll = useCallback(async () => {
     const seq = ++reqSeq.current;
@@ -254,6 +262,30 @@ export default function VideosPage() {
   const fa = useMemo(() => assets.filter((a) => !q || a.name.toLowerCase().includes(q)), [assets, q]);
   const ownerLabel = (cid: string, name?: string) => (isSuperAdmin && cid !== myCid ? (name || cid) : null);
 
+  const startPick = (k: DeleteKind | null) => { setPicking(k); setPicked(new Set()); };
+  const toggle = (id: string) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  // 探す言葉で隠れているものは、選んでいても数えない・消さない
+  const pickable = picking === 'asset' ? fa : fp;
+  const pickedNow = pickable.filter((x) => picked.has(x.id));
+  const pickAll = () => setPicked(pickedNow.length === pickable.length ? new Set() : new Set(pickable.map((x) => x.id)));
+  const askDelete = () => {
+    if (!picking || pickedNow.length === 0) return;
+    const ids = new Set(pickedNow.map((x) => x.id));
+    setRemoving({
+      kind: picking,
+      items: picking === 'program'
+        ? fp.filter((p) => ids.has(p.id)).map((p) => ({ id: p.id, name: p.name, thumb: p.scene_previews?.[0]?.thumbnail_url ?? null, owner: ownerLabel(p.customer_id, p.customer_name) }))
+        : fa.filter((a) => ids.has(a.id)).map((a) => ({ id: a.id, name: a.name, thumb: a.thumbnail_url ?? null, owner: ownerLabel(a.customer_id, a.customer_name) })),
+    });
+  };
+  const pickBar = picking && (
+    <PickBar kind={picking} picked={pickedNow.length} total={pickable.length} onAll={pickAll} onDelete={askDelete} onClose={() => startPick(null)} />
+  );
+
   return (
     <AppShell title="映像">
       <div className="flex w-full max-w-[1200px] flex-col gap-6">
@@ -326,7 +358,7 @@ export default function VideosPage() {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setOwnerTab(k)}
+                  onClick={() => { setOwnerTab(k); startPick(null); }}
                   aria-pressed={ownerTab === k}
                   className={cn('min-h-[40px] rounded-lg px-4 text-sm font-bold', ownerTab === k ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}
                 >
@@ -339,7 +371,12 @@ export default function VideosPage() {
 
         {/* マシンで流せる映像 */}
         <section className="flex flex-col gap-3">
-          <h2 className="text-[17px] font-bold">マシンで流す映像（{fp.length}本）</h2>
+          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[17px] font-bold">マシンで流す映像（{fp.length.toLocaleString('ja-JP')}本）</h2>
+            {canDelete && fp.length > 0 && picking !== 'program' && (
+              <Button variant="outline" onClick={() => startPick('program')}><Trash2 />まとめて削除</Button>
+            )}
+          </div>
           {loading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />読み込んでいます…</div>
           ) : fp.length === 0 ? (
@@ -351,10 +388,17 @@ export default function VideosPage() {
               {fp.map((p) => {
                 const owner = ownerLabel(p.customer_id, p.customer_name);
                 const thumbs = p.scene_previews ?? [];
+                const on = picked.has(p.id);
                 const files = [...new Set(thumbs.map((s) => s.asset_name).filter(Boolean))];
                 return (
-                  <li key={p.id} className="flex flex-col overflow-hidden rounded-card border bg-card">
-                    <Link href={`/programs/${p.id}`} className="relative block aspect-video bg-[#111111]">
+                  <li key={p.id} className={cn('relative flex flex-col overflow-hidden rounded-card border bg-card', picking === 'program' && on && 'border-primary ring-2 ring-primary')}>
+                    {picking === 'program' && (
+                      <button type="button" role="checkbox" aria-checked={on} aria-label={p.name} onClick={() => toggle(p.id)}
+                        className="absolute inset-0 z-10 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground">
+                        <PickMark on={on} className="absolute left-3 top-3" />
+                      </button>
+                    )}
+                    <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="relative block aspect-video bg-[#111111]">
                       {thumbs.length > 0 ? (
                         <div className="absolute inset-0 flex">
                           {thumbs.map((scene, i) => (
@@ -375,7 +419,7 @@ export default function VideosPage() {
                       )}
                     </Link>
                     <div className="flex flex-1 flex-col gap-1.5 p-4">
-                      <Link href={`/programs/${p.id}`} className="text-[15px] font-bold leading-snug hover:underline">{p.name}</Link>
+                      <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-[15px] font-bold leading-snug hover:underline">{p.name}</Link>
                       {owner && <span className="text-[13px] text-muted-foreground">{owner}</span>}
                       <span className="text-[13px] text-muted-foreground">
                         {fmtDuration(getProgramTotalSec(p.scene_previews, p.total_duration_sec) * 1000)}
@@ -390,15 +434,15 @@ export default function VideosPage() {
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />準備中（30秒ほど）
                           </span>
                         ) : p.published ? (
-                          <Button size="sm" onClick={() => setPlayFor(p.id)}><Play />マシンで流す</Button>
+                          <Button size="sm" className={picking === 'program' ? 'invisible' : undefined} onClick={() => setPlayFor(p.id)}><Play />マシンで流す</Button>
                         ) : (
                           <span className="text-[13px] text-muted-foreground">作成中（まだ流せません）</span>
                         )}
                         {!p.published && (p.scene_count ?? thumbs.length) > 0 && (
-                          <Link href={`/programs/${p.id}`} className="text-sm font-bold underline-offset-4 hover:underline">開いて仕上げる →</Link>
+                          <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">開いて仕上げる →</Link>
                         )}
                         {!p.published && (p.scene_count ?? thumbs.length) === 0 && (
-                          <Link href={`/programs/${p.id}`} className="text-sm font-bold underline-offset-4 hover:underline">開いて映像を入れる →</Link>
+                          <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">開いて映像を入れる →</Link>
                         )}
                       </div>
                     </div>
@@ -407,12 +451,18 @@ export default function VideosPage() {
               })}
             </ul>
           )}
+          {picking === 'program' && pickBar}
         </section>
 
         {/* 追加した映像ファイル */}
         <section className="flex flex-col gap-3">
           <div>
-            <h2 className="text-[17px] font-bold">追加した映像ファイル（{fa.length}件）</h2>
+            <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[17px] font-bold">追加した映像ファイル（{fa.length.toLocaleString('ja-JP')}件）</h2>
+              {canDelete && fa.length > 0 && picking !== 'asset' && (
+                <Button variant="outline" onClick={() => startPick('asset')}><Trash2 />まとめて削除</Button>
+              )}
+            </div>
             <p className="mt-1 text-[13px] text-muted-foreground">追加したファイルは、そのまま上の「マシンで流す映像」に加わります。マシンで流している映像のファイルは削除できません。</p>
           </div>
           {!loading && fa.length === 0 ? (
@@ -422,7 +472,13 @@ export default function VideosPage() {
               {fa.map((a) => {
                 const owner = ownerLabel(a.customer_id, a.customer_name);
                 return (
-                  <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <li key={a.id} className={cn('relative flex flex-wrap items-center gap-3 px-4 py-3', picking === 'asset' && picked.has(a.id) && 'bg-primary/5')}>
+                    {picking === 'asset' && (
+                      <button type="button" role="checkbox" aria-checked={picked.has(a.id)} aria-label={a.name} onClick={() => toggle(a.id)}
+                        className="flex items-center after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-foreground">
+                        <PickMark on={picked.has(a.id)} />
+                      </button>
+                    )}
                     <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#111111]">
                       {a.thumbnail_url ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
@@ -440,7 +496,7 @@ export default function VideosPage() {
                         {a.processing && <span className="font-bold text-warn">・準備中（30秒ほど）</span>}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    {picking !== 'asset' && <div className="flex shrink-0 items-center gap-1">
                       {(a.type === 'video' || a.type === 'image' || a.type === 'gif') && (a.used_in_program_count ?? 0) === 0 && (
                         <Button variant="outline" onClick={() => makePlayable(a)} disabled={making === a.id}>
                           {making === a.id && <Loader2 className="animate-spin" />}
@@ -454,14 +510,24 @@ export default function VideosPage() {
                       >
                         削除
                       </button>
-                    </div>
+                    </div>}
                   </li>
                 );
               })}
             </ul>
           )}
+          {picking === 'asset' && pickBar}
         </section>
       </div>
+
+      {removing && (
+        <BulkDeleteDialog
+          kind={removing.kind}
+          items={removing.items}
+          onClose={() => setRemoving(null)}
+          onDeleted={() => { startPick(null); void fetchAll(); }}
+        />
+      )}
 
       {/* ★S271: この画面のまま、映像を選んでマシンで流す（中身は /play と同じ手順） */}
       {playFor !== null && (

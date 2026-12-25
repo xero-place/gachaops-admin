@@ -746,13 +746,13 @@ export default function DeviceDetailPage() {
                 </CardHeader>
                 <CardContent>
                   {detail.current_program_name ? (
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-4">
                       {detail.current_program_video_url ? (
                         <button
                           type="button"
                           onClick={() => setVideoOpen(true)}
                           title={tp.clickToPlay}
-                          className="relative shrink-0 rounded overflow-hidden group focus:outline-none focus:ring-2 focus:ring-primary"
+                          className="relative shrink-0 rounded-lg overflow-hidden group focus:outline-none focus:ring-2 focus:ring-primary"
                         >
                           <CurrentThumb src={detail.current_program_thumbnail_url} />
                           <span className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/35 transition-colors">
@@ -1698,7 +1698,7 @@ function CurrentThumb({ src }: { src?: string | null }) {
       src={src}
       alt={tp.thumbAlt}
       onError={() => setErr(true)}
-      className="h-16 w-28 rounded object-cover border border-border/50 shrink-0 bg-black"
+      className="aspect-[4/5] w-20 shrink-0 min-[360px]:w-24 rounded-lg border border-border/50 bg-black object-cover sm:w-32"
     />
   );
 }

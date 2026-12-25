@@ -231,6 +231,7 @@ export default function ProgramDetailPage() {
       if (res.status === 409) {
         let detail = t.inUse;
         try { const j = await res.json(); detail = j.detail || j.title || detail; } catch {}
+        if (detail.includes('マシンで流している')) { alert(detail); setBusy(false); return; }  // 強制でも消せない
         if (!confirm(t.forceDeleteConfirm(detail))) { setBusy(false); return; }
         res = await doDelete(true);
       }

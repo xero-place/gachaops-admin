@@ -16,7 +16,7 @@ function apiMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.problem.detail || e.problem.title || fallback;
   return e instanceof Error && e.message ? e.message : fallback;
 }
-import { Loader2, Plus, AlertTriangle, Grid3x3, Play, Volume2, Film, Save, Shuffle, PowerOff, Package } from 'lucide-react';
+import { Loader2, Plus, AlertTriangle, Play, Volume2, Film, Save, Shuffle, PowerOff, Package } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -1135,7 +1135,7 @@ function EditGroupDialog({
   const [vwBezelOn, setVwBezelOn] = useState<boolean>(true);  // S289: ベゼル補正ON/OFF（既定ON）
   const [vw, setVw] = useState<VideoWall | null>(null);
   const [vwBusy, setVwBusy] = useState(false);
-  const [vwPreview, setVwPreview] = useState(false);
+  const [vwPreview, setVwPreview] = useState(0);  // 0=閉じている。押すたびに増やし、見える所まで送り直す
   const [vwSplitSec, setVwSplitSec] = useState(0); // S149: 分割の経過秒数表示用
   const [vwErr, setVwErr] = useState<string | null>(null);
 
@@ -1363,14 +1363,13 @@ function EditGroupDialog({
 
           {/* S145/S150: 箸休め番組（全アカウントで設定可。backendがcustomer_id絞り込みで自顧客のみ保証） */}
           {true && (
-            <div className="space-y-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
-              <label className="text-xs font-medium flex items-center gap-1.5">
-                <span className="text-amber-500">●</span>{t.restProgramLabel}
-              </label>
+            <div className="space-y-1.5">
+              <label htmlFor="edit-rest" className="block text-sm font-medium">{t.restProgramLabel}</label>
               <select
+                id="edit-rest"
                 value={restProgramId}
                 onChange={(e) => setRestProgramId(e.target.value)}
-                className="w-full h-9 rounded-md border bg-background px-3 text-sm"
+                className="h-11 w-full rounded-[10px] border border-input bg-card px-3 text-base"
               >
                 <option value="">{t.useDefaultRest}</option>
                 {programs.map((p) => (
@@ -1379,9 +1378,6 @@ function EditGroupDialog({
                   </option>
                 ))}
               </select>
-              <p className="text-[10px] text-muted-foreground">
-                {t.restProgramNote}
-              </p>
             </div>
           )}
 
@@ -1395,93 +1391,88 @@ function EditGroupDialog({
               firstCustomer={initialMemberIds.length > 0 ? group.customer_id : undefined}
               onToggle={toggleMember}
             />
-            <p className="text-[10px] text-muted-foreground">
-              {t.masterAutoNote}
-            </p>
           </div>
 
           {/* S148: ビデオウォール分割 */}
-          <div className="space-y-2 rounded-md border p-3">
-            <label className="flex items-center gap-2 text-xs font-medium">
-              <Checkbox checked={vwEnabled} onCheckedChange={() => setVwEnabled((v) => !v)} />
-              <Grid3x3 className="h-3.5 w-3.5" />{t.vwSplit}
+          <div className="space-y-3 rounded-[10px] border p-4">
+            <label className="flex cursor-pointer items-center gap-3 text-[15px]">
+              <Checkbox className="h-6 w-6 rounded-[7px] border-2 [&_svg]:h-4 [&_svg]:w-4" checked={vwEnabled} onCheckedChange={() => setVwEnabled((v) => !v)} />
+              {t.vwSplit}
             </label>
             {vwEnabled && (
-              <div className="space-y-2 pl-1">
-                <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
                   <div className="col-span-2">
-                    <label className="text-[10px] text-muted-foreground">{t.sourceVideo}</label>
-                    <select className="w-full rounded border bg-background px-2 py-1 text-xs"
+                    <label htmlFor="vw-sourceVideo" className="mb-1.5 block text-sm font-medium">{t.sourceVideo}</label>
+                    <select id="vw-sourceVideo" className="h-11 w-full rounded-[10px] border border-input bg-card px-3 text-base"
                       value={vwSourceId} onChange={(e) => setVwSourceId(e.target.value)}>
                       <option value="">{t.pleaseSelect}</option>
                       {vwAssets.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
                     </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-muted-foreground">{t.rows}</label>
-                    <input type="number" min={1} max={48} value={vwRows}
+                    <label htmlFor="vw-rows" className="mb-1.5 block text-sm font-medium">{t.rows}</label>
+                    <input id="vw-rows" type="number" inputMode="numeric" min={1} max={48} value={vwRows}
                       onChange={(e) => setVwRows(Math.max(1, Number(e.target.value)))}
-                      className="w-full rounded border bg-background px-2 py-1 text-xs" />
+                      className="h-11 w-full rounded-[10px] border border-input bg-card px-3 text-base" />
                   </div>
                   <div>
-                    <label className="text-[10px] text-muted-foreground">{t.cols}</label>
-                    <input type="number" min={1} max={48} value={vwCols}
+                    <label htmlFor="vw-cols" className="mb-1.5 block text-sm font-medium">{t.cols}</label>
+                    <input id="vw-cols" type="number" inputMode="numeric" min={1} max={48} value={vwCols}
                       onChange={(e) => setVwCols(Math.max(1, Number(e.target.value)))}
-                      className="w-full rounded border bg-background px-2 py-1 text-xs" />
+                      className="h-11 w-full rounded-[10px] border border-input bg-card px-3 text-base" />
                   </div>
-                  <div className="flex items-end text-[10px] text-muted-foreground">
+                  <div className="col-span-2 text-sm text-muted-foreground">
                     {t.splitInto(vwRows * vwCols)}
                   </div>
                 </div>
                 {/* S289: ベゼル補正はON/OFFのみ。ONで横15cm・縦35cmぶんを台数に応じ自動補正。 */}
-                <label className="flex items-start gap-2 rounded-md border bg-muted/30 px-2 py-2 cursor-pointer">
-                  <input type="checkbox" className="mt-0.5"
-                    checked={vwBezelOn}
-                    onChange={(e) => setVwBezelOn(e.target.checked)} />
-                  <span className="text-[11px] leading-snug">
-                    <span className="font-medium">{t.bezelCorrection}</span>
-                    <span className="block text-[10px] text-muted-foreground">{t.bezelAutoNote}</span>
+                <label className="flex cursor-pointer items-start gap-3">
+                  <Checkbox className="h-6 w-6 rounded-[7px] border-2 [&_svg]:h-4 [&_svg]:w-4" checked={vwBezelOn} onCheckedChange={(c) => setVwBezelOn(c === true)} />
+                  <span className="text-[15px] leading-snug">
+                    {t.bezelCorrection}
+                    <span className="mt-1 block text-[13px] text-muted-foreground">{t.bezelAutoNote}</span>
                   </span>
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={vwCreate} disabled={vwBusy || !vwSourceId}>
-                    {vwBusy && <Loader2 className="h-3 w-3 animate-spin mr-1" />}{t.create}
+                  <Button variant="outline" onClick={vwCreate} disabled={vwBusy || !vwSourceId}>
+                    {vwBusy && <Loader2 className="h-4 w-4 animate-spin" />}{t.create}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={vwSplit} disabled={vwBusy || !vw}>
-                    {vwBusy ? (<><Loader2 className="h-3 w-3 animate-spin mr-1" />{t.splitting(vwSplitSec)}</>) : t.splitRun}
+                  <Button variant="outline" onClick={vwSplit} disabled={vwBusy || !vw}>
+                    {vwBusy ? (<><Loader2 className="h-4 w-4 animate-spin" />{t.splitting(vwSplitSec)}</>) : t.splitRun}
                   </Button>
                   {/* ★S227: 自動割当ボタンは非表示（手動割り当てのみ） */}
-                  <Button size="sm" variant="outline" onClick={() => setVwPreview(true)} disabled={!vw}>
-                    <Play className="h-3 w-3 mr-1" />{t.preview}
+                  <Button variant="outline" onClick={() => setVwPreview((n) => n + 1)} disabled={!vw}>
+                    <Play className="h-4 w-4" />{t.preview}
                   </Button>
-                  <Button size="sm" onClick={vwDeploy} disabled={vwBusy || !vw || vw.status !== 'ready'}>
+                  <Button onClick={vwDeploy} disabled={vwBusy || !vw || vw.status !== 'ready'}>
                     {t.deploy}
                   </Button>
                 </div>
                 {vw && (
-                  <div className="text-[10px] text-muted-foreground">
+                  <div className="text-[13px] text-muted-foreground">
                     {t.statusTiles(vw.status, vw.tiles.length)}
                   </div>
                 )}
                 {vw && vw.tiles.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="block text-[11px] text-muted-foreground">{t.bulkLabel}</label>
-                    <div className="flex gap-2">
-                      <input className="flex-1 rounded border bg-background px-2 py-1.5 text-xs"
+                    <label htmlFor="vw-bulk" className="block text-sm font-medium">{t.bulkLabel}</label>
+                    <div className="flex flex-wrap gap-2">
+                      <input id="vw-bulk" className="h-11 min-w-[180px] flex-1 rounded-[10px] border border-input bg-card px-3 text-base"
                         value={vwBulk} placeholder={t.bulkPlaceholder}
                         onChange={(e) => setVwBulk(e.target.value)} />
-                      <Button size="sm" variant="outline" onClick={vwBulkAssign} disabled={vwBusy || !vwBulk.trim()}>
+                      <Button variant="outline" onClick={vwBulkAssign} disabled={vwBusy || !vwBulk.trim()}>
                         {t.bulkRun}
                       </Button>
                     </div>
                   </div>
                 )}
                 {vw && vw.tiles.length > 0 && (
-                  <div className="space-y-1">
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {vw.tiles.map((tile) => (
-                      <div key={tile.id} className="flex items-center gap-2 text-[10px]">
-                        <span className="w-12 text-muted-foreground">R{tile.row}C{tile.col}</span>
-                        <select className="flex-1 rounded border bg-background px-2 py-1"
+                      <div key={tile.id} className="flex min-w-0 items-center gap-2">
+                        <span className="w-[92px] shrink-0 whitespace-nowrap text-sm tabular-nums text-muted-foreground">{t.tilePos(tile.row + 1, tile.col + 1)}</span>
+                        <select aria-label={t.tilePos(tile.row + 1, tile.col + 1)} className="h-11 min-w-0 flex-1 rounded-[10px] border border-input bg-card px-3 text-base"
                           value={tile.device_id ?? ''} onChange={(e) => vwAssignTile(tile.id, e.target.value)}>
                           <option value="">{t.unassigned}</option>
                           {devices.filter((d) => memberIds.includes(d.id)).map((d) => (
@@ -1492,8 +1483,8 @@ function EditGroupDialog({
                     ))}
                   </div>
                 )}
-                {vwErr && <p className="text-[10px] text-red-500">{vwErr}</p>}
-                {vwPreview && vw && (
+                {vwErr && <p role="alert" className="text-sm font-medium text-destructive">{vwErr}</p>}
+                {vwPreview > 0 && vw && (
                   <VideoWallPreviewModal
                     rows={vw.rows}
                     cols={vw.cols}
@@ -1506,7 +1497,8 @@ function EditGroupDialog({
                       tile_asset_url: t.tile_asset_url ?? null,
                       device_name: devices.find((d) => d.id === t.device_id)?.name ?? null,
                     }))}
-                    onClose={() => setVwPreview(false)}
+                    shown={vwPreview}
+                    onClose={() => setVwPreview(0)}
                   />
                 )}
               </div>
