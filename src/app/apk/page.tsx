@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -48,6 +48,52 @@ function apkVcOf(appver?: string | null): number | null {
   return nums.length ? Math.max(...nums) : null;
 }
 
+type ApkDevice = {
+  id: string; name?: string; status?: string; app_version?: string | null;
+  customer_id?: string; customer_name?: string; group_names?: string[];
+};
+
+const DEVICE_COLS = 'sm:grid-cols-[172px_minmax(0,1fr)_104px] sm:gap-x-3';
+const DEVICE_ROW = `grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 px-3 py-2.5 text-xs sm:min-h-[46px] sm:px-3.5 sm:py-1.5 ${DEVICE_COLS}`;
+const DEVICE_LIST = 'max-h-[min(372px,40dvh)] overflow-y-auto divide-y';
+
+function DeviceListHead() {
+  const t = usePageT(apkDict);
+  return (
+    <div className={`sticky top-0 z-10 hidden h-9 items-center bg-muted px-3.5 text-[11px] text-muted-foreground sm:grid ${DEVICE_COLS}`}>
+      <span>{t.colMachine}</span>
+      <span>{t.colGroup}</span>
+      <span className="whitespace-nowrap text-right">{t.colLastSent}</span>
+    </div>
+  );
+}
+
+function DeviceCells({ device: d, outdated, sentAt, children }: {
+  device: ApkDevice; outdated: boolean; sentAt?: string; children?: ReactNode;
+}) {
+  const t = usePageT(apkDict);
+  const groups = d.group_names ?? [];
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-2">
+        {children}
+        <span className={`h-2 w-2 shrink-0 rounded-full ${d.status === 'online' ? 'bg-emerald-500' : 'border-[1.5px] border-muted-foreground/60'}`} />
+        <span className="min-w-0 text-[13px] font-semibold [overflow-wrap:anywhere]">{d.name || '-'}</span>
+        <span className={`shrink-0 text-[11px] ${outdated ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}>
+          {outdated ? t.needsUpdate : t.upToDate}
+        </span>
+      </span>
+      <span className={`col-span-2 row-start-2 min-w-0 leading-snug [overflow-wrap:anywhere] sm:col-span-1 sm:row-start-auto sm:pl-0 ${children ? 'pl-[39px]' : 'pl-4'}`}>
+        <span className={`block ${groups.length ? '' : 'text-muted-foreground/70'}`}>{groups.length ? groups.join(' / ') : t.noGroup}</span>
+        {d.customer_name && <span className="block text-[11px] text-muted-foreground">{d.customer_name}</span>}
+      </span>
+      <span className="col-start-2 row-start-1 whitespace-nowrap text-right sm:col-start-auto sm:row-start-auto">
+        {sentAt && <><span className="mr-1.5 text-[11px] text-muted-foreground sm:hidden">{t.sentShort}</span>{t.sentOn(sentAt)}</>}
+      </span>
+    </>
+  );
+}
+
 export default function ApkPage() {
   const t = usePageT(apkDict);
   // S225: OTA配信は運営(lv1_super)専用。顧客アカウントは直リンクでも閲覧不可。
@@ -61,7 +107,8 @@ export default function ApkPage() {
   const [groupIdInput, setGroupIdInput] = useState('');
   // S146: 配信先をチェックボックス/グループ選択で選べるように
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<string[]>([]);
-  const [apkDevices, setApkDevices] = useState<{id:string; name?:string; status?:string; app_version?:string|null}[]>([]);
+  const [apkDevices, setApkDevices] = useState<ApkDevice[]>([]);
+  const [lastSent, setLastSent] = useState<Record<string, string>>({});  // 台ごとの、配信が最後に成功した日時
   const [apkGroups, setApkGroups] = useState<{id:string; name:string; customer_id?:string; members?:{device_id:string}[]}[]>([]);
   const [distributing, setDistributing] = useState(false);
   const [distributeError, setDistributeError] = useState<string | null>(null);
@@ -171,6 +218,9 @@ export default function ApkPage() {
           const dr = await api.get<{items?: typeof apkDevices} | typeof apkDevices>('/devices?limit=200');
           const darr = Array.isArray(dr) ? dr : (dr.items ?? []);
           if (!cancelled) setApkDevices(darr);
+          api.get<Record<string, string>>('/apk/last-installed')
+            .then((r) => { if (!cancelled) setLastSent(r); })
+            .catch((e3) => console.error('[apk] last-installed fetch failed:', e3));
           const gr = await api.get<{items?: typeof apkGroups} | typeof apkGroups>('/device-groups?limit=200');
           const garr = Array.isArray(gr) ? gr : (gr.items ?? []);
           if (!cancelled) setApkGroups((garr as typeof apkGroups).map((g) => ({ ...g, members: g.members ?? [] })));
@@ -193,6 +243,8 @@ export default function ApkPage() {
       </AppShell>
     );
   }
+
+  const customerNames = new Map(apkDevices.map((d) => [d.customer_id ?? '', d.customer_name ?? '']));
 
   if (role !== null && !isSuper) {
     return (
@@ -317,15 +369,12 @@ export default function ApkPage() {
       </div>
 
       <Dialog open={distributeTarget !== null} onOpenChange={(o) => !o && setDistributeTarget(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[100dvh] max-w-[616px] overflow-y-auto p-4 sm:p-7" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>{t.distributeDialogTitle}</DialogTitle>
-            <DialogDescription>
-              {t.distributeDialogDesc}
-            </DialogDescription>
           </DialogHeader>
           {distributeTarget && (
-            <div className="space-y-4 py-2">
+            <div className="min-w-0 space-y-4 py-2">
               <div className="rounded-md border bg-muted/40 p-3 text-xs">
                 <div className="font-medium">{distributeTarget.version_name}</div>
                 <div className="text-muted-foreground">versionCode {distributeTarget.version_code} · {fmtBytes(distributeTarget.size)}</div>
@@ -356,29 +405,25 @@ export default function ApkPage() {
                         onClick={() => setSelectedDeviceIds([])}>{t.deselect}</button>
                     </div>
                   </div>
-                  <div className="max-h-52 overflow-y-auto rounded-md border divide-y">
-                    {apkDevices.length === 0 && (
-                      <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noDevices}</div>
-                    )}
-                    {[...apkDevices].sort((a, b) => (a.status === 'online' ? 0 : 1) - (b.status === 'online' ? 0 : 1)).map((d) => {
-                      const checked = selectedDeviceIds.includes(d.id);
-                      const online = d.status === 'online';
-                      const vc = apkVcOf(d.app_version);
-                      const outdated = distributeTarget != null && (vc === null || vc < distributeTarget.version_code);
-                      return (
-                        <label key={d.id} className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-accent">
-                          <input type="checkbox" checked={checked}
-                            onChange={(e) => setSelectedDeviceIds((prev) =>
-                              e.target.checked ? [...prev, d.id] : prev.filter((x) => x !== d.id))} />
-                          <span className={online ? 'text-emerald-500' : 'text-muted-foreground'}>{online ? '●' : '○'}</span>
-                          <span className="font-medium">{d.name ?? d.id}</span>
-                          {outdated
-                            ? <span className="rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 text-[9px] font-medium">{t.needsUpdate}</span>
-                            : <span className="rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 text-[9px] font-medium">{t.upToDate}</span>}
-                          <span className="ml-auto font-mono text-[10px] text-muted-foreground">{d.id}</span>
-                        </label>
-                      );
-                    })}
+                  <div className="overflow-hidden rounded-md border">
+                    <div className={DEVICE_LIST}>
+                      <DeviceListHead />
+                      {apkDevices.length === 0 && (
+                        <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noDevices}</div>
+                      )}
+                      {[...apkDevices].sort((a, b) => (a.status === 'online' ? 0 : 1) - (b.status === 'online' ? 0 : 1)).map((d) => {
+                        const vc = apkVcOf(d.app_version);
+                        return (
+                          <label key={d.id} className={`${DEVICE_ROW} cursor-pointer hover:bg-accent`}>
+                            <DeviceCells device={d} outdated={vc === null || vc < distributeTarget.version_code} sentAt={lastSent[d.id]}>
+                              <input type="checkbox" className="h-[15px] w-[15px] shrink-0" checked={selectedDeviceIds.includes(d.id)}
+                                onChange={(e) => setSelectedDeviceIds((prev) =>
+                                  e.target.checked ? [...prev, d.id] : prev.filter((x) => x !== d.id))} />
+                            </DeviceCells>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
                   <p className="text-[10.5px] text-muted-foreground">{t.selectedCount(selectedDeviceIds.length)}</p>
                 </div>
@@ -391,18 +436,18 @@ export default function ApkPage() {
                 return (
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium">{t.onlineOutdatedTargets}</label>
-                    <div className="max-h-52 overflow-y-auto rounded-md border divide-y">
-                      {targets.length === 0 && (
-                        <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noOnlineOutdatedInline}</div>
-                      )}
-                      {targets.map((d) => (
-                        <div key={d.id} className="flex items-center gap-2 px-3 py-2 text-xs">
-                          <span className="text-emerald-500">●</span>
-                          <span className="font-medium">{d.name ?? d.id}</span>
-                          <span className="rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 text-[9px] font-medium">{t.needsUpdate}</span>
-                          <span className="ml-auto font-mono text-[10px] text-muted-foreground">{d.id}</span>
-                        </div>
-                      ))}
+                    <div className="overflow-hidden rounded-md border">
+                      <div className={DEVICE_LIST}>
+                        <DeviceListHead />
+                        {targets.length === 0 && (
+                          <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noOnlineOutdatedInline}</div>
+                        )}
+                        {targets.map((d) => (
+                          <div key={d.id} className={DEVICE_ROW}>
+                            <DeviceCells device={d} outdated sentAt={lastSent[d.id]} />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                     <p className="text-[10.5px] text-muted-foreground">{t.willDistributeOnline(targets.length)}</p>
                   </div>
@@ -423,11 +468,13 @@ export default function ApkPage() {
                         <label key={g.id} className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-accent">
                           <input type="radio" name="apk-group" checked={sel}
                             onChange={() => setGroupIdInput(g.id)} />
-                          <span className="font-medium">{g.name}</span>
-                          {g.customer_id && (
-                            <span className="font-mono text-[10px] text-amber-500/80">{g.customer_id}</span>
-                          )}
-                          <span className="ml-auto text-[10px] text-muted-foreground">{t.memberCount(memberCount)}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            <span className="block font-medium">{g.name}</span>
+                            {customerNames.get(g.customer_id ?? '') && (
+                              <span className="block text-[11px] text-muted-foreground">{customerNames.get(g.customer_id ?? '')}</span>
+                            )}
+                          </span>
+                          <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{t.memberCount(memberCount)}</span>
                         </label>
                       );
                     })}

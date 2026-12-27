@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useLivePlayback } from '@/hooks/use-live-playback';
 import { useLivePlaybackStore } from '@/stores/live-playback-store';
 import { PlaybackStatus } from '@/components/domain/playback-status';
@@ -17,6 +17,8 @@ import { usePageT } from '@/i18n/usePageT';
 import { deviceDetailDict } from '@/i18n/ns/deviceDetail';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PriceBodyGuide, StockBodyGuide } from '@/components/domain/MachineBodyGuide';
+import { PriceProblemNote } from '@/components/domain/price-problem';
+import { cashProblem, priceFits, priceProblem } from '@/lib/price-rule';
 import { DrawOrderMappingEditor } from '@/components/domain/draw-order-mapping-editor';
 import {
   Table,
@@ -343,11 +345,29 @@ export default function DeviceDetailPage() {
   const [pulseUnitInput, setPulseUnitInput] = useState<string>('');
   const [pulseUsd, setPulseUsd] = useState<string | null>(null);  // S409c: ドルで入れている途中の文字
 
-  const handleQrToggle = async (next: boolean) => {
+  const [qrRefused, setQrRefused] = useState(false);  // 今の料金のままでは受け付けを始められない
+
+  // 1パルス単価の欄を離れた時の保存。ほかのボタンは、これが終わるのを待ってから送る（後から着いて上書きしないように）
+  const pulseJob = useRef<Promise<number | null>>(Promise.resolve(null));
+  const waitPulseSave = async () => {
+    const saved = await pulseJob.current;
+    pulseJob.current = Promise.resolve(null);
+    return saved;
+  };
+
+  const handleQrToggle = async (next: boolean, unit?: number) => {
+    const justSaved = await waitPulseSave();
+    // 払っても回せない料金の台は、受け付けを始めない（サーバーでも断る）
+    if (next && !priceFits(curPool?.price_per_draw ?? 0, unit ?? justSaved ?? baseDetail?.pulse_unit_yen ?? 100)) {
+      setQrRefused(true);
+      return;
+    }
+    setQrRefused(false);
     setSavingQr(true);
     try {
-      await api.patch(`/devices/${params.id}/qr_enabled`, { qr_enabled: next });
-      setBaseDetail((prev) => (prev ? { ...prev, qr_enabled: next } : prev));
+      await api.patch(`/devices/${params.id}/qr_enabled`, { qr_enabled: next, ...(unit ? { pulse_unit_yen: unit } : {}) });
+      setBaseDetail((prev) => (prev ? { ...prev, qr_enabled: next, ...(unit ? { pulse_unit_yen: unit } : {}) } : prev));
+      if (unit) setPulseUnitInput(String(unit));
     } catch (e) {
       alert(e instanceof ApiError ? (e.problem.detail || e.problem.title) : tp.saveFailed);
     } finally {
@@ -368,21 +388,23 @@ export default function DeviceDetailPage() {
     }
   };
 
-  const handlePulseUnitSave = async () => {
+  const handlePulseUnitSave = async (): Promise<number | null> => {
     const raw = (pulseUnitInput ?? '').trim();
-    if (raw === '') return;
+    if (raw === '') return null;
     const unit = parseInt(raw, 10);
     if (!Number.isFinite(unit) || unit < 1) {
       alert(tp.pulseUnitInvalid);
-      return;
+      return null;
     }
-    if (unit === (baseDetail?.pulse_unit_yen ?? 100)) return; // 変化なしは保存しない
+    if (unit === (baseDetail?.pulse_unit_yen ?? 100)) return null; // 変化なしは保存しない
     setSavingPulseUnit(true);
     try {
       await api.patch(`/devices/${params.id}/pulse_unit_yen`, { pulse_unit_yen: unit });
       setBaseDetail((prev) => (prev ? { ...prev, pulse_unit_yen: unit } : prev));
+      return unit;
     } catch (e) {
       alert(e instanceof ApiError ? (e.problem.detail || e.problem.title) : tp.saveFailed);
+      return null;
     } finally {
       setSavingPulseUnit(false);
     }
@@ -495,6 +517,7 @@ export default function DeviceDetailPage() {
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
   // 投入受付モード（現金=円計上 / メダル=枚数記録）。支払い方法の現金と連動。
   const [acceptMode, setAcceptMode] = useState<'cash' | 'token' | 'none'>('cash');
+  const [savedAccept, setSavedAccept] = useState<'cash' | 'token' | 'none'>('cash');
 
   const reloadMachine = useCallback(async () => {
     try {
@@ -523,12 +546,10 @@ export default function DeviceDetailPage() {
           `/devices/${params.id}/coin-settings`,
         );
         const active = cs.filter((r) => r.is_active !== false);
-        if (active.length === 0) {
-          setAcceptMode('none');
-        } else {
-          const t1 = active.find((r) => r.type_no === 1);
-          setAcceptMode(t1 && t1.kind === 'token' ? 'token' : 'cash');
-        }
+        const t1 = active.find((r) => r.type_no === 1);
+        const mode = active.length === 0 ? 'none' : t1 && t1.kind === 'token' ? 'token' : 'cash';
+        setAcceptMode(mode);
+        setSavedAccept(mode);
       } catch { /* 取得失敗時は現金モード既定 */ }
       setMachineMissing(false);
     } catch (e) {
@@ -627,10 +648,11 @@ export default function DeviceDetailPage() {
   };
 
   // 演出・価格の保存（専用プールを settings API で更新）
-  const saveSettings = async () => {
+  const saveSettings = async (unit?: number) => {
     setSettingsSaving(true);
     setSettingsMsg(null);
     try {
+      await waitPulseSave();
       const pay: string[] = [];
       if (acceptMode === 'cash') pay.push('coin');
       if (setPayQr) pay.push('qr');
@@ -655,9 +677,23 @@ export default function DeviceDetailPage() {
           body.price_per_draw = pr;
         }
       }
+      if (unit) {  // 料金と1パルスの金額を一緒に直す
+        const pr = parseInt(setPrice, 10);
+        if (!(pr >= 1)) {
+          setSettingsMsg('1回の料金は1円以上で入力してください。保存していません。');
+          setSettingsSaving(false);
+          return;
+        }
+        body.price_per_draw = pr;
+        body.pulse_unit_yen = unit;
+      }
       // L1デフォルト演出は「演出」タブの DrawOrderMappingEditor (default-effect API) で保存する。
       // ここ（価格タブの保存）では触らない（取りこぼしによる誤クリア防止）。
       await api.put<GachaPool>(`/gacha/devices/${params.id}/machine/settings`, body);
+      if (unit) {
+        setBaseDetail((prev) => (prev ? { ...prev, pulse_unit_yen: unit } : prev));
+        setPulseUnitInput(String(unit));
+      }
       // 投入受付モードを coin-settings に保存（現金 / メダル / 受け付けない）。
       const items =
         acceptMode === 'cash'
@@ -697,6 +733,18 @@ export default function DeviceDetailPage() {
   // Augment with defaults required by Device type
   const detailBase = { ...baseDetail, store_name: baseDetail.store_name ?? '', current_program_name: baseDetail.current_program_name ?? null, current_program_size_bytes: baseDetail.current_program_size_bytes ?? null, storage_used_percent: baseDetail.storage_used_percent ?? null, app_version: baseDetail.app_version ?? null, android_version: baseDetail.android_version ?? null, ip_address: baseDetail.ip_address ?? null, group_ids: baseDetail.group_ids ?? [] };
   const detail = applyOverridesToDevice(detailBase as unknown as Parameters<typeof applyOverridesToDevice>[0], overrides) as unknown as DeviceDetail;
+  // 1回の料金と1パルスの金額が合っているか（QRを受け付けている台だけ見る）
+  const usdPrice = usIds.has(detail.customer_id);
+  const shownUnit = parseInt(pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput, 10) || 100;
+  const priceRuleOpts = { staff: isSuperAdmin, usd: usdPrice, en: locale === 'en' };
+  const priceDirty = setPrice !== '' && String(curPool?.price_per_draw ?? '') !== setPrice;
+  const cashNew = acceptMode === 'cash' && savedAccept !== 'cash';
+  const priceBad = !detail.qr_enabled ? null
+    : (cashNew ? cashProblem(parseInt(setPrice, 10), shownUnit, priceRuleOpts) : null)
+      ?? priceProblem(parseInt(setPrice, 10), shownUnit, { ...priceRuleOpts, cash: acceptMode === 'cash' });
+  const savedPrice = curPool?.price_per_draw ?? 0;
+  const qrBad = qrRefused && !detail.qr_enabled ? priceProblem(savedPrice, detail.pulse_unit_yen ?? 100, { ...priceRuleOpts, cash: savedAccept === 'cash' }) : null;
+  const priceText = (v: number) => (usdPrice ? fmtUsdCents(v) : locale === 'en' ? `¥${v.toLocaleString('ja-JP')}` : `${v.toLocaleString('ja-JP')}円`);
 
   return (
     <AppShell title={detail.name} breadcrumb={[tp.home, tp.devices, detail.id]}>
@@ -1114,9 +1162,9 @@ export default function DeviceDetailPage() {
                               <label htmlFor="set-price" className="text-base font-bold">1回の料金</label>
                               <span className={`text-sm font-bold ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{head}</span>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               {usd ? (
-                                <div className={`flex w-40 items-center rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 ${priceUsed ? '' : 'opacity-60'}`}>
+                                <div className={`flex w-40 items-center rounded-md border ${priceBad && priceDirty ? '!border-red-600 !outline-red-600 ring-1 ring-red-600' : 'border-slate-300 dark:border-slate-700'} px-3 py-2 ${priceUsed ? '' : 'opacity-60'}`}>
                                   <span className="text-lg font-bold text-muted-foreground">$</span>
                                   <input id="set-price" type="text" inputMode="decimal"
                                     className={`ml-1 w-full min-w-0 bg-transparent text-lg font-bold outline-none ${priceUsed ? '' : 'text-muted-foreground'}`}
@@ -1125,7 +1173,7 @@ export default function DeviceDetailPage() {
                                 </div>
                               ) : (
                               <input id="set-price" type="number" inputMode="numeric" min={1} disabled={priceLocked}
-                                className={`w-40 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
+                                className={`w-40 rounded-md border ${priceBad && priceDirty ? '!border-red-600 !outline-red-600 ring-1 ring-red-600' : 'border-slate-300 dark:border-slate-700'} bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
                                 value={setPrice} onChange={(e) => setSetPrice(e.target.value)} />
                               )}
                               <span className="text-sm text-muted-foreground">{usd ? (locale === 'en' ? 'USD (per play)' : 'ドル（ハンドル1回ぶん）') : t.pricing.pricePerPlay.suffix}</span>
@@ -1136,8 +1184,14 @@ export default function DeviceDetailPage() {
                             {locale === 'en' && !usd && (
                               <div className="text-xs text-muted-foreground">≈ {formatPrice(parseInt(setPrice, 10) || 0)}</div>
                             )}
+                            {priceBad && (priceDirty || cashNew || isSuperAdmin) ? (
+                              <PriceProblemNote problem={priceBad} busy={settingsSaving}
+                                action={priceBad.unit ? (locale === 'en' ? `Set ${priceText(priceBad.unit)} per pulse and save` : `1パルス単価を${priceText(priceBad.unit)}にして保存`) : undefined}
+                                onFix={() => void saveSettings(priceBad.unit)} />
+                            ) : (
                             <p className={`text-sm ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{sub}</p>
-                            {curPool && String(curPool.price_per_draw ?? '') !== setPrice && setPrice !== '' && (
+                            )}
+                            {curPool && priceDirty && !priceBad && (
                               <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
                                 まだ保存していません（いまの料金：{curPool.price_per_draw == null ? '—' : usd ? fmtUsdCents(curPool.price_per_draw) : `${curPool.price_per_draw}円`}）。下の「保存する」を押すと変わります。マシン本体の設定も同じ金額にしてください。
                               </p>
@@ -1205,6 +1259,11 @@ export default function DeviceDetailPage() {
                             onChange={(e) => void handleQrToggle(e.target.checked)} />
                           {t.pricing.qr.checkbox}
                         </label>
+                        {qrBad && (
+                          <PriceProblemNote problem={qrBad} busy={savingQr}
+                            action={qrBad.unit ? (locale === 'en' ? `Set ${priceText(qrBad.unit)} per pulse and accept` : `1パルス単価を${priceText(qrBad.unit)}にして受け付ける`) : undefined}
+                            onFix={() => void handleQrToggle(true, qrBad.unit)} />
+                        )}
                         <p className="text-xs text-muted-foreground">{t.pricing.qr.note}</p>
                         <label className="flex items-center gap-2 text-sm cursor-pointer pt-1">
                           <input type="checkbox" checked={(detail.qr_locale ?? 'ja') === 'en'} disabled={savingLocale}
@@ -1226,7 +1285,7 @@ export default function DeviceDetailPage() {
                                   value={pulseUsd ?? centsToUsdInput(pulseUnitInput === '' ? (detail.pulse_unit_yen ?? 100) : pulseUnitInput)}
                                   disabled={savingPulseUnit}
                                   onChange={(e) => { setPulseUsd(e.target.value); setPulseUnitInput(usdInputToCents(e.target.value)); }}
-                                  onBlur={() => { void handlePulseUnitSave(); setPulseUsd(null); }} />
+                                  onBlur={() => { pulseJob.current = handlePulseUnitSave(); setPulseUsd(null); }} />
                               </div>
                             ) : (
                             <input type="number" inputMode="numeric" min={1}
@@ -1234,7 +1293,7 @@ export default function DeviceDetailPage() {
                               value={pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput}
                               disabled={savingPulseUnit || priceLocked}
                               onChange={(e) => setPulseUnitInput(e.target.value)}
-                              onBlur={() => void handlePulseUnitSave()} />
+                              onBlur={() => { pulseJob.current = handlePulseUnitSave(); }} />
                             )}
                             <span className="text-sm text-muted-foreground">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse (staff only)' : 'ドル ／ 1パルス（運営専用）') : t.pricing.pulseUnit.suffix}</span>
                           </div>
@@ -1253,8 +1312,8 @@ export default function DeviceDetailPage() {
                                 <p className="text-muted-foreground">{usIds.has(detail.customer_id)
                                   ? `${fmtUsdCents(price)} ÷ ${fmtUsdCents(unit)} = ${pulses}${t.pricing.pulseUnit.pulseWord}`
                                   : <>{price}{t.pricing.pulseUnit.exampleMid}{unit}{t.pricing.pulseUnit.exampleTail}{pulses}{t.pricing.pulseUnit.pulseWord}</>}</p>
-                                {over9 && <p className="text-red-600 dark:text-red-400">{t.pricing.pulseUnit.warnOver9}</p>}
-                                {indivisible && <p className="text-amber-600 dark:text-amber-400">{t.pricing.pulseUnit.warnIndivisible}</p>}
+                                {over9 && !priceBad && !qrBad && <p className="text-red-600 dark:text-red-400">{t.pricing.pulseUnit.warnOver9}</p>}
+                                {indivisible && !priceBad && !qrBad && <p className="text-amber-600 dark:text-amber-400">{t.pricing.pulseUnit.warnIndivisible}</p>}
                               </div>
                             );
                           })()}
@@ -1264,7 +1323,7 @@ export default function DeviceDetailPage() {
                       )}
 
                       <div className="flex items-center gap-2">
-                        <Button size="sm" disabled={settingsSaving} onClick={saveSettings}>
+                        <Button size="sm" disabled={settingsSaving || (!!priceBad && (priceDirty || cashNew))} onClick={() => void saveSettings()}>
                           {settingsSaving ? t.common.saving : t.common.save}
                         </Button>
                         {settingsMsg && <p className="text-xs text-muted-foreground">{settingsMsg}</p>}
