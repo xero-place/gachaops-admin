@@ -23,11 +23,10 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';
 import { Loader2 } from 'lucide-react';
-import { fmtBytes, fmtDate, fmtRelative } from '@/lib/format';
+import { fmtBytes, fmtRelative } from '@/lib/format';
 import {
   Smartphone,
   Send,
-  RotateCcw,
   Upload,
   CheckCircle2,
   Clock,
@@ -50,7 +49,7 @@ function apkVcOf(appver?: string | null): number | null {
 
 type ApkDevice = {
   id: string; name?: string; status?: string; app_version?: string | null;
-  customer_id?: string; customer_name?: string; group_names?: string[];
+  customer_id?: string; customer_name?: string; group_names?: string[]; serial?: string;
 };
 
 const DEVICE_COLS = 'sm:grid-cols-[172px_minmax(0,1fr)_104px] sm:gap-x-3';
@@ -68,8 +67,11 @@ function DeviceListHead() {
   );
 }
 
-function DeviceCells({ device: d, outdated, sentAt, children }: {
-  device: ApkDevice; outdated: boolean; sentAt?: string; children?: ReactNode;
+// 番号・グループ・会社が同じ台が並んだ時だけ、製造番号を添えて見分ける
+const lookOf = (d: ApkDevice) => [d.name, d.customer_name, ...[...(d.group_names ?? [])].sort()].join('\n');
+
+function DeviceCells({ device: d, outdated, sentAt, twin, children }: {
+  device: ApkDevice; outdated: boolean; sentAt?: string; twin?: boolean; children?: ReactNode;
 }) {
   const t = usePageT(apkDict);
   const groups = d.group_names ?? [];
@@ -86,11 +88,22 @@ function DeviceCells({ device: d, outdated, sentAt, children }: {
       <span className={`col-span-2 row-start-2 min-w-0 leading-snug [overflow-wrap:anywhere] sm:col-span-1 sm:row-start-auto sm:pl-0 ${children ? 'pl-[39px]' : 'pl-4'}`}>
         <span className={`block ${groups.length ? '' : 'text-muted-foreground/70'}`}>{groups.length ? groups.join(' / ') : t.noGroup}</span>
         {d.customer_name && <span className="block text-[11px] text-muted-foreground">{d.customer_name}</span>}
+        {twin && d.serial && <span className="block text-[11px] text-muted-foreground">{t.serialNo(d.serial)}</span>}
       </span>
       <span className="col-start-2 row-start-1 whitespace-nowrap text-right sm:col-start-auto sm:row-start-auto">
         {sentAt && <><span className="mr-1.5 text-[11px] text-muted-foreground sm:hidden">{t.sentShort}</span>{t.sentOn(sentAt)}</>}
       </span>
     </>
+  );
+}
+
+function LoadFailed() {
+  const t = usePageT(apkDict);
+  return (
+    <div role="alert" className="py-10 text-center">
+      <p className="text-sm font-medium">{t.loadFailed}</p>
+      <Button variant="outline" size="sm" className="mt-4 h-10 px-5" onClick={() => window.location.reload()}>{t.reload}</Button>
+    </div>
   );
 }
 
@@ -111,6 +124,8 @@ export default function ApkPage() {
   const [lastSent, setLastSent] = useState<Record<string, string>>({});  // 台ごとの、配信が最後に成功した日時
   const [apkGroups, setApkGroups] = useState<{id:string; name:string; customer_id?:string; members?:{device_id:string}[]}[]>([]);
   const [distributing, setDistributing] = useState(false);
+  const [releasesFailed, setReleasesFailed] = useState(false);
+  const [targetsFailed, setTargetsFailed] = useState(false);
   const [distributeError, setDistributeError] = useState<string | null>(null);
 
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -149,19 +164,13 @@ export default function ApkPage() {
     }
   }
 
-  async function handleRollback(apk: ApkRelease) {
-    const ok = window.confirm(t.rollbackConfirm(apk.version_name));
-    if (!ok) return;
-    try {
-      const res = await api.post<{ task_id: string; rollback_to_release_id: string; target_count: number }>(
-        `/apk/releases/${apk.id}/rollback`,
-        { target: { device_ids: ['dev_test_101'] } },
-      );
-      alert(t.rollbackCreated(res.target_count, res.rollback_to_release_id));
-    } catch (e) {
-      const msg = e instanceof ApiError ? (e.problem.detail || e.problem.title) : String(e);
-      alert(t.rollbackFailed(msg));
-    }
+  // 前に選んだ配信のしかた・台・グループは持ち越さない
+  function openDistribute(apk: ApkRelease) {
+    setDistributeMode('device');
+    setSelectedDeviceIds([]);
+    setGroupIdInput('');
+    setDistributeError(null);
+    setDistributeTarget(apk);
   }
 
   async function handleDistribute() {
@@ -224,9 +233,13 @@ export default function ApkPage() {
           const gr = await api.get<{items?: typeof apkGroups} | typeof apkGroups>('/device-groups?limit=200');
           const garr = Array.isArray(gr) ? gr : (gr.items ?? []);
           if (!cancelled) setApkGroups((garr as typeof apkGroups).map((g) => ({ ...g, members: g.members ?? [] })));
-        } catch (e2) { console.error('[apk] devices/groups fetch failed:', e2); }
+        } catch (e2) {
+          console.error('[apk] devices/groups fetch failed:', e2);
+          if (!cancelled) setTargetsFailed(true);
+        }
       } catch (e) {
         console.error('[apk] fetch failed:', e);
+        if (!cancelled) setReleasesFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -244,6 +257,9 @@ export default function ApkPage() {
     );
   }
 
+  const looks = new Map<string, number>();
+  apkDevices.forEach((d) => looks.set(lookOf(d), (looks.get(lookOf(d)) ?? 0) + 1));
+  const isTwin = (d: ApkDevice) => (looks.get(lookOf(d)) ?? 0) > 1;
   const customerNames = new Map(apkDevices.map((d) => [d.customer_id ?? '', d.customer_name ?? '']));
 
   if (role !== null && !isSuper) {
@@ -259,11 +275,13 @@ export default function ApkPage() {
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.apkBc]}>
       <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-muted-foreground">{t.releaseCount(apkReleases.length)}</p>
+        <p className="text-sm text-muted-foreground">{releasesFailed ? '' : t.releaseCount(apkReleases.length)}</p>
         <Button size="sm" className="gap-1.5" onClick={() => { setUploadError(null); setUploadOpen(true); }}>
           <Upload className="h-3.5 w-3.5" />{t.newUpload}
         </Button>
       </div>
+
+      {releasesFailed && <LoadFailed />}
 
       <div className="space-y-4">
         {apkReleases.map((apk, i) => {
@@ -271,7 +289,7 @@ export default function ApkPage() {
           return (
             <Card key={apk.id} className={isLatest ? 'border-primary/50' : ''}>
               <CardHeader>
-                <div className="flex items-start gap-4">
+                <div className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:flex-nowrap">
                   <div className="h-12 w-12 rounded-md bg-primary/15 flex items-center justify-center shrink-0">
                     <Smartphone className="h-5 w-5 text-primary" />
                   </div>
@@ -280,7 +298,7 @@ export default function ApkPage() {
                       <CardTitle className="text-base">{apk.version_name}</CardTitle>
                       <Badge variant={CHANNEL_VARIANT[apk.channel]}>{apk.channel}</Badge>
                       {isLatest && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm shadow-violet-500/40 ring-1 ring-violet-300/50">
+                        <span className="text-xs font-semibold">
                           {t.latestBadge}
                         </span>
                       )}
@@ -291,25 +309,20 @@ export default function ApkPage() {
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">
-                      versionCode {apk.version_code} · {fmtBytes(apk.size)} · {apk.uploaded_by}
+                      versionCode {apk.version_code} · {fmtBytes(apk.size)}
                     </p>
                   </div>
-                  <div className="flex gap-2 shrink-0">
-                    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDistributeTarget(apk)}>
+                  <div className="w-full shrink-0 sm:w-auto">
+                    <Button variant="outline" size="sm" className="h-10 w-full gap-1.5 sm:h-8 sm:w-auto" onClick={() => openDistribute(apk)}>
                       <Send className="h-3.5 w-3.5" />{t.distribute}
                     </Button>
-                    {!isLatest && (
-                      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => handleRollback(apk)}>
-                        <RotateCcw className="h-3.5 w-3.5" />{t.rollback}
-                      </Button>
-                    )}
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="md:col-span-2">
                   {apk.notes && (
-                    <pre className="whitespace-pre-wrap text-xs text-muted-foreground font-sans bg-muted/40 rounded-md p-3">
+                    <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-xs text-muted-foreground font-sans bg-muted/40 rounded-md p-3">
                       {apk.notes}
                     </pre>
                   )}
@@ -319,10 +332,10 @@ export default function ApkPage() {
                     const targets = apk.delivery_targets ?? [];
                     const done = targets.filter((tg) => tg.status === 'completed').length;
                     const stMap: Record<string, { label: string; cls: string }> = {
-                      completed: { label: t.stCompleted, cls: 'bg-emerald-500/15 text-emerald-500' },
-                      installing: { label: t.stInstalling, cls: 'bg-blue-500/15 text-blue-500' },
-                      pending: { label: t.stPending, cls: 'bg-amber-500/15 text-amber-500' },
-                      failed: { label: t.stFailed, cls: 'bg-red-500/15 text-red-500' },
+                      completed: { label: t.stCompleted, cls: 'text-emerald-700 dark:text-emerald-400' },
+                      installing: { label: t.stInstalling, cls: 'text-blue-700 dark:text-blue-400' },
+                      pending: { label: t.stPending, cls: 'text-amber-700 dark:text-amber-400' },
+                      failed: { label: t.stFailed, cls: 'text-red-700 dark:text-red-400' },
                     };
                     return (
                       <div className="space-y-1.5">
@@ -337,12 +350,12 @@ export default function ApkPage() {
                         {targets.length > 0 && (
                           <div className="max-h-36 overflow-y-auto rounded-md border divide-y">
                             {targets.map((tg) => {
-                              const st = stMap[tg.status] ?? { label: tg.status, cls: 'bg-muted text-muted-foreground' };
+                              const st = stMap[tg.status] ?? { label: tg.status, cls: 'text-muted-foreground' };
                               return (
                                 <div key={tg.device_id} className="flex items-center gap-1.5 px-2 py-1.5">
-                                  <span className="font-medium truncate">{tg.device_name ?? tg.device_id}</span>
+                                  <span className="font-medium truncate">{tg.device_name || '-'}</span>
                                   {/* S230: customer_id(cust_demo等)は不要なので非表示 */}
-                                  <span className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium ${st.cls}`}>{st.label}</span>
+                                  <span className={`ml-auto shrink-0 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
                                   {tg.status === 'failed' && tg.error_message && (
                                     <span className="shrink-0 font-mono text-[9px] text-red-400/90 truncate max-w-[160px]" title={tg.error_message}>{tg.error_message}</span>
                                   )}
@@ -359,7 +372,7 @@ export default function ApkPage() {
                     <span>{fmtRelative(apk.uploaded_at)}</span>
                   </div>
                   <div className="text-[10.5px] text-muted-foreground">
-                    {fmtDate(apk.uploaded_at)}
+                    {t.uploadedOn(apk.uploaded_at)}
                   </div>
                 </div>
               </CardContent>
@@ -373,7 +386,8 @@ export default function ApkPage() {
           <DialogHeader>
             <DialogTitle>{t.distributeDialogTitle}</DialogTitle>
           </DialogHeader>
-          {distributeTarget && (
+          {distributeTarget && targetsFailed && <LoadFailed />}
+          {distributeTarget && !targetsFailed && (
             <div className="min-w-0 space-y-4 py-2">
               <div className="rounded-md border bg-muted/40 p-3 text-xs">
                 <div className="font-medium">{distributeTarget.version_name}</div>
@@ -394,14 +408,14 @@ export default function ApkPage() {
 
               {distributeMode === 'device' && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <label className="text-xs font-medium">{t.selectDevices}</label>
                     <div className="flex gap-2">
-                      <button type="button" className="text-[10.5px] text-primary hover:underline"
+                      <button type="button" className="whitespace-nowrap text-[10.5px] text-primary hover:underline"
                         onClick={() => setSelectedDeviceIds(apkDevices.map((d) => d.id))}>{t.selectAll}</button>
-                      <button type="button" className="text-[10.5px] text-primary hover:underline"
+                      <button type="button" className="whitespace-nowrap text-[10.5px] text-primary hover:underline"
                         onClick={() => setSelectedDeviceIds(apkDevices.filter((d) => d.status === 'online').map((d) => d.id))}>{t.onlineOnly}</button>
-                      <button type="button" className="text-[10.5px] text-muted-foreground hover:underline"
+                      <button type="button" className="whitespace-nowrap text-[10.5px] text-muted-foreground hover:underline"
                         onClick={() => setSelectedDeviceIds([])}>{t.deselect}</button>
                     </div>
                   </div>
@@ -415,7 +429,7 @@ export default function ApkPage() {
                         const vc = apkVcOf(d.app_version);
                         return (
                           <label key={d.id} className={`${DEVICE_ROW} cursor-pointer hover:bg-accent`}>
-                            <DeviceCells device={d} outdated={vc === null || vc < distributeTarget.version_code} sentAt={lastSent[d.id]}>
+                            <DeviceCells device={d} outdated={vc === null || vc < distributeTarget.version_code} sentAt={lastSent[d.id]} twin={isTwin(d)}>
                               <input type="checkbox" className="h-[15px] w-[15px] shrink-0" checked={selectedDeviceIds.includes(d.id)}
                                 onChange={(e) => setSelectedDeviceIds((prev) =>
                                   e.target.checked ? [...prev, d.id] : prev.filter((x) => x !== d.id))} />
@@ -444,7 +458,7 @@ export default function ApkPage() {
                         )}
                         {targets.map((d) => (
                           <div key={d.id} className={DEVICE_ROW}>
-                            <DeviceCells device={d} outdated sentAt={lastSent[d.id]} />
+                            <DeviceCells device={d} outdated sentAt={lastSent[d.id]} twin={isTwin(d)} />
                           </div>
                         ))}
                       </div>
@@ -467,7 +481,7 @@ export default function ApkPage() {
                       return (
                         <label key={g.id} className="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-accent">
                           <input type="radio" name="apk-group" checked={sel}
-                            onChange={() => setGroupIdInput(g.id)} />
+                            onChange={() => { setGroupIdInput(g.id); setDistributeError(null); }} />
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             <span className="block font-medium">{g.name}</span>
                             {customerNames.get(g.customer_id ?? '') && (
@@ -498,7 +512,7 @@ export default function ApkPage() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setDistributeTarget(null); setDistributeError(null); }} disabled={distributing}>{t.cancel}</Button>
-            <Button onClick={handleDistribute} disabled={distributing} className="gap-1.5">
+            <Button onClick={handleDistribute} disabled={distributing || targetsFailed} className="gap-1.5">
               {distributing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {t.createDistributeTask}
             </Button>

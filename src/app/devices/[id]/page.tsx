@@ -349,6 +349,13 @@ export default function DeviceDetailPage() {
 
   // 1パルス単価の欄を離れた時の保存。ほかのボタンは、これが終わるのを待ってから送る（後から着いて上書きしないように）
   const pulseJob = useRef<Promise<number | null>>(Promise.resolve(null));
+  const pulseFailedAt = useRef(0);
+  // 1パルスの保存に失敗した直後（同じ操作で押されたボタン）だけ、続きを止める
+  const pulseJustFailed = () => {
+    const just = Date.now() - pulseFailedAt.current < 800;
+    pulseFailedAt.current = 0;
+    return just;
+  };
   const waitPulseSave = async () => {
     const saved = await pulseJob.current;
     pulseJob.current = Promise.resolve(null);
@@ -356,14 +363,19 @@ export default function DeviceDetailPage() {
   };
 
   const handleQrToggle = async (next: boolean, unit?: number) => {
+    setSavingQr(true);
     const justSaved = await waitPulseSave();
+    if (pulseJustFailed()) {  // 保存できなかった金額のまま受け付けを変えない
+      setSavingQr(false);
+      return;
+    }
     // 払っても回せない料金の台は、受け付けを始めない（サーバーでも断る）
     if (next && !priceFits(curPool?.price_per_draw ?? 0, unit ?? justSaved ?? baseDetail?.pulse_unit_yen ?? 100)) {
       setQrRefused(true);
+      setSavingQr(false);
       return;
     }
     setQrRefused(false);
-    setSavingQr(true);
     try {
       await api.patch(`/devices/${params.id}/qr_enabled`, { qr_enabled: next, ...(unit ? { pulse_unit_yen: unit } : {}) });
       setBaseDetail((prev) => (prev ? { ...prev, qr_enabled: next, ...(unit ? { pulse_unit_yen: unit } : {}) } : prev));
@@ -393,7 +405,9 @@ export default function DeviceDetailPage() {
     if (raw === '') return null;
     const unit = parseInt(raw, 10);
     if (!Number.isFinite(unit) || unit < 1) {
+      setPulseUnitInput('');
       alert(tp.pulseUnitInvalid);
+      pulseFailedAt.current = Date.now();
       return null;
     }
     if (unit === (baseDetail?.pulse_unit_yen ?? 100)) return null; // 変化なしは保存しない
@@ -403,7 +417,9 @@ export default function DeviceDetailPage() {
       setBaseDetail((prev) => (prev ? { ...prev, pulse_unit_yen: unit } : prev));
       return unit;
     } catch (e) {
+      setPulseUnitInput('');
       alert(e instanceof ApiError ? (e.problem.detail || e.problem.title) : tp.saveFailed);
+      pulseFailedAt.current = Date.now();
       return null;
     } finally {
       setSavingPulseUnit(false);
@@ -518,6 +534,8 @@ export default function DeviceDetailPage() {
   // 投入受付モード（現金=円計上 / メダル=枚数記録）。支払い方法の現金と連動。
   const [acceptMode, setAcceptMode] = useState<'cash' | 'token' | 'none'>('cash');
   const [savedAccept, setSavedAccept] = useState<'cash' | 'token' | 'none'>('cash');
+  // 読めないまま保存すると、受け付けない台が現金の台に変わってしまう
+  const [acceptRead, setAcceptRead] = useState<'wait' | 'ok' | 'ng'>('wait');
 
   const reloadMachine = useCallback(async () => {
     try {
@@ -550,7 +568,10 @@ export default function DeviceDetailPage() {
         const mode = active.length === 0 ? 'none' : t1 && t1.kind === 'token' ? 'token' : 'cash';
         setAcceptMode(mode);
         setSavedAccept(mode);
-      } catch { /* 取得失敗時は現金モード既定 */ }
+        setAcceptRead('ok');
+      } catch {
+        setAcceptRead('ng');
+      }
       setMachineMissing(false);
     } catch (e) {
       // 什器 (gacha_machine) 未登録の端末は 404。その旨を表示する。
@@ -559,6 +580,15 @@ export default function DeviceDetailPage() {
       }
     }
   }, [params.id]);
+
+  // ほかの人が変えた1パルス単価を、保存のあとに読み直す
+  const reloadPulse = async () => {
+    try {
+      const d = await api.get<{ pulse_unit_yen?: number | null; qr_enabled?: boolean }>(`/devices/${params.id}`);
+      setBaseDetail((prev) => (prev ? { ...prev, pulse_unit_yen: d.pulse_unit_yen ?? undefined, qr_enabled: d.qr_enabled ?? prev.qr_enabled } : prev));
+      setPulseUnitInput('');
+    } catch { /* 読めない時は今の表示のまま */ }
+  };
 
   useEffect(() => {
     void reloadMachine();
@@ -647,12 +677,17 @@ export default function DeviceDetailPage() {
     }
   };
 
+  const priceTooLow = locale === 'en' ? 'Enter a price greater than zero. Nothing was saved.' : '1回の料金は1円以上で入力してください。保存していません。';
   // 演出・価格の保存（専用プールを settings API で更新）
   const saveSettings = async (unit?: number) => {
     setSettingsSaving(true);
     setSettingsMsg(null);
     try {
       await waitPulseSave();
+      if (pulseJustFailed()) {
+        setSettingsMsg(locale === 'en' ? 'The price per pulse could not be saved, so nothing else was saved. Please try again.' : '1パルス単価を保存できなかったため、ほかの設定も保存していません。もう一度お試しください。');
+        return;
+      }
       const pay: string[] = [];
       if (acceptMode === 'cash') pay.push('coin');
       if (setPayQr) pay.push('qr');
@@ -662,6 +697,11 @@ export default function DeviceDetailPage() {
       // 料金は「現金」受付時のみ反映（メダル/受け付けないは料金不要）
       if (acceptMode === 'cash') {
         const pr = parseInt(setPrice, 10);
+        if ((Number.isNaN(pr) ? curPool?.price_per_draw ?? 0 : pr) < 1) {  // 0円のままだと、硬貨1枚で何回も回る
+          setSettingsMsg(priceTooLow);
+          setSettingsSaving(false);
+          return;
+        }
         if (!Number.isNaN(pr)) body.price_per_draw = pr;
       } else {
         // S262i: 現金を受け付けない（キャッシュレスのみ）マシンでも 1回の料金（=QRの金額）を変えられるようにする。
@@ -670,7 +710,7 @@ export default function DeviceDetailPage() {
         const cur = curPool?.price_per_draw;
         if (!Number.isNaN(pr) && pr !== cur) {
           if (pr < 1) {
-            setSettingsMsg('1回の料金は1円以上で入力してください。保存していません。');
+            setSettingsMsg(priceTooLow);
             setSettingsSaving(false);
             return;
           }
@@ -680,7 +720,7 @@ export default function DeviceDetailPage() {
       if (unit) {  // 料金と1パルスの金額を一緒に直す
         const pr = parseInt(setPrice, 10);
         if (!(pr >= 1)) {
-          setSettingsMsg('1回の料金は1円以上で入力してください。保存していません。');
+          setSettingsMsg(priceTooLow);
           setSettingsSaving(false);
           return;
         }
@@ -707,7 +747,7 @@ export default function DeviceDetailPage() {
             ]
           : []; // 受け付けない（無料ガチャ / QR専用）
       await api.put(`/devices/${params.id}/coin-settings`, { items });
-      await reloadMachine();
+      await Promise.all([reloadMachine(), reloadPulse()]);
       setSettingsMsg(tp.settingsSaved);
     } catch (e) {
       const msg = e instanceof ApiError ? (e.problem.detail || e.problem.title) : (e as Error).message;
@@ -739,7 +779,7 @@ export default function DeviceDetailPage() {
   const priceRuleOpts = { staff: isSuperAdmin, usd: usdPrice, en: locale === 'en' };
   const priceDirty = setPrice !== '' && String(curPool?.price_per_draw ?? '') !== setPrice;
   const cashNew = acceptMode === 'cash' && savedAccept !== 'cash';
-  const priceBad = !detail.qr_enabled ? null
+  const priceBad = !detail.qr_enabled || acceptRead !== 'ok' ? null
     : (cashNew ? cashProblem(parseInt(setPrice, 10), shownUnit, priceRuleOpts) : null)
       ?? priceProblem(parseInt(setPrice, 10), shownUnit, { ...priceRuleOpts, cash: acceptMode === 'cash' });
   const savedPrice = curPool?.price_per_draw ?? 0;
@@ -1160,19 +1200,19 @@ export default function DeviceDetailPage() {
                           <div className={`space-y-2 rounded-[14px] border p-4 ${priceUsed ? '' : 'bg-muted/40'}`}>
                             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                               <label htmlFor="set-price" className="text-base font-bold">1回の料金</label>
-                              <span className={`text-sm font-bold ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{head}</span>
+                              <span className={`text-sm font-bold ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{acceptRead === 'ok' ? head : ''}</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               {usd ? (
                                 <div className={`flex w-40 items-center rounded-md border ${priceBad && priceDirty ? '!border-red-600 !outline-red-600 ring-1 ring-red-600' : 'border-slate-300 dark:border-slate-700'} px-3 py-2 ${priceUsed ? '' : 'opacity-60'}`}>
                                   <span className="text-lg font-bold text-muted-foreground">$</span>
-                                  <input id="set-price" type="text" inputMode="decimal"
+                                  <input id="set-price" type="text" inputMode="decimal" disabled={settingsSaving}
                                     className={`ml-1 w-full min-w-0 bg-transparent text-lg font-bold outline-none ${priceUsed ? '' : 'text-muted-foreground'}`}
                                     value={priceUsd ?? centsToUsdInput(setPrice)}
                                     onChange={(e) => { setPriceUsd(e.target.value); setSetPrice(usdInputToCents(e.target.value)); }} />
                                 </div>
                               ) : (
-                              <input id="set-price" type="number" inputMode="numeric" min={1} disabled={priceLocked}
+                              <input id="set-price" type="number" inputMode="numeric" min={1} disabled={priceLocked || settingsSaving}
                                 className={`w-40 rounded-md border ${priceBad && priceDirty ? '!border-red-600 !outline-red-600 ring-1 ring-red-600' : 'border-slate-300 dark:border-slate-700'} bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
                                 value={setPrice} onChange={(e) => setSetPrice(e.target.value)} />
                               )}
@@ -1185,11 +1225,11 @@ export default function DeviceDetailPage() {
                               <div className="text-xs text-muted-foreground">≈ {formatPrice(parseInt(setPrice, 10) || 0)}</div>
                             )}
                             {priceBad && (priceDirty || cashNew || isSuperAdmin) ? (
-                              <PriceProblemNote problem={priceBad} busy={settingsSaving}
+                              <PriceProblemNote problem={priceBad} busy={settingsSaving || acceptRead !== 'ok'}
                                 action={priceBad.unit ? (locale === 'en' ? `Set ${priceText(priceBad.unit)} per pulse and save` : `1パルス単価を${priceText(priceBad.unit)}にして保存`) : undefined}
                                 onFix={() => void saveSettings(priceBad.unit)} />
                             ) : (
-                            <p className={`text-sm ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{sub}</p>
+                            <p className={`text-sm ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{acceptRead === 'ok' ? sub : ''}</p>
                             )}
                             {curPool && priceDirty && !priceBad && (
                               <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
@@ -1206,9 +1246,9 @@ export default function DeviceDetailPage() {
                         <p className="text-xs text-muted-foreground">
                           {t.pricing.acceptMethod.description}
                         </p>
-                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptMode === 'cash' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'cash' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
                           <input type="radio" name="accept-mode" className="mt-0.5"
-                            checked={acceptMode === 'cash'}
+                            checked={acceptRead === 'ok' && acceptMode === 'cash'} disabled={acceptRead !== 'ok'}
                             onChange={() => setAcceptMode('cash')} />
                           <span>
                             <span className="block font-medium">{t.pricing.acceptMethod.cash.label}</span>
@@ -1220,9 +1260,9 @@ export default function DeviceDetailPage() {
                           </span>
                         </label>
 
-                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptMode === 'token' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'token' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
                           <input type="radio" name="accept-mode" className="mt-0.5"
-                            checked={acceptMode === 'token'}
+                            checked={acceptRead === 'ok' && acceptMode === 'token'} disabled={acceptRead !== 'ok'}
                             onChange={() => setAcceptMode('token')} />
                           <span>
                             <span className="block font-medium">{t.pricing.acceptMethod.token.label}</span>
@@ -1231,9 +1271,9 @@ export default function DeviceDetailPage() {
                             </span>
                           </span>
                         </label>
-                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptMode === 'none' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'none' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
                           <input type="radio" name="accept-mode" className="mt-0.5"
-                            checked={acceptMode === 'none'}
+                            checked={acceptRead === 'ok' && acceptMode === 'none'} disabled={acceptRead !== 'ok'}
                             onChange={() => setAcceptMode('none')} />
                           <span>
                             <span className="block font-medium">{t.pricing.acceptMethod.none.label}</span>
@@ -1255,7 +1295,7 @@ export default function DeviceDetailPage() {
                           {savingQr && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
                         </div>
                         <label className="flex items-center gap-2 text-sm cursor-pointer">
-                          <input type="checkbox" checked={detail.qr_enabled ?? false} disabled={savingQr}
+                          <input type="checkbox" checked={detail.qr_enabled ?? false} disabled={savingQr || settingsSaving}
                             onChange={(e) => void handleQrToggle(e.target.checked)} />
                           {t.pricing.qr.checkbox}
                         </label>
@@ -1283,7 +1323,7 @@ export default function DeviceDetailPage() {
                                 <span className="text-muted-foreground">$</span>
                                 <input type="text" inputMode="decimal" className="ml-1 w-full min-w-0 bg-transparent outline-none"
                                   value={pulseUsd ?? centsToUsdInput(pulseUnitInput === '' ? (detail.pulse_unit_yen ?? 100) : pulseUnitInput)}
-                                  disabled={savingPulseUnit}
+                                  disabled={savingPulseUnit || settingsSaving}
                                   onChange={(e) => { setPulseUsd(e.target.value); setPulseUnitInput(usdInputToCents(e.target.value)); }}
                                   onBlur={() => { pulseJob.current = handlePulseUnitSave(); setPulseUsd(null); }} />
                               </div>
@@ -1291,7 +1331,7 @@ export default function DeviceDetailPage() {
                             <input type="number" inputMode="numeric" min={1}
                               className="w-32 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
                               value={pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput}
-                              disabled={savingPulseUnit || priceLocked}
+                              disabled={savingPulseUnit || settingsSaving || priceLocked}
                               onChange={(e) => setPulseUnitInput(e.target.value)}
                               onBlur={() => { pulseJob.current = handlePulseUnitSave(); }} />
                             )}
@@ -1322,8 +1362,14 @@ export default function DeviceDetailPage() {
                       </div>
                       )}
 
+                      {acceptRead === 'ng' && (
+                        <div role="alert" className="border-l-4 border-red-600 py-0.5 pl-3.5 text-sm dark:border-red-500">
+                          <p className="font-bold text-red-700 dark:text-red-400">{locale === 'en' ? 'Could not load the current settings' : '今の受付方法を読み込めませんでした'}</p>
+                          <Button size="sm" variant="outline" className="mt-3 h-auto min-h-9 py-2" onClick={() => void reloadMachine()}>{locale === 'en' ? 'Try again' : 'もう一度読み込む'}</Button>
+                        </div>
+                      )}
                       <div className="flex items-center gap-2">
-                        <Button size="sm" disabled={settingsSaving || (!!priceBad && (priceDirty || cashNew))} onClick={() => void saveSettings()}>
+                        <Button size="sm" disabled={acceptRead !== 'ok' || settingsSaving || (!!priceBad && (priceDirty || cashNew))} onClick={() => void saveSettings()}>
                           {settingsSaving ? t.common.saving : t.common.save}
                         </Button>
                         {settingsMsg && <p className="text-xs text-muted-foreground">{settingsMsg}</p>}

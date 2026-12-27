@@ -63,7 +63,8 @@ export function priceProblem(price: number, unit: number, o: { staff: boolean; c
   const near = nearest(price, unit).map(m);
   const title = o.en ? `Use ${near.join(' or ')}` : `${near.join('か')}にしてください`;
   if (o.staff) {
-    return { title, lines: [o.en ? `Machines that also take cash can only use multiples of ${m(unit)}, up to ${m(unit * MAX_PULSES)}.` : `現金も受け付ける台は、${m(unit)}きざみで${m(unit * MAX_PULSES)}までの料金だけ使えます。`] };
+    return { title, lines: [o.en ? `Machines that also take cash can only use multiples of ${m(unit)}, up to ${m(unit * MAX_PULSES)}.` : `現金も受け付ける台は、${m(unit)}きざみで${m(unit * MAX_PULSES)}までの料金だけ使えます。`,
+      ...(o.usd || price % 500 ? [] : [o.en ? `To use ${m(price)}, change the price per pulse first.` : `${m(price)}にしたいときは、先に1パルス単価を変えてください。`])] };
   }
   return { title, lines: [o.en ? `To use ${m(price)}, please contact Xero Place.` : `${m(price)}にしたいときは、ゼロプレイスへご連絡ください。`] };
 }
