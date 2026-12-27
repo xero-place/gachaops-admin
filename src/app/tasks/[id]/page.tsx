@@ -122,7 +122,7 @@ export default function TaskDetailPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardTitle className="text-sm flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Activity className="h-4 w-4" />{t.deliveryProgress}
               </CardTitle>
               <TaskStatusBadge status={task.status} />
@@ -133,19 +133,19 @@ export default function TaskDetailPage() {
               <div className="flex-1 h-3 rounded-full bg-muted overflow-hidden">
                 <div className="h-full bg-primary transition-all" style={{ width: `${progress}%` }} />
               </div>
-              <span className="text-sm font-mono text-muted-foreground tabular-nums">{task.succeeded + task.failed}/{task.total} ({progress}%)</span>
+              <span className="text-sm text-muted-foreground tabular-nums">{(task.succeeded + task.failed).toLocaleString('ja-JP')} / {task.total.toLocaleString('ja-JP')} ({progress}%)</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div><div className="text-muted-foreground">{t.succeeded}</div><div className="text-base font-semibold text-ok">{task.succeeded}</div></div>
-              <div><div className="text-muted-foreground">{t.failed}</div><div className="text-base font-semibold text-destructive">{task.failed}</div></div>
-              <div><div className="text-muted-foreground">{t.distributing}</div><div className="text-base font-semibold text-primary">{task.in_progress}</div></div>
-              <div><div className="text-muted-foreground">{t.pending}</div><div className="text-base font-semibold text-muted-foreground">{task.pending}</div></div>
+              <div><div className="text-muted-foreground">{t.succeeded}</div><div className="text-base font-semibold text-ok">{task.succeeded.toLocaleString('ja-JP')}</div></div>
+              <div><div className="text-muted-foreground">{t.failed}</div><div className="text-base font-semibold text-destructive">{task.failed.toLocaleString('ja-JP')}</div></div>
+              <div><div className="text-muted-foreground">{t.distributing}</div><div className="text-base font-semibold text-primary">{task.in_progress.toLocaleString('ja-JP')}</div></div>
+              <div><div className="text-muted-foreground">{t.pending}</div><div className="text-base font-semibold text-muted-foreground">{task.pending.toLocaleString('ja-JP')}</div></div>
             </div>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-sm">{t.taskInfo}</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t.taskInfo}</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-xs">
             <div><span className="text-muted-foreground">ID</span><div className="font-mono">{task.id}</div></div>
             <div><span className="text-muted-foreground">{t.infoType}</span><div className="font-mono">{task.payload_type}</div></div>
@@ -158,7 +158,7 @@ export default function TaskDetailPage() {
 
       {runs.length > 0 && (
         <Card>
-          <CardHeader><CardTitle className="text-sm">{t.deliveryResults(runs.length)}</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t.deliveryResults(runs.length)}</CardTitle></CardHeader>
           <CardContent>
             <Table>
               <TableHeader>

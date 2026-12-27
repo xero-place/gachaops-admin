@@ -15,6 +15,7 @@ import { fmtDuration, fmtBytes } from '@/lib/format';
 import { usePageT } from '@/i18n/usePageT';
 import { programDetailDict } from '@/i18n/ns/programDetail';
 import { cannotDelete } from '../delete-text';
+import { tr } from '@/i18n/tr';
 
 type Asset = {
   id: string;
@@ -285,14 +286,14 @@ export default function ProgramDetailPage() {
               <Send className="h-3.5 w-3.5" />{t.publish}
             </Button>
           ) : program.has_media === false ? (
-            <span className="self-center text-sm font-bold text-destructive">映像が入っていません（流せません）</span>
+            <span className="self-center text-sm font-bold text-destructive">{tr('映像が入っていません（流せません）')}</span>
           ) : program.processing ? (
             <span className="inline-flex items-center gap-1.5 self-center text-sm font-bold text-warn">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />準備中（30秒ほど）
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />{tr('準備中（30秒ほど）')}
             </span>
           ) : (
             <Button size="sm" className="gap-1.5" onClick={() => setPlayOpen(true)}>
-              <Play className="h-3.5 w-3.5" />マシンで流す
+              <Play className="h-3.5 w-3.5" />{tr('マシンで流す')}
             </Button>
           )}
         </div>
@@ -306,7 +307,7 @@ export default function ProgramDetailPage() {
                 <Layers className="h-4 w-4" />{t.sceneComposition(scenes.length)}
               </CardTitle>
               {!program.published && (
-                <Button variant="default" size="sm" className="h-8 gap-1" onClick={() => setShowAddScene(true)}>
+                <Button variant="default" size="sm" className="gap-1" onClick={() => setShowAddScene(true)}>
                   <Plus className="h-3.5 w-3.5" />{t.addScene}
                 </Button>
               )}
@@ -318,27 +319,26 @@ export default function ProgramDetailPage() {
                   <div className="flex flex-col gap-1 text-sm leading-relaxed">
                     {program.has_media === false ? (
                       <>
-                        <span className="font-bold text-destructive">この映像には動画が入っていないため、マシンでは流せません。</span>
+                        <span className="font-bold text-destructive">{tr('この映像には動画が入っていないため、マシンでは流せません。')}</span>
                         <span className="text-muted-foreground">
-                          不要なら右上の「削除」で消してください（マシンで流している間は削除できないので、先に別の映像をマシンで流してください）。
-                          新しく作るときは、右のボタンから作れます。
+                          {tr('不要なら右上の「削除」で消してください（マシンで流している間は削除できないので、先に別の映像をマシンで流してください）。 新しく作るときは、右のボタンから作れます。')}
                         </span>
                       </>
                     ) : (
                       <>
-                        <span className="font-bold">この映像は完成済みのため、中の動画は変えられません。</span>
-                        <span className="text-muted-foreground">動画を変えたいときや、複数の動画をつなげたいときは、新しく作ってください。</span>
+                        <span className="font-bold">{tr('この映像は完成済みのため、中の動画は変えられません。')}</span>
+                        <span className="text-muted-foreground">{tr('動画を変えたいときや、複数の動画をつなげたいときは、新しく作ってください。')}</span>
                       </>
                     )}
                   </div>
                   <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal py-2 text-left shrink-0">
-                    <Link href="/programs/new"><Layers />複数の映像をつなげて1本にする</Link>
+                    <Link href="/programs/new"><Layers />{tr('複数の映像をつなげて1本にする')}</Link>
                   </Button>
                 </div>
               )}
               {scenes.length === 0 ? (
                 <div className="text-center py-8 text-sm text-muted-foreground">
-                  {program.published ? '動画が入っていません。' : t.noScenes}
+                  {program.published ? tr('動画が入っていません。') : t.noScenes}
                 </div>
               ) : (
 (() => {
@@ -390,17 +390,17 @@ export default function ProgramDetailPage() {
                           )}
                         </div>
                       )}
-                      <div className="absolute top-0 left-0 bg-primary text-primary-foreground text-[11px] font-bold w-5 h-5 flex items-center justify-center rounded-br">
+                      <div className="absolute top-0 left-0 bg-primary text-primary-foreground text-xs font-bold w-5 h-5 flex items-center justify-center rounded-br">
                         {i + 1}
                       </div>
-                      <div className="absolute bottom-0 left-0 right-0 bg-black/75 text-white text-[9px] text-center px-1 leading-tight">
+                      <div className="absolute bottom-0 left-0 right-0 bg-black/75 text-white text-xs text-center px-1 leading-tight">
                         {getDisplayDurationSec(sc)}s
                       </div>
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-sm truncate">{sc.name}</div>
                       {sc.primary_asset_name && (
-                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground truncate mt-0.5">
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground truncate mt-0.5">
                           <Film className="h-3 w-3 shrink-0" />
                           <span className="truncate">{sc.primary_asset_name}</span>
                         </div>
@@ -444,8 +444,8 @@ export default function ProgramDetailPage() {
                 <span className="text-muted-foreground">{t.status}</span>
                 <span className={program.published && program.has_media === false ? 'font-bold text-destructive' : 'font-medium'}>
                   {!program.published ? t.draft
-                    : program.has_media === false ? '映像が入っていません（流せません）'
-                    : program.processing ? '準備中（30秒ほど）'
+                    : program.has_media === false ? tr('映像が入っていません（流せません）')
+                    : program.processing ? tr('準備中（30秒ほど）')
                     : t.publishedBadge}
                 </span>
               </div>
@@ -683,10 +683,10 @@ function AddSceneModal({
                           {isImage ? <ImageIcon className="h-8 w-8 text-muted-foreground" /> : <Film className="h-8 w-8 text-muted-foreground" />}
                         </div>
                       )}
-                      <div className="absolute top-1 left-1 text-[9px] uppercase bg-black/70 text-white px-1.5 py-0.5 rounded">
+                      <div className="absolute top-1 left-1 text-xs uppercase bg-black/70 text-white px-1.5 py-0.5 rounded">
                         {a.type}
                       </div>
-                      <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-white text-[10px] px-1.5 py-1 truncate">
+                      <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-white text-xs px-1.5 py-1 truncate">
                         {a.name}
                       </div>
                     </button>

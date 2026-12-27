@@ -118,7 +118,7 @@ export function MachineScreen({
           <div className={`absolute flex items-baseline gap-[3px] rounded-[10px] border border-white/15 bg-[rgba(17,17,24,.58)] px-2.5 pb-1.5 pt-[5px] text-white shadow-[0_4px_14px_rgba(0,0,0,.25)] backdrop-blur-[10px] ${remainPlace[remain!.pos]}`}>
             <span className="mr-[3px] self-center text-[8px] font-bold tracking-[0.06em] text-white/85">{remain!.low ? t.low : t.remain}</span>
             <span className="text-[22px] font-bold leading-none tabular-nums">{remain!.count.toLocaleString('ja-JP')}</span>
-            {t.unit && <span className="text-[9px] text-white/85">{t.unit}</span>}
+            {t.unit && <span className="text-xs text-white/85">{t.unit}</span>}
           </div>
         )}
       </div>
@@ -208,7 +208,7 @@ export function RemainEditor({
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">{t.remainTitle}</CardTitle>
+          <CardTitle>{t.remainTitle}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           {!data || !form ? (
@@ -357,7 +357,7 @@ export function CardEditor({
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">{t.cardTitle}</CardTitle>
+          <CardTitle>{t.cardTitle}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           {!data || !form ? (

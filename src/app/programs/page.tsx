@@ -30,6 +30,8 @@ import type { Asset } from '@/types/domain';
 import { PlayDialog } from '@/components/domain/play-wizard';
 import { cannotDelete, failText } from './delete-text';
 import { BulkDeleteDialog, PickBar, PickMark, type DeleteItem, type DeleteKind } from './BulkDelete';
+import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 type ScenePreview = {
   scene_id: string;
@@ -77,6 +79,7 @@ const NEITHER = { programs: false, assets: false };
 const baseName = (n: string) => n.replace(/\.[^.]+$/, '');
 
 export default function VideosPage() {
+  useLocale((s) => s.locale);
   const role = tokenStore.getUser()?.role;
   const isSuperAdmin = role === 'lv1_super';
   const canDelete = role === 'lv1_super' || role === 'lv2_admin';
@@ -154,7 +157,7 @@ export default function VideosPage() {
     setJustUploaded(null);
     setNotice(null);
     if (file.size > MAX_BYTES) {
-      setUploadError(`ファイルが大きすぎます（${(file.size / 1024 / 1024).toFixed(1)} MB）。1.4GBまでのファイルを選んでください。`);
+      setUploadError(tr('ファイルが大きすぎます（{0} MB）。1.4GBまでのファイルを選んでください。', (file.size / 1024 / 1024).toFixed(1)));
       return;
     }
     changeOwner('self'); // 追加した映像は自社に入るので、案内と一覧が見える方にする
@@ -162,7 +165,7 @@ export default function VideosPage() {
     setUploadProgress(0);
     try {
       const token = tokenStore.getAccess();
-      if (!token) throw new Error('ログインし直してください。');
+      if (!token) throw new Error(tr('ログインし直してください。'));
       const created = await new Promise<Asset>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.upload.onprogress = (event) => {
@@ -170,7 +173,7 @@ export default function VideosPage() {
         };
         xhr.onload = () => {
           if (xhr.status === 201) {
-            try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error('結果を読み取れませんでした。')); }
+            try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error(tr('結果を読み取れませんでした。'))); }
           } else {
             try {
               const err = JSON.parse(xhr.responseText);
@@ -180,8 +183,8 @@ export default function VideosPage() {
             }
           }
         };
-        xhr.onerror = () => reject(new Error('通信できませんでした。'));
-        xhr.ontimeout = () => reject(new Error('時間がかかりすぎたため止まりました。'));
+        xhr.onerror = () => reject(new Error(tr('通信できませんでした。')));
+        xhr.ontimeout = () => reject(new Error(tr('時間がかかりすぎたため止まりました。')));
         xhr.open('POST', `${apiBase}/assets/upload`);
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.timeout = 30 * 60 * 1000;
@@ -199,7 +202,7 @@ export default function VideosPage() {
         void fetchAll();
       }
     } catch (err) {
-      setUploadError(`追加できませんでした：${err instanceof Error ? err.message : '原因がわかりません'}`);
+      setUploadError(tr('追加できませんでした：{0}', err instanceof Error ? err.message : tr('原因がわかりません')));
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -231,7 +234,7 @@ export default function VideosPage() {
       setJustUploaded(null);
       await fetchAll();
     } catch (err) {
-      setActionError(`「${baseName(a.name)}」は追加しましたが、マシンで流せる映像にできませんでした（${err instanceof Error ? err.message : ''}）。下の一覧の「マシンで流せる映像にする」を押してください。`);
+      setActionError(tr('「{0}」は追加しましたが、マシンで流せる映像にできませんでした（{1}）。下の一覧の「マシンで流せる映像にする」を押してください。', baseName(a.name), err instanceof Error ? err.message : ''));
       void fetchAll();
     } finally {
       setMaking(null);
@@ -243,9 +246,9 @@ export default function VideosPage() {
     const isCustomerItem = isSuperAdmin && a.customer_id !== myCid;
     const who = a.customer_name || a.customer_id;
     const msg = isCustomerItem
-      ? `顧客「${who}」の映像ファイル「${a.name}」を削除します。顧客の画面からも消え、元に戻せません。よろしいですか？`
-      : `映像ファイル「${a.name}」を削除します。元に戻せません。よろしいですか？`;
-    const usage = (a.used_in_program_count ?? 0) > 0 ? `\n\nこのファイルは ${a.used_in_program_count} 本の映像で使われています。削除するとその映像が正しく流れなくなります。` : '';
+      ? tr('顧客「{0}」の映像ファイル「{1}」を削除します。顧客の画面からも消え、元に戻せません。よろしいですか？', who, a.name)
+      : tr('映像ファイル「{0}」を削除します。元に戻せません。よろしいですか？', a.name);
+    const usage = (a.used_in_program_count ?? 0) > 0 ? tr('\n\nこのファイルは {0} 本の映像で使われています。削除するとその映像が正しく流れなくなります。', a.used_in_program_count) : '';
     if (!confirm(msg + usage)) return;
     const token = tokenStore.getAccess();
     const doDelete = (force: boolean) =>
@@ -253,11 +256,11 @@ export default function VideosPage() {
     try {
       let res = await doDelete(false);
       if (res.status === 409) {
-        let detail = 'このファイルは使われています。';
+        let detail = tr('このファイルは使われています。');
         try { const j = await res.json(); detail = j.detail || j.title || detail; } catch { /* noop */ }
         // ★S269: マシンで流している最中のファイルは消せない（サーバーが拒否する）。確認を出さずに理由だけ伝える。
         if (cannotDelete(detail)) { alert(detail); return; }
-        if (!confirm(`${detail}\n\n使っている映像が正しく流れなくなりますが、削除しますか？`)) return;
+        if (!confirm(tr('{0}\n\n使っている映像が正しく流れなくなりますが、削除しますか？', detail))) return;
         res = await doDelete(true);
       }
       if (!res.ok) {
@@ -320,37 +323,37 @@ export default function VideosPage() {
 
   const failedCard = (
     <div role="alert" className="flex flex-col items-center gap-3 rounded-card border bg-card px-6 py-8 text-sm text-muted-foreground">
-      読み込めませんでした。
-      <Button variant="outline" onClick={() => { setLoading(true); void fetchAll(); }}>もう一度読み込む</Button>
+      {tr('読み込めませんでした。')}
+      <Button variant="outline" onClick={() => { setLoading(true); void fetchAll(); }}>{tr('もう一度読み込む')}</Button>
     </div>
   );
   const loadingLine = (
-    <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />読み込んでいます…</div>
+    <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{tr('読み込んでいます…')}</div>
   );
 
   return (
-    <AppShell title="映像">
-      <div className="flex w-full max-w-[1200px] flex-col gap-6">
+    <AppShell title={tr('映像')}>
+      <div className="flex w-full flex-col gap-6">
         {/* 映像を追加する */}
         <section className="flex flex-col gap-4 rounded-card border bg-card p-5 sm:p-[22px]">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
-              <h2 className="text-[17px] font-bold">映像を追加する</h2>
+              <h2 className="text-[17px] font-bold">{tr('映像を追加する')}</h2>
               <p className="text-[13px] leading-relaxed text-muted-foreground">
-                パソコンの動画・画像ファイルを選ぶと、そのままマシンで流せる映像になります（1.4GBまで）。
+                {tr('パソコンの動画・画像ファイルを選ぶと、そのままマシンで流せる映像になります（1.4GBまで）。')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <input ref={fileInputRef} type="file" accept="video/*,image/*" onChange={handleFileSelect} className="hidden" />
               <Button onClick={() => !uploading && fileInputRef.current?.click()} disabled={uploading}>
                 {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
-                {uploading ? `追加しています… ${uploadProgress}%` : 'ファイルを選んで追加する'}
+                {uploading ? tr('追加しています… {0}%', uploadProgress) : tr('ファイルを選んで追加する')}
               </Button>
               <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal py-2 text-left">
-                <Link href="/programs/new"><Layers />複数の映像をつなげて1本にする</Link>
+                <Link href="/programs/new"><Layers />{tr('複数の映像をつなげて1本にする')}</Link>
               </Button>
               <Button variant="outline" onClick={() => setPlayFor('')}>
-                <Play />マシンで流す
+                <Play />{tr('マシンで流す')}
               </Button>
             </div>
           </div>
@@ -362,7 +365,7 @@ export default function VideosPage() {
           {uploadError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive [overflow-wrap:anywhere]">{uploadError}</div>}
           {justUploaded && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-primary/40 bg-primary/5 px-4 py-3.5">
-              <span className="min-w-0 text-[15px] font-bold [overflow-wrap:anywhere]">「{justUploaded.name}」を追加しました。（この種類のファイルはマシンでは流せません）</span>
+              <span className="min-w-0 text-[15px] font-bold [overflow-wrap:anywhere]">{tr('「{0}」を追加しました。（この種類のファイルはマシンでは流せません）', justUploaded.name)}</span>
             </div>
           )}
           {notice && (
@@ -374,16 +377,16 @@ export default function VideosPage() {
             const ready = !!lp && !lp.processing && lp.has_media !== false;
             return ready ? (
               <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-ok/40 bg-ok/5 px-4 py-3.5">
-                <span className="min-w-0 text-[15px] font-bold text-ok [overflow-wrap:anywhere]">「{lastMade.name}」の準備ができました。マシンで流せます。</span>
+                <span className="min-w-0 text-[15px] font-bold text-ok [overflow-wrap:anywhere]">{tr('「{0}」の準備ができました。マシンで流せます。', lastMade.name)}</span>
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => setPlayFor(lastMade.id)}><Play />この映像をマシンで流す</Button>
-                  <Button variant="ghost" onClick={() => setLastMade(null)}>あとで</Button>
+                  <Button onClick={() => setPlayFor(lastMade.id)}><Play />{tr('この映像をマシンで流す')}</Button>
+                  <Button variant="ghost" onClick={() => setLastMade(null)}>{tr('あとで')}</Button>
                 </div>
               </div>
             ) : (
               <div role="status" className="flex items-center gap-2.5 rounded-[10px] border border-warn/30 bg-warn/5 px-4 py-3.5 text-[15px] font-bold text-warn">
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                <span className="min-w-0 [overflow-wrap:anywhere]">「{lastMade.name}」を追加しました。いまマシン向けに変換しています（30秒ほど）。終わると、ここに「マシンで流す」ボタンが出ます。</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{tr('「{0}」を追加しました。いまマシン向けに変換しています（30秒ほど）。終わると、ここに「マシンで流す」ボタンが出ます。', lastMade.name)}</span>
               </div>
             );
           })()}
@@ -392,10 +395,10 @@ export default function VideosPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-[240px] flex-1 sm:max-w-md">
-            <SearchBox value={search} onChange={setSearch} placeholder="映像の名前で探す" />
+            <SearchBox value={search} onChange={setSearch} placeholder={tr('映像の名前で探す')} />
           </div>
           {isSuperAdmin && (
-            <div className="inline-flex rounded-[10px] border bg-card p-1" role="group" aria-label="表示する映像">
+            <div className="inline-flex rounded-[10px] border bg-card p-1" role="group" aria-label={tr('表示する映像')}>
               {(['self', 'customer'] as const).map((k) => (
                 <button
                   key={k}
@@ -404,7 +407,7 @@ export default function VideosPage() {
                   aria-pressed={ownerTab === k}
                   className={cn('min-h-[40px] rounded-lg px-4 text-sm font-bold', ownerTab === k ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}
                 >
-                  {k === 'self' ? '自社' : '顧客'}
+                  {k === 'self' ? tr('自社') : tr('顧客')}
                 </button>
               ))}
             </div>
@@ -414,14 +417,14 @@ export default function VideosPage() {
         {/* マシンで流せる映像 */}
         <section className="flex flex-col gap-3">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[17px] font-bold">マシンで流す映像{seen.programs && `（${fp.length.toLocaleString('ja-JP')}本）`}</h2>
+            <h2 className="text-[17px] font-bold">{tr('マシンで流す映像{0}', seen.programs && tr('（{0}本）', fp.length.toLocaleString('ja-JP')))}</h2>
             {canDelete && seen.programs && fp.length > 0 && picking !== 'program' && (
-              <Button variant="outline" onClick={() => startPick('program')}><Trash2 />まとめて削除</Button>
+              <Button variant="outline" onClick={() => startPick('program')}><Trash2 />{tr('まとめて削除')}</Button>
             )}
           </div>
           {loading && !seen.programs ? loadingLine : blank.programs ? failedCard : fp.length === 0 ? (
             <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">
-              {programs.length === 0 ? 'まだ映像がありません。上の「ファイルを選んで追加する」から始めてください。' : `「${search}」に当てはまる映像はありません。`}
+              {programs.length === 0 ? tr('まだ映像がありません。上の「ファイルを選んで追加する」から始めてください。') : tr('「{0}」に当てはまる映像はありません。', search)}
             </div>
           ) : (
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -445,7 +448,7 @@ export default function VideosPage() {
                             <div key={scene.scene_id} className="relative h-full min-w-0 flex-1 border-r border-black/30 last:border-r-0">
                               {scene.thumbnail_url ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */
-                                <img src={scene.thumbnail_url} alt={`${i + 1}つ目`} className="absolute inset-0 h-full w-full object-cover" />
+                                <img src={scene.thumbnail_url} alt={tr('{0}つ目', i + 1)} className="absolute inset-0 h-full w-full object-cover" />
                               ) : (
                                 <div className="absolute inset-0 flex items-center justify-center text-white/50">
                                   {scene.asset_type === 'video' ? <Film className="h-7 w-7" /> : <ImageIcon className="h-7 w-7" />}
@@ -455,7 +458,7 @@ export default function VideosPage() {
                           ))}
                         </div>
                       ) : (
-                        <div className="absolute inset-0 flex items-center justify-center text-xs text-white/60">映像がまだ入っていません</div>
+                        <div className="absolute inset-0 flex items-center justify-center text-xs text-white/60">{tr('映像がまだ入っていません')}</div>
                       )}
                     </Link>
                     <div className="flex flex-1 flex-col gap-1.5 p-4">
@@ -463,26 +466,26 @@ export default function VideosPage() {
                       {owner && <span className="text-[13px] text-muted-foreground">{owner}</span>}
                       <span className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
                         {fmtDuration(getProgramTotalSec(p.scene_previews, p.total_duration_sec) * 1000)}
-                        {(p.scene_count ?? 0) > 1 && `・${p.scene_count}本をつなげた映像`}
+                        {(p.scene_count ?? 0) > 1 && tr('・{0}本をつなげた映像', p.scene_count)}
                         {files.length > 0 && (p.scene_count ?? 0) <= 1 && `・${files.join('、')}`}
                       </span>
                       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
                         {p.has_media === false ? (
-                          <span className="text-[13px] font-bold text-destructive">映像が入っていません（流せません）</span>
+                          <span className="text-[13px] font-bold text-destructive">{tr('映像が入っていません（流せません）')}</span>
                         ) : p.published && p.processing ? (
                           <span className="inline-flex items-center gap-1 text-[13px] font-bold text-warn">
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />準備中（30秒ほど）
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />{tr('準備中（30秒ほど）')}
                           </span>
                         ) : p.published ? (
-                          <Button size="sm" className={picking === 'program' ? 'invisible' : undefined} onClick={() => setPlayFor(p.id)}><Play />マシンで流す</Button>
+                          <Button size="sm" className={picking === 'program' ? 'invisible' : undefined} onClick={() => setPlayFor(p.id)}><Play />{tr('マシンで流す')}</Button>
                         ) : (
-                          <span className="text-[13px] text-muted-foreground">作成中（まだ流せません）</span>
+                          <span className="text-[13px] text-muted-foreground">{tr('作成中（まだ流せません）')}</span>
                         )}
                         {!p.published && (p.scene_count ?? thumbs.length) > 0 && (
-                          <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">開いて仕上げる →</Link>
+                          <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">{tr('開いて仕上げる →')}</Link>
                         )}
                         {!p.published && (p.scene_count ?? thumbs.length) === 0 && (
-                          <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">開いて映像を入れる →</Link>
+                          <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">{tr('開いて映像を入れる →')}</Link>
                         )}
                       </div>
                     </div>
@@ -498,15 +501,15 @@ export default function VideosPage() {
         <section className="flex flex-col gap-3">
           <div>
             <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[17px] font-bold">追加した映像ファイル{seen.assets && `（${fa.length.toLocaleString('ja-JP')}件）`}</h2>
+              <h2 className="text-[17px] font-bold">{tr('追加した映像ファイル{0}', seen.assets && tr('（{0}件）', fa.length.toLocaleString('ja-JP')))}</h2>
               {canDelete && seen.assets && fa.length > 0 && picking !== 'asset' && (
-                <Button variant="outline" onClick={() => startPick('asset')}><Trash2 />まとめて削除</Button>
+                <Button variant="outline" onClick={() => startPick('asset')}><Trash2 />{tr('まとめて削除')}</Button>
               )}
             </div>
-            <p className="mt-1 text-[13px] text-muted-foreground">追加したファイルは、そのまま上の「マシンで流す映像」に加わります。マシンで流している映像のファイルは削除できません。</p>
+            <p className="mt-1 text-[13px] text-muted-foreground">{tr('追加したファイルは、そのまま上の「マシンで流す映像」に加わります。マシンで流している映像のファイルは削除できません。')}</p>
           </div>
           {!seen.assets ? (seen.programs && (loading ? loadingLine : failedCard)) : fa.length === 0 ? (
-            <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">追加したファイルはまだありません。</div>
+            <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">{tr('追加したファイルはまだありません。')}</div>
           ) : (
             <ul className="flex flex-col divide-y rounded-card border bg-card">
               {fa.map((a) => {
@@ -528,19 +531,19 @@ export default function VideosPage() {
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="break-all text-[15px] font-bold">{a.name}</span>
                       <span className="text-[13px] text-muted-foreground">
-                        {a.type === 'video' ? '動画' : a.type === 'image' || a.type === 'gif' ? '画像' : a.type}
+                        {a.type === 'video' ? tr('動画') : a.type === 'image' || a.type === 'gif' ? tr('画像') : a.type}
                         ・{fmtBytes(a.size)}{a.duration_ms ? `・${fmtDuration(a.duration_ms)}` : ''}
                         {owner ? `・${owner}` : ''}
-                        ・{a.used_in_program_count > 0 ? `${a.used_in_program_count}本の映像で使用中` : 'まだ使われていません'}
+                        ・{a.used_in_program_count > 0 ? tr('{0}本の映像で使用中', a.used_in_program_count) : tr('まだ使われていません')}
                         ・{fmtRelative(a.created_at)}
-                        {a.processing && <span className="font-bold text-warn">・準備中（30秒ほど）</span>}
+                        {a.processing && <span className="font-bold text-warn">{tr('・準備中（30秒ほど）')}</span>}
                       </span>
                     </div>
                     {picking !== 'asset' && <div className="flex shrink-0 items-center gap-1">
                       {(a.type === 'video' || a.type === 'image' || a.type === 'gif') && (a.used_in_program_count ?? 0) === 0 && (
                         <Button variant="outline" onClick={() => makePlayable(a)} disabled={making === a.id}>
                           {making === a.id && <Loader2 className="animate-spin" />}
-                          マシンで流せる映像にする
+                          {tr('マシンで流せる映像にする')}
                         </Button>
                       )}
                       <button
@@ -548,7 +551,7 @@ export default function VideosPage() {
                         className="min-h-[44px] rounded-[10px] px-3 text-sm text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
                         onClick={() => deleteAsset(a)}
                       >
-                        削除
+                        {tr('削除')}
                       </button>
                     </div>}
                   </li>

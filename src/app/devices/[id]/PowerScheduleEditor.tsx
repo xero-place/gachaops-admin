@@ -127,7 +127,7 @@ export function PowerScheduleEditor({ deviceId }: { deviceId: string }) {
                 value={r.power_on_time}
                 disabled={!r.enabled}
                 onChange={(e) => update(wd, { power_on_time: e.target.value })}
-                className="border rounded px-1 py-0.5 text-sm bg-background disabled:opacity-40"
+                className="h-10 rounded-[10px] border border-input bg-card px-2 text-sm disabled:opacity-40"
               />
               <span className="text-muted-foreground">〜</span>
               <input
@@ -135,16 +135,16 @@ export function PowerScheduleEditor({ deviceId }: { deviceId: string }) {
                 value={r.power_off_time}
                 disabled={!r.enabled}
                 onChange={(e) => update(wd, { power_off_time: e.target.value })}
-                className="border rounded px-1 py-0.5 text-sm bg-background disabled:opacity-40"
+                className="h-10 rounded-[10px] border border-input bg-card px-2 text-sm disabled:opacity-40"
               />
             </div>
-            <div className="w-44">
+            <div className="w-60 max-sm:w-full">
               <Select
                 value={r.off_mode}
                 disabled={!r.enabled}
                 onValueChange={(v) => update(wd, { off_mode: v })}
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

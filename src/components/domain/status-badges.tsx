@@ -28,11 +28,11 @@ export function PlayModeBadge({ mode }: { mode: PlayMode }) {
   const t = usePageT(statusBadgesDict);
   const cls =
     mode === 'plan'
-      ? 'bg-blue-500/15 text-blue-400 border-transparent'
+      ? 'text-foreground'
       : mode === 'manual'
-        ? 'bg-purple-500/15 text-purple-400 border-transparent'
-        : 'bg-muted text-muted-foreground border-transparent';
-  return <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs', cls)}>{t.play[mode]}</span>;
+        ? 'text-foreground'
+        : 'text-muted-foreground';
+  return <span className={cn('text-xs', cls)}>{t.play[mode]}</span>;
 }
 
 const TASK_VARIANT: Record<TaskStatus, 'default' | 'ok' | 'warn' | 'destructive' | 'muted' | 'secondary'> = {

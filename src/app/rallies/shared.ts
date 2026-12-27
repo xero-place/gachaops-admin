@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib/api';
 import type { ralliesDict } from '@/i18n/ns/rallies';
+import { tr } from '@/i18n/tr';
 
 export type RallyState = 'before' | 'running' | 'ended' | 'stopped';
 
@@ -123,7 +124,7 @@ export function jpDate(s: string, en = false): string {
   if (en) {
     return new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
   }
-  return `${y}年${mo}月${d}日`;
+  return tr('{0}年{1}月{2}日', y, mo, d);
 }
 
 export function todayJst(): string {

@@ -97,7 +97,7 @@ export default function UsersPage() {
       </div>
 
       <Card>
-        <Table>
+        <Table className="[&_td]:whitespace-nowrap">
           <TableHeader>
             <TableRow>
               <TableHead>{t.colUser}</TableHead>
@@ -113,12 +113,11 @@ export default function UsersPage() {
               <TableRow key={u.id}>
                 <TableCell>
                   <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-primary/40 flex items-center justify-center text-xs font-bold text-primary-foreground">
+                    <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/40 flex items-center justify-center text-xs font-bold text-primary-foreground">
                       {(u.customer_name || u.name).charAt(0)}
                     </div>
                     <div>
                       <div className="text-sm font-medium">{u.customer_name || u.name}</div>
-                      <div className="text-[10.5px] font-mono text-muted-foreground">{u.id}</div>
                     </div>
                   </div>
                 </TableCell>
@@ -142,13 +141,13 @@ export default function UsersPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs gap-1"
+                        className="gap-1"
                         onClick={() => onImpersonate(u.id)}
                       >
                         <UserCog className="h-3.5 w-3.5" />{t.operateAsAccount}
                       </Button>
                     )}
-                    <Button variant="ghost" size="sm" className="h-7 text-xs">{t.edit}</Button>
+                    <Button variant="ghost" size="sm">{t.edit}</Button>
                   </div>
                 </TableCell>
               </TableRow>

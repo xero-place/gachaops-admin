@@ -102,7 +102,7 @@ export default function ProductsPage() {
                     </div>
                     <div>
                       <div className="text-sm font-medium">{p.name}</div>
-                      <div className="text-[10.5px] font-mono text-muted-foreground">{p.id}</div>
+                      <div className="text-xs text-muted-foreground">{p.id}</div>
                     </div>
                   </div>
                 </TableCell>
@@ -112,7 +112,7 @@ export default function ProductsPage() {
                   {p.active ? <Badge variant="ok">{t.onSale}</Badge> : <Badge variant="muted">{t.stopped}</Badge>}
                 </TableCell>
                 <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" className="h-7 text-xs">{t.edit}</Button>
+                  <Button variant="ghost" size="sm">{t.edit}</Button>
                 </TableCell>
               </TableRow>
             ))}

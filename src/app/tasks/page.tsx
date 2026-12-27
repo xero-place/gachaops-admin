@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -89,23 +89,21 @@ export default function TasksPage() {
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder={t.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-8 text-xs"
+              className="pl-8"
             />
           </div>
           <div className="ml-auto" />
           <Button size="sm" className="gap-1.5">
             <Plus className="h-3.5 w-3.5" />{t.newTask}
           </Button>
-        </CardContent>
-      </Card>
+</div>
 
       <Card>
         <Table>
@@ -128,7 +126,6 @@ export default function TasksPage() {
                   <TableCell>
                     <Link href={`/tasks/${t.id}`} className="hover:underline">
                       <div className="text-sm">{t.name}</div>
-                      <div className="text-[10.5px] font-mono text-muted-foreground">{t.id}</div>
                     </Link>
                   </TableCell>
                   <TableCell className="text-xs">
@@ -136,7 +133,7 @@ export default function TasksPage() {
                       <Activity className="h-3 w-3 text-muted-foreground" />
                       {t.payload_ref_name}
                     </div>
-                    <div className="text-[10px] text-muted-foreground mt-0.5 uppercase">{t.payload_type}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5 uppercase">{t.payload_type}</div>
                   </TableCell>
                   <TableCell><TaskStatusBadge status={t.status} /></TableCell>
                   <TableCell>
@@ -144,13 +141,13 @@ export default function TasksPage() {
                       <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
                         <div className={`h-full ${t.failed > 0 && t.status !== 'distributing' ? 'bg-warn' : 'bg-primary'}`} style={{ width: `${progress}%` }} />
                       </div>
-                      <span className="text-[11px] tabular-nums text-muted-foreground w-20 text-right">
-                        {t.succeeded + t.failed}/{t.total}
+                      <span className="text-xs tabular-nums text-muted-foreground w-20 text-right">
+                        {(t.succeeded + t.failed).toLocaleString('ja-JP')} / {t.total.toLocaleString('ja-JP')}
                       </span>
                     </div>
                     {(t.failed > 0 || t.in_progress > 0) && (
-                      <div className="flex gap-2 mt-1 text-[10px]">
-                        {t.in_progress > 0 && <span className="text-blue-400">⇄ {t.in_progress}</span>}
+                      <div className="flex gap-2 mt-1 text-xs">
+                        {t.in_progress > 0 && <span className="text-foreground">⇄ {t.in_progress}</span>}
                         {t.failed > 0 && <span className="text-destructive">✕ {t.failed}</span>}
                         {t.pending > 0 && <span className="text-muted-foreground">… {t.pending}</span>}
                       </div>

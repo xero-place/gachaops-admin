@@ -23,9 +23,9 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-11 px-5',
-        sm: 'h-11 px-4',
-        lg: 'h-12 px-7 text-base',
+        default: 'h-11 px-5 sm:h-10 sm:px-4',
+        sm: 'h-11 px-4 sm:h-9 sm:px-3.5',
+        lg: 'h-12 px-7 text-base sm:h-11',
         icon: 'h-11 w-11',
       },
     },

@@ -1,5 +1,6 @@
 // S262: ログイン不要ページ（登録リンク・メンバー登録）の外枠。サイドバーやログイン確認は通さない。
 import { cn } from '@/lib/utils';
+import { tr } from '@/i18n/tr';
 
 export function PublicFrame({ children }: { children: React.ReactNode }) {
   return (
@@ -10,7 +11,7 @@ export function PublicFrame({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <p className="text-center text-xs text-muted-foreground">
-        ご不明な点は gtchax@xeroplace.jp までお問い合わせください。
+        {tr('ご不明な点は gtchax@xeroplace.jp までお問い合わせください。')}
       </p>
     </div>
   );
@@ -81,7 +82,7 @@ export function Notice({
   );
 }
 
-export function DoneMark({ label = '完了' }: { label?: string }) {
+export function DoneMark({ label = tr('完了') }: { label?: string }) {
   return (
     <svg
       width="44"

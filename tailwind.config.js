@@ -58,6 +58,13 @@ module.exports = {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
+      fontSize: {
+        xs: ['12px', '18px'],
+        sm: ['var(--text-sm)', '1.6'],
+        base: ['var(--text-base)', '1.6'],
+        lg: ['17px', '1.5'],
+        xl: ['19px', '1.4'],
+      },
       // S262: 指定フォントを先頭に固定（中華フォントへのフォールバックを防ぐ）
       fontFamily: {
         sans: [

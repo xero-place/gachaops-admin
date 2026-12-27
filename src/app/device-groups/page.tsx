@@ -1,6 +1,7 @@
 'use client';
 
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -16,7 +17,7 @@ function apiMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.problem.detail || e.problem.title || fallback;
   return e instanceof Error && e.message ? e.message : fallback;
 }
-import { Loader2, Plus, AlertTriangle, Play, Volume2, Film, Save, Shuffle, PowerOff, Package } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Loader2, Package, Play, Plus, PowerOff, Save, Search, Shuffle, Sparkles, Volume2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -27,6 +28,7 @@ import { deviceGroupsDict } from '@/i18n/ns/deviceGroups';
 import { GroupPayDone } from './GroupPayDone';
 import { GroupScreenExtras } from './GroupScreenExtras';
 import { MachinePicker } from './MachinePicker';
+import { tr } from '@/i18n/tr';
 
 type GroupMember = { device_id: string; is_master: boolean };
 
@@ -45,7 +47,7 @@ type DeviceGroup = {
 };
 
 type DeviceLite = {
-  id: string; name?: string; status?: string; customer_id?: string; current_program_name?: string | null; volume?: number;
+  id: string; name?: string; status?: string; customer_id?: string; current_program_id?: string | null; current_program_name?: string | null; volume?: number;
   effect_on?: boolean; effect_names?: string[] | null; effect_name?: string | null;  // S416: 台の一覧が返す演出の名前
   qr_enabled?: boolean;  // S425b
 };
@@ -57,10 +59,10 @@ type VideoWall = { id: string; name: string; rows: number; cols: number; bezel?:
 // S289: ベゼル補正の固定値（実機: 横27cm×縦33cm、隙間 横15cm/縦35cm、タイル1024×1280）
 const BEZEL_X_PX = Math.round(15 / 27 * 1024);  // ≒569
 const BEZEL_Y_PX = Math.round(35 / 33 * 1280);  // ≒1358
-type ProgramLite = { id: string; name: string; published?: boolean; has_media?: boolean; processing?: boolean };  // S145: 箸休めセレクタ用
+type ProgramLite = { id: string; name: string; scene_previews?: { thumbnail_url: string | null }[]; published?: boolean; has_media?: boolean; processing?: boolean };  // S145: 箸休めセレクタ用
 // ★S272: 流せない映像（作成中・中身が空・準備中）は箸休めに選べないようにする
 const unplayable = (p: ProgramLite): string | null =>
-  p.published === false ? '作成中' : p.has_media === false ? '映像が入っていません' : p.processing ? '準備中' : null;
+  p.published === false ? tr('作成中') : p.has_media === false ? tr('映像が入っていません') : p.processing ? tr('準備中') : null;
 
 export default function DeviceGroupsPage() {
   const t = usePageT(deviceGroupsDict);
@@ -71,6 +73,9 @@ export default function DeviceGroupsPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<DeviceGroup | null>(null);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [custFilter, setCustFilter] = useState('all');
   const [deleting, setDeleting] = useState<DeviceGroup | null>(null);
   // S414: グループの音量をまとめて変えられるのは、1台ずつ変えられる人（担当者以上）と同じ
   const me = useCurrentUser();
@@ -181,6 +186,7 @@ export default function DeviceGroupsPage() {
           .catch(() => undefined);  // 読めないときは行を出さない
       } catch (e) {
         console.error('[device-groups] fetch failed:', e);
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -198,22 +204,23 @@ export default function DeviceGroupsPage() {
     );
   }
 
+  if (failed) return <AppShell title={t.title}><LoadFailed /></AppShell>;
+
   const roots = deviceGroups.filter((g) => g.parent_id === null);
   const childrenOf = (id: string) => deviceGroups.filter((g) => g.parent_id === id);
 
-  // 新しく作ったグループが上、いちばん古いグループが下。同じお客様が続く間は、1 つの見出しにまとめる。
+  // 新しく作ったグループが上、いちばん古いグループが下
   const custName = (id?: string) => customers.find((c) => c.id === id)?.name ?? t.custUnset;
   roots.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
-  const custKeys = new Set(roots.map((r) => r.customer_id ?? '__none__'));
-  const blocks: { cust: string; groups: DeviceGroup[] }[] = [];
-  for (const r of roots) {
-    const key = r.customer_id ?? '__none__';
-    const last = blocks[blocks.length - 1];
-    if (last?.cust === key) last.groups.push(r);
-    else blocks.push({ cust: key, groups: [r] });
-  }
-  // 顧客が1件だけ（顧客アカウントでの閲覧など）のときは冗長なので見出しを出さない。
-  const showCustomerHeader = custKeys.size > 1;
+  // 顧客が1件だけ（顧客アカウントでの閲覧など）のときは、顧客の名前も絞り込みも出さない
+  const custIds = Array.from(new Set(roots.map((r) => r.customer_id ?? '')));
+  const manyCustomers = custIds.length > 1;
+  const word = search.trim().toLowerCase();
+  const hit = (g: DeviceGroup): boolean =>
+    g.name.toLowerCase().includes(word)
+    || g.members.some((m) => (devices.find((d) => d.id === m.device_id)?.name ?? '').toLowerCase() === word)
+    || childrenOf(g.id).some(hit);
+  const shownRoots = roots.filter((g) => (custFilter === 'all' || (g.customer_id ?? '') === custFilter) && (!word || hit(g)));
 
   // S262r: 同じマシンが2つ以上のグループに入っていないか（表示のみ・取得済みデータから計算）
   const groupsByDevice = new Map<string, DeviceGroup[]>();
@@ -227,19 +234,33 @@ export default function DeviceGroupsPage() {
   const dupIds = new Set(dupEntries.map(([id]) => id));
 
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.groups]}>
-      {/* S262l: 見た目のみ変更（取得・保存の処理は従来どおり） */}
-      <div className="flex w-full max-w-[1200px] flex-col gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-[720px] text-[15px] leading-relaxed text-muted-foreground">{t.hierarchyDesc}</p>
-          <Button onClick={() => setCreating(true)}>
-            <Plus />{t.newGroup}
-          </Button>
-        </div>
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.groups]}
+      actions={<Button className="max-sm:h-10 max-sm:px-3" onClick={() => setCreating(true)}><Plus /><span className="max-[359px]:sr-only">{t.newGroup}</span></Button>}
+    >
+      <div className="flex flex-col gap-4">
+        {(roots.length > 5 || manyCustomers) && (
+          <div className="flex flex-wrap gap-2.5">
+            <div className="relative w-full sm:w-[260px]">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchPh} aria-label={t.searchPh} className="pl-9" />
+            </div>
+            {manyCustomers && (
+              <Select value={custFilter} onValueChange={setCustFilter}>
+                <SelectTrigger className="w-full sm:w-[200px]" aria-label={t.allCustomers}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t.allCustomers}</SelectItem>
+                  {custIds.filter(Boolean).map((id) => <SelectItem key={id} value={id}>{custName(id)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
 
         {dupEntries.length > 0 && (
-          <section role="alert" className="flex flex-col gap-3 rounded-card border border-warn/50 bg-warn/5 p-5">
-            <p className="text-[15px] font-bold leading-relaxed">同じマシンが複数のグループに入っています。連動再生がうまく動かない原因になります。</p>
+          <section role="alert" className="flex flex-col gap-3 rounded-card border bg-card p-5 sm:px-6">
+            <p className="text-sm font-bold leading-relaxed text-warn">{t.dupTitle}</p>
             <ul className="flex flex-col gap-2">
               {dupEntries.map(([did, gs]) => {
                 const dname = devices.find((d) => d.id === did)?.name ?? did;
@@ -247,7 +268,7 @@ export default function DeviceGroupsPage() {
                   <li key={did} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <span className="font-bold">
                       {dname}：{gs.map((g) => g.name).join('／')}
-                      {showCustomerHeader && gs[0]?.customer_id ? `（${custName(gs[0].customer_id)}）` : ''}
+                      {manyCustomers && gs[0]?.customer_id ? `（${custName(gs[0].customer_id)}）` : ''}
                     </span>
                     {gs.map((g) => (
                       <button
@@ -256,7 +277,7 @@ export default function DeviceGroupsPage() {
                         onClick={() => setEditing(g)}
                         className="text-[13px] font-bold text-foreground underline underline-offset-4 hover:text-primary"
                       >
-                        「{g.name}」を編集
+                        {t.dupEdit(g.name)}
                       </button>
                     ))}
                   </li>
@@ -276,16 +297,12 @@ export default function DeviceGroupsPage() {
             )}
           </div>
         )}
-        {blocks.map(({ cust: custKey, groups }) => (
-          <section key={groups[0].id} className="flex flex-col gap-3">
-            {showCustomerHeader && (
-              <div className="flex items-baseline gap-3 px-0.5">
-                <h2 className="text-[17px] font-bold text-foreground">{custName(custKey === '__none__' ? undefined : custKey)}</h2>
-                <span className="shrink-0 whitespace-nowrap text-[13px] text-muted-foreground">{t.groupCount(groups.length)}</span>
-              </div>
-            )}
-            <ul className="flex flex-col gap-3">
-              {groups.map((root) => (
+        {roots.length > 0 && shownRoots.length === 0 && (
+          <div className="rounded-card border bg-card px-6 py-10 text-center text-sm text-muted-foreground">{t.noMatch}</div>
+        )}
+        {shownRoots.length > 0 && (
+          <ul className="divide-y overflow-hidden rounded-card border bg-card">
+            {shownRoots.map((root) => (
                 <GroupNode
                   key={root.id}
                   group={root}
@@ -312,11 +329,12 @@ export default function DeviceGroupsPage() {
                   screenOn={screenOn}
                   screenExcluded={screenExcluded}
                   onScreenChanged={reloadScreen}
+                  custName={manyCustomers ? custName(root.customer_id) : null}
+                  startOpen={roots.length <= 2}
                 />
-              ))}
-            </ul>
-          </section>
-        ))}
+            ))}
+          </ul>
+        )}
       </div>
 
       {editing && (
@@ -351,8 +369,10 @@ export default function DeviceGroupsPage() {
 function GroupNode({
   group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
   canEffectOff, isSuper, onEffectsChanged, stocks, onStockChanged, payDoneOn, canPayDoneCustomer, onPayDoneChanged,
-  screenOn, screenExcluded, onScreenChanged,
+  screenOn, screenExcluded, onScreenChanged, custName, startOpen,
 }: {
+  custName: string | null;
+  startOpen: boolean;
   group: DeviceGroup;
   childrenList: DeviceGroup[];
   depth: number;
@@ -389,18 +409,19 @@ function GroupNode({
   }));
   const onlineCount = memberDevices.filter(({ d }) => d?.status === 'online').length;
   const offlineCount = memberDevices.length - onlineCount;
-  // S262l: 表示だけの開閉（6台以下は開いた状態、それより多いときは最初の1行だけ表示）
-  const [expanded, setExpanded] = useState(memberDevices.length <= 6);
-  const FIRST_ROW = 4;
+  const [open, setOpen] = useState(startOpen);
+  // 台が多いグループは、最初の8台だけ出す
+  const FIRST_ROW = 8;
+  const [expanded, setExpanded] = useState(memberDevices.length <= 12);
   const shown = expanded ? memberDevices : memberDevices.slice(0, FIRST_ROW);
   const masterEntry = memberDevices.find(({ m }) => m.is_master);
   const masterName = masterEntry ? (masterEntry.d?.name ?? masterEntry.m.device_id) : null;
-  const statusTone =
-    memberDevices.length === 0 || onlineCount === 0
-      ? 'text-muted-foreground'
-      : offlineCount === 0
-        ? 'text-ok'
-        : 'text-warn';
+  const vols = memberDevices.map(({ d }) => d?.volume).filter((v): v is number => typeof v === 'number');
+  const volText = vols.length === 0 ? '—' : Math.min(...vols) === Math.max(...vols) ? String(vols[0]) : t.volRange(Math.min(...vols), Math.max(...vols));
+  const effs = Array.from(new Set(memberDevices.filter(({ d }) => d).map(({ d }) => effectLabel(d as DeviceLite, t))));
+  const effText = effs.length === 0 ? '—' : effs.length === 1 ? effs[0] : t.effMixed;
+  const thumbOf = (d?: DeviceLite) =>
+    programs.find((p) => p.id === d?.current_program_id)?.scene_previews?.find((x) => x.thumbnail_url)?.thumbnail_url ?? null;
   const restLabel = group.rest_program_id ? restName : t.restNone;
   // S414: 店舗が限られた人は、その店舗の台（台の一覧に出ている台）だけが変わる。
   //   それ以外の人はグループの全台が変わる（台の一覧は200台までなので、一覧に無い台も数える）。
@@ -420,36 +441,34 @@ function GroupNode({
 
   return (
     <li>
-      {/* S262l: 1グループ=1枚の白いカード。名前 → 種類 → つなぎの映像 → マシン の順に読める。 */}
-      <div className="rounded-card border bg-card">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 pb-3 pt-5 sm:px-[22px]">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h3 className="break-words text-[19px] font-bold leading-snug text-foreground">{group.name}</h3>
-            <p className="text-sm text-foreground/80">
-              {group.linked ? t.typeLinked(memberDevices.length, masterName) : t.typePlain(memberDevices.length)}
-              {childrenList.length > 0 && <span className="ml-2 text-muted-foreground">・{t.subGroups(childrenList.length)}</span>}
-            </p>
-            <p className="text-[13px] text-muted-foreground">{t.restLine(restLabel)}</p>
+      <div className="relative flex items-center gap-3 px-4 py-4 transition-colors hover:bg-accent/50 sm:gap-5 sm:px-6">
+        <button type="button" aria-expanded={open} aria-label={group.name} onClick={() => setOpen((v) => !v)} className="absolute inset-0 focus-visible:outline-offset-[-2px]" />
+        <div className="grid min-w-0 flex-1 items-center gap-x-5 gap-y-1.5 lg:grid-cols-[minmax(0,1.5fr)_90px_100px_110px_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-bold leading-snug [overflow-wrap:anywhere]">{group.name}</h3>
+            {(custName || childrenList.length > 0) && (
+              <p className="text-xs text-muted-foreground">{[custName, childrenList.length > 0 ? t.subGroups(childrenList.length) : null].filter(Boolean).join(' ・ ')}</p>
+            )}
           </div>
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            {memberDevices.length > 0 && (
-              <span className={`text-sm font-bold tabular-nums ${statusTone}`}>{t.statusLine(onlineCount, offlineCount)}</span>
-            )}
-            {canEdit && (
-              <div className="flex items-center gap-1">
-                <Button variant="outline" onClick={() => onEdit(group)}>{t.edit}</Button>
-                <button
-                  type="button"
-                  className="min-h-[44px] rounded-[10px] px-3 text-sm text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
-                  onClick={() => onDelete(group)}
-                >
-                  {t.delete}
-                </button>
-              </div>
-            )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] lg:contents">
+            <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${memberDevices.length === 0 ? 'bg-muted-foreground/40' : offlineCount === 0 ? 'bg-ok' : 'border-2 border-destructive'}`} aria-hidden="true" />
+              <span><b className={offlineCount > 0 ? 'text-destructive' : ''}>{onlineCount.toLocaleString('ja-JP')}</b> / {t.unitCount(memberDevices.length)}</span>
+              <span className="sr-only">{t.statusLine(onlineCount, offlineCount)}</span>
+            </span>
+            <span className={group.linked ? '' : 'text-muted-foreground'}>{group.linked ? t.playTogether : t.playApart}</span>
+            <span className="whitespace-nowrap max-sm:hidden"><span className="mr-1.5 text-xs text-muted-foreground">{t.volume}</span>{volText}</span>
+            <span className="min-w-0 truncate max-sm:hidden"><span className="mr-1.5 text-xs text-muted-foreground">{t.effect}</span>{effText}</span>
           </div>
         </div>
+        {canEdit && <Button variant="outline" size="sm" className="relative" onClick={() => onEdit(group)}>{t.edit}</Button>}
+        <ChevronDown className={`h-[18px] w-[18px] shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </div>
 
+      {open && (
+      <div className="px-4 pb-6 sm:px-6">
+        <div className="grid items-start gap-x-12 border-b lg:grid-cols-2">
+        <div>
         {canVolume && volumeCount > 0 && (
           <GroupVolume
             groupId={group.id}
@@ -483,6 +502,8 @@ function GroupNode({
           />
         )}
 
+        </div>
+        <div>
         {canVolume && qrIds.length > 0 && (
           <GroupPayDone
             groupId={group.id}
@@ -519,68 +540,61 @@ function GroupNode({
           />
         )}
 
-        <div className="border-t px-5 py-4 sm:px-[22px]">
-          {memberDevices.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-2">
-                {shown.map(({ m, d }) => {
-                  const online = d?.status === 'online';
-                  return (
-                    <li key={m.device_id}>
-                      <Link
-                        href={`/devices/${encodeURIComponent(m.device_id)}`}
-                        className="flex h-full flex-col gap-1 rounded-[10px] border bg-secondary px-3.5 py-3 transition-colors hover:bg-accent"
-                      >
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 truncate text-[15px] font-bold text-foreground">{d?.name ?? m.device_id}</span>
-                          {m.is_master && <span className="shrink-0 text-[12px] text-muted-foreground">{t.master}</span>}
-                        </span>
-                        {dupIds.has(m.device_id) && <span className="text-[12px] font-bold text-warn">複数のグループ</span>}
-                        <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-ok' : 'bg-muted-foreground/40'}`} aria-hidden="true" />
-                          {online ? t.online : t.offline}
-                        </span>
-                        {online && d?.current_program_name && (
-                          <span className="truncate text-[12px] text-muted-foreground">{t.playing(d.current_program_name)}</span>
-                        )}
-                        {typeof d?.volume === 'number' && (
-                          <span className="text-[12px] tabular-nums text-muted-foreground">{t.volTile(d.volume)}</span>
-                        )}
-                        {d && (
-                          <span className="truncate text-[12px] text-muted-foreground">{t.effTile(effectLabel(d, t))}</span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-              {memberDevices.length > FIRST_ROW && memberDevices.length > 6 && (
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded((v) => !v)}
-                  className="self-start text-sm font-bold text-foreground underline-offset-4 hover:underline"
-                >
-                  {expanded ? t.showLess : t.showAll(memberDevices.length)}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-sm text-muted-foreground">{t.noDevicesRegistered}</span>
-              {canEdit && (
-                <Button variant="outline" onClick={() => onEdit(group)}>
-                  <Plus />{t.addMachines}
-                </Button>
-              )}
-            </div>
+        </div>
+        </div>
+
+        <p className="flex flex-wrap gap-x-6 gap-y-1 pt-4 text-[13px]">
+          {group.linked && masterName && <span><span className="mr-2 text-muted-foreground">{t.masterMachine}</span>{masterName}</span>}
+          <span><span className="mr-2 text-muted-foreground">{t.restVideo}</span>{restLabel}</span>
+        </p>
+
+        <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-2.5">
+          {shown.map(({ m, d }) => {
+            const online = d?.status === 'online';
+            const src = thumbOf(d);
+            return (
+              <li key={m.device_id}>
+                <Link href={`/devices/${encodeURIComponent(m.device_id)}`} className="flex h-full items-center gap-3 rounded-[10px] border p-3 transition-colors hover:border-foreground/30">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {src ? <img src={src} alt="" loading="lazy" className="h-[52px] w-[34px] shrink-0 rounded-md object-cover" /> : <span className="h-[52px] w-[34px] shrink-0 rounded-md bg-secondary" />}
+                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-2 text-sm font-bold text-foreground">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-ok' : 'border-2 border-destructive'}`} aria-hidden="true" />
+                      <span className="min-w-0 truncate">{d?.name ?? t.unknownMachine}</span>
+                      {m.is_master && <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{t.master}</span>}
+                    </span>
+                    <span className="mt-1 block truncate">{online ? (d?.current_program_name ?? '—') : <span className="text-destructive">{t.offline}</span>}</span>
+                    {d && <span className="block truncate">{typeof d.volume === 'number' && <>{t.volTile(d.volume)}　</>}{t.effTile(effectLabel(d, t))}</span>}
+                    {dupIds.has(m.device_id) && <span className="block font-bold text-warn">{t.inManyGroups}</span>}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+          {canEdit && (
+            <li>
+              <button type="button" onClick={() => onEdit(group)} className="flex h-full min-h-[60px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-input text-[13px] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground">
+                <Plus className="h-4 w-4" />{t.addMachines}
+              </button>
+            </li>
+          )}
+        </ul>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          {memberDevices.length > 12 ? (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="min-h-[44px] text-[13px] font-bold underline-offset-4 hover:underline">
+              {expanded ? t.showLess : t.showAll(memberDevices.length)}
+            </button>
+          ) : <span />}
+          {canEdit && (
+            <button type="button" onClick={() => onDelete(group)} className="min-h-[44px] text-[13px] text-muted-foreground hover:text-destructive">{t.deleteTitle}</button>
           )}
         </div>
       </div>
+      )}
 
       {/* 子グループ：左罫線で入れ子を表現 */}
       {childrenList.length > 0 && (
-        <ul className="mt-3 ml-4 flex flex-col gap-3 border-l border-border pl-4">
+        <ul className="ml-6 divide-y border-l border-t sm:ml-10">
           {childrenList.map((c) => (
             <GroupNode
               key={c.id}
@@ -608,6 +622,8 @@ function GroupNode({
               screenOn={screenOn}
               screenExcluded={screenExcluded}
               onScreenChanged={onScreenChanged}
+              custName={null}
+              startOpen={false}
             />
           ))}
         </ul>
@@ -689,12 +705,12 @@ function GroupVolume({
 
   return (
     <div className="border-t">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
-        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[64px] py-3 max-sm:gap-x-3">
+        <span className="flex min-w-[96px] items-center gap-2.5 text-[13px] font-bold text-foreground">
           <Volume2 className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
           {t.volume}
         </span>
-        <div className="order-last flex min-w-0 basis-full items-center gap-3 sm:order-none sm:flex-[1_1_220px]">
+        <div className="order-last flex min-w-0 basis-full items-center gap-3 sm:order-none sm:flex-[1_1_140px]">
           <input
             type="range"
             min={0}
@@ -710,19 +726,19 @@ function GroupVolume({
             onTouchCancel={dropDrag}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); release(); } }}
             onBlur={release}
-            className="h-7 min-w-0 flex-1 cursor-pointer accent-primary disabled:opacity-50"
+            className="h-7 min-w-0 flex-1 cursor-pointer accent-foreground disabled:opacity-50"
           />
           <span className={`shrink-0 text-right tabular-nums ${same || dragging || target !== null ? 'min-w-[2.5rem] font-bold text-foreground' : 'text-sm text-muted-foreground'}`}>
             {shown}
           </span>
         </div>
         <div className="ml-auto flex gap-2 sm:ml-0">
-          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); ask(0); }}>{t.volZero}</Button>
-          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); ask(100); }}>{t.volMax}</Button>
+          <Button variant="outline" size="sm" disabled={saving} onClick={() => { setDone(null); ask(0); }}>{t.volZero}</Button>
+          <Button variant="outline" size="sm" disabled={saving} onClick={() => { setDone(null); ask(100); }}>{t.volMax}</Button>
         </div>
       </div>
       {(done || error) && (
-        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+        <div className="pb-3 text-[13px]" role="status">
           {error ? (
             <span className="text-destructive">{error}</span>
           ) : done ? (
@@ -773,12 +789,12 @@ function GroupStock({
 }) {
   const t = usePageT(deviceGroupsDict);
   const free = stocks.filter((s) => s.free_mode).length;
-  const full = stocks.filter((s) => !s.free_mode && s.total_balls > 0 && s.remaining_balls >= s.total_balls).length;
-  const other = stocks.length - free - full;
   const parts: string[] = [];
-  if (full > 0) parts.push(t.stockFull(full));
+  const counted = stocks.filter((s) => !s.free_mode);
+  if (counted.length > 0) {
+    parts.push(t.stockLeft(counted.reduce((n, s) => n + s.remaining_balls, 0), counted.reduce((n, s) => n + s.total_balls, 0)));
+  }
   if (free > 0) parts.push(t.stockFree(free));
-  if (other > 0) parts.push(t.stockOther(other));
   const [target, setTarget] = useState<'full' | 'free' | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<GroupStockResult & { mode: 'full' | 'free' } | null>(null);
@@ -803,12 +819,12 @@ function GroupStock({
 
   return (
     <div className="border-t">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
-        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[64px] py-3 max-sm:gap-x-3">
+        <span className="flex min-w-[96px] items-center gap-2.5 text-[13px] font-bold text-foreground">
           <Package className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
           {t.stock}
         </span>
-        <span className="min-w-0 flex-[1_1_160px] text-sm text-foreground">
+        <span className="min-w-0 flex-[1_1_60px] text-[13px] text-foreground">
           {parts.length > 0 && (
             <>
               {parts[0]}
@@ -817,12 +833,12 @@ function GroupStock({
           )}
         </span>
         <div className="ml-auto flex flex-wrap gap-2 sm:ml-0">
-          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); setError(null); setTarget('full'); }}>{t.stockMakeFull}</Button>
-          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => { setDone(null); setError(null); setTarget('free'); }}>{t.stockMakeFree}</Button>
+          <Button variant="outline" size="sm" disabled={saving} onClick={() => { setDone(null); setError(null); setTarget('full'); }}>{t.stockMakeFull}</Button>
+          <Button variant="outline" size="sm" disabled={saving} onClick={() => { setDone(null); setError(null); setTarget('free'); }}>{t.stockMakeFree}</Button>
         </div>
       </div>
       {(done || error) && (
-        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+        <div className="pb-3 text-[13px]" role="status">
           {error ? (
             <span className="text-destructive">{error}</span>
           ) : done ? (
@@ -971,18 +987,18 @@ function GroupEffects({
 
   return (
     <div className="border-t">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
-        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
-          <Film className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[64px] py-3 max-sm:gap-x-3">
+        <span className="flex min-w-[96px] items-center gap-2.5 text-[13px] font-bold text-foreground">
+          <Sparkles className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
           {t.effect}
         </span>
-        <span className={`min-w-0 flex-[1_1_160px] truncate text-sm ${uniq.length === 1 ? 'text-foreground' : 'text-muted-foreground'}`}>
+        <span className={`min-w-0 flex-[1_1_60px] truncate text-[13px] ${uniq.length === 1 ? 'text-foreground' : 'text-muted-foreground'}`}>
           {current}
         </span>
-        <Button variant="outline" className="ml-auto min-h-[40px] px-3.5 sm:ml-0" onClick={() => void openDialog()}>{t.effChange}</Button>
+        <Button variant="outline" size="sm" className="ml-auto sm:ml-0" onClick={() => void openDialog()}>{t.change}</Button>
       </div>
       {(done || error) && (
-        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+        <div className="pb-3 text-[13px]" role="status">
           {error ? (
             <span className="text-destructive">{error}</span>
           ) : done ? (
@@ -1374,7 +1390,7 @@ function EditGroupDialog({
                 <option value="">{t.useDefaultRest}</option>
                 {programs.map((p) => (
                   <option key={p.id} value={p.id} disabled={!!unplayable(p) && p.id !== restProgramId}>
-                    {unplayable(p) ? `${p.name}（${unplayable(p)}・選べません）` : p.name}
+                    {unplayable(p) ? tr('{0}（{1}・選べません）', p.name, unplayable(p)) : p.name}
                   </option>
                 ))}
               </select>
@@ -1678,7 +1694,7 @@ function DeleteGroupDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="text-sm flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-red-500" />
+            <AlertTriangle className="h-4 w-4 text-destructive" />
             {t.deleteTitle}
           </DialogTitle>
           <DialogDescription className="text-xs">
@@ -1692,8 +1708,8 @@ function DeleteGroupDialog({
           </p>
 
           {hasContent && (
-            <div className="rounded-md border border-red-500/30 bg-red-500/5 px-3 py-2.5 space-y-1">
-              <p className="text-xs font-medium text-red-500 flex items-center gap-1.5">
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 space-y-1">
+              <p className="text-xs font-medium text-destructive flex items-center gap-1.5">
                 <AlertTriangle className="h-3 w-3" />
                 {t.containsFollowing}
               </p>
@@ -1701,20 +1717,20 @@ function DeleteGroupDialog({
                 {hasMembers && <li>{t.memberCount(group.device_count)}</li>}
                 {hasChildren && <li>{t.childCount(group.child_group_count)}</li>}
               </ul>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {t.deleteWarn}
               </p>
             </div>
           )}
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
 
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={onClose} disabled={deleting}>{t.cancel}</Button>
           <Button
             size="sm"
-            className="bg-red-600 hover:bg-red-700 text-white"
+            className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
             onClick={handleDelete}
             disabled={deleting}
           >

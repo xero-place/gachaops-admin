@@ -26,6 +26,7 @@ import {
   type Member,
   type PendingMemberInvite,
 } from '@/lib/signup-admin';
+import { tr } from '@/i18n/tr';
 
 const GRANTABLE_ROLES = ['lv3_operator', 'lv4_viewer', 'lv2_admin'] as const;
 const DEFAULT_ROLE = 'lv3_operator';
@@ -87,11 +88,11 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
   }, [load]);
 
   const revoke = async (inv: PendingMemberInvite) => {
-    if (!window.confirm(`${inv.email} への招待を取り消します。届いたメールのリンクは使えなくなります。よろしいですか？`)) return;
+    if (!window.confirm(tr('{0} への招待を取り消します。届いたメールのリンクは使えなくなります。よろしいですか？', inv.email))) return;
     setRevoking(inv.id);
     try {
       await membersApi.revoke(inv.id, target);
-      setNotice(`${inv.email} への招待を取り消しました。`);
+      setNotice(tr('{0} への招待を取り消しました。', inv.email));
       load();
     } catch (e) {
       window.alert(friendlyError(e, 'revoke'));
@@ -104,21 +105,21 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
     <section id="members" className="flex scroll-mt-24 flex-col gap-4 rounded-card border bg-card p-5 sm:p-[22px]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[17px] font-bold">メンバー</h2>
+          <h2 className="text-[17px] font-bold">{tr('メンバー')}</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-            一緒に管理画面を使う人を追加できます。招待した人にはメールが届き、本人がパスワードを決めるとすぐに使えるようになります。
+            {tr('一緒に管理画面を使う人を追加できます。招待した人にはメールが届き、本人がパスワードを決めるとすぐに使えるようになります。')}
           </p>
         </div>
         <Button onClick={() => setInviteOpen(true)} disabled={!canLoad}>
           <UserPlus />
-          メンバーを追加する
+          {tr('メンバーを追加する')}
         </Button>
       </div>
 
       {isStaff && (
         <div className="flex flex-col gap-1.5 sm:max-w-[420px]">
           <label htmlFor="members-customer" className="text-sm font-bold">
-            顧客を選ぶ
+            {tr('顧客を選ぶ')}
           </label>
           <select
             id="members-customer"
@@ -126,7 +127,7 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
             onChange={(e) => setCustomerId(e.target.value)}
             className="h-11 rounded-[10px] border border-input bg-card px-3 text-[15px]"
           >
-            <option value="">選んでください</option>
+            <option value="">{tr('選んでください')}</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -145,7 +146,7 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
       {!canLoad ? null : loading && members.length === 0 ? (
         <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          読み込んでいます…
+          {tr('読み込んでいます…')}
         </div>
       ) : error ? (
         <div className="flex flex-col items-start gap-3">
@@ -153,14 +154,14 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
             {error}
           </div>
           <Button variant="outline" onClick={load}>
-            もう一度読み込む
+            {tr('もう一度読み込む')}
           </Button>
         </div>
       ) : (
         <>
           <ul className="flex flex-col divide-y rounded-[10px] border">
             {members.length === 0 ? (
-              <li className="p-4 text-sm text-muted-foreground">メンバーはまだいません。</li>
+              <li className="p-4 text-sm text-muted-foreground">{tr('メンバーはまだいません。')}</li>
             ) : (
               members.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5">
@@ -170,7 +171,7 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
                   </div>
                   <div className="flex flex-col items-end gap-0.5 text-[13px] text-muted-foreground">
                     <span className="font-bold text-foreground">{roleLabel(m.role)}</span>
-                    <span>最後のログイン {m.last_login_at ? fmtDateTime(m.last_login_at) : 'まだありません'}</span>
+                    <span>{tr('最後のログイン {0}', m.last_login_at ? fmtDateTime(m.last_login_at) : tr('まだありません'))}</span>
                   </div>
                 </li>
               ))
@@ -179,19 +180,19 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
 
           {pending.length > 0 && (
             <div className="flex flex-col gap-2">
-              <div className="text-sm font-bold">招待中（まだ登録していない人）</div>
+              <div className="text-sm font-bold">{tr('招待中（まだ登録していない人）')}</div>
               <ul className="flex flex-col divide-y rounded-[10px] border">
                 {pending.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className="break-all font-bold">{p.email}</span>
                       <span className="text-[13px] text-muted-foreground">
-                        {roleLabel(p.role)}・リンクの有効期限 {fmtDate(p.expires_at)}
+                        {tr('{0}・リンクの有効期限 {1}', roleLabel(p.role), fmtDate(p.expires_at))}
                       </span>
                     </div>
                     <Button variant="outline" onClick={() => revoke(p)} disabled={revoking === p.id}>
                       {revoking === p.id && <Loader2 className="animate-spin" />}
-                      招待を取り消す
+                      {tr('招待を取り消す')}
                     </Button>
                   </li>
                 ))}
@@ -207,7 +208,7 @@ export function MembersSection({ isStaff }: { isStaff: boolean }) {
           onClose={() => setInviteOpen(false)}
           onInvited={(email) => {
             setInviteOpen(false);
-            setNotice(`${email} に招待メールを送りました。7日以内にメールのリンクから登録すると、使えるようになります。`);
+            setNotice(tr('{0} に招待メールを送りました。7日以内にメールのリンクから登録すると、使えるようになります。', email));
             load();
           }}
         />
@@ -235,8 +236,8 @@ function InviteMemberDialog({
     ev.preventDefault();
     setError(null);
     const em = email.trim();
-    if (!em) return setError('メールアドレスを入力してください。');
-    if (!EMAIL_RE.test(em)) return setError('メールアドレスの形が正しくありません（例：yamada@example.co.jp）。');
+    if (!em) return setError(tr('メールアドレスを入力してください。'));
+    if (!EMAIL_RE.test(em)) return setError(tr('メールアドレスの形が正しくありません（例：yamada@example.co.jp）。'));
     setBusy(true);
     try {
       await membersApi.invite({ email: em, name: name.trim() || undefined, role }, customerId);
@@ -252,22 +253,22 @@ function InviteMemberDialog({
       <DialogContent className="max-w-xl">
         <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
           <DialogHeader>
-            <DialogTitle>メンバーを追加する</DialogTitle>
+            <DialogTitle>{tr('メンバーを追加する')}</DialogTitle>
             <DialogDescription>
-              入力したメールアドレスに招待メールが届きます。本人がメールのリンクからパスワードを決めると、すぐに使えるようになります。
+              {tr('入力したメールアドレスに招待メールが届きます。本人がメールのリンクからパスワードを決めると、すぐに使えるようになります。')}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="mem-email" className="text-sm font-bold">メールアドレス（必須）</label>
-            <Input id="mem-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="例：yamada@example.co.jp" autoFocus />
+            <label htmlFor="mem-email" className="text-sm font-bold">{tr('メールアドレス（必須）')}</label>
+            <Input id="mem-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={tr('例：yamada@example.co.jp')} autoFocus />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="mem-name" className="text-sm font-bold">お名前（任意）</label>
-            <Input id="mem-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例：山田 太郎" />
-            <div className="text-[13px] text-muted-foreground">本人が登録するときに直せます。</div>
+            <label htmlFor="mem-name" className="text-sm font-bold">{tr('お名前（任意）')}</label>
+            <Input id="mem-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr('例：山田 太郎')} />
+            <div className="text-[13px] text-muted-foreground">{tr('本人が登録するときに直せます。')}</div>
           </div>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-sm font-bold">できること</legend>
+            <legend className="mb-1.5 text-sm font-bold">{tr('できること')}</legend>
             {GRANTABLE_ROLES.map((r) => {
               const on = role === r;
               return (
@@ -301,11 +302,11 @@ function InviteMemberDialog({
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-              やめる
+              {tr('やめる')}
             </Button>
             <Button type="submit" disabled={busy}>
               {busy && <Loader2 className="animate-spin" />}
-              招待メールを送る
+              {tr('招待メールを送る')}
             </Button>
           </DialogFooter>
         </form>

@@ -64,11 +64,11 @@ import {
 
 /** tier (1-5) → 色テーマ */
 const TIER_COLOR: Record<number, string> = {
-  1: 'bg-slate-100 text-slate-700 border-slate-300',
-  2: 'bg-amber-100 text-amber-800 border-amber-300',
-  3: 'bg-zinc-200 text-zinc-700 border-zinc-400',
-  4: 'bg-yellow-100 text-yellow-800 border-yellow-400',
-  5: 'bg-gradient-to-r from-pink-100 via-yellow-100 to-cyan-100 text-purple-800 border-purple-300',
+  1: 'bg-secondary text-foreground border-border',
+  2: 'bg-secondary text-warn border-border',
+  3: 'bg-secondary text-foreground border-border',
+  4: 'bg-secondary text-warn border-border',
+  5: 'bg-gradient-to-r from-pink-100 via-yellow-100 to-cyan-100 text-foreground border-border',
 };
 
 /** DELETE /effect-packs/{id} のレスポンス形 (バックエンド EffectPackDeleteResult) */
@@ -364,7 +364,7 @@ export default function GachaEffectPacksPage() {
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-purple-500" />
+                <Sparkles className="h-5 w-5 text-foreground" />
                 {t.listTitle}
               </CardTitle>
               <div className="flex flex-wrap items-center gap-2">
@@ -395,19 +395,19 @@ export default function GachaEffectPacksPage() {
 
             {/* エラー/成功メッセージ */}
             {error && (
-              <div className="mb-3 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+              <div className="mb-3 p-3 rounded bg-destructive/5 border border-destructive/30 text-destructive text-sm flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <div className="flex-1">{error}</div>
                 <button
                   onClick={() => setError(null)}
-                  className="text-red-500 hover:text-red-700"
+                  className="text-destructive hover:text-destructive"
                 >
                   ×
                 </button>
               </div>
             )}
             {successMsg && (
-              <div className="mb-3 p-3 rounded bg-green-50 border border-green-200 text-green-700 text-sm flex items-center gap-2">
+              <div className="mb-3 p-3 rounded bg-ok/5 border border-border text-ok text-sm flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" />
                 {successMsg}
               </div>
@@ -485,11 +485,11 @@ export default function GachaEffectPacksPage() {
                         </td>
                         <td className="px-3 py-2 text-center">
                           {pack.is_active ? (
-                            <Badge variant="outline" className="bg-green-50 text-green-700 border-green-300">
+                            <Badge variant="outline" className="bg-ok/5 text-ok border-border">
                               {t.active}
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="bg-slate-100 text-slate-500">
+                            <Badge variant="outline" className="bg-secondary text-muted-foreground">
                               {t.inactive}
                             </Badge>
                           )}
@@ -521,7 +521,7 @@ export default function GachaEffectPacksPage() {
                             }
                             className={
                               deletable
-                                ? 'text-red-600 hover:text-red-700 hover:bg-red-50'
+                                ? 'text-destructive hover:text-destructive hover:bg-destructive/5'
                                 : ''
                             }
                           >
@@ -625,7 +625,7 @@ export default function GachaEffectPacksPage() {
                 placeholder={t.codePlaceholder}
                 maxLength={80}
               />
-              <p className="text-[11px] text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 {t.codeNote}
               </p>
             </div>
@@ -687,7 +687,7 @@ export default function GachaEffectPacksPage() {
                     </option>
                   ))}
               </select>
-              <p className="text-[11px] text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 {t.assetNote}
               </p>
             </div>
@@ -735,7 +735,7 @@ export default function GachaEffectPacksPage() {
           {deleteBlockedInfo ? (
             // ── 参照ありでブロックされた → force 確認 ──
             <div className="space-y-3">
-              <div className="p-3 rounded bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+              <div className="p-3 rounded bg-secondary border border-border text-warn text-sm">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                   <div>
@@ -744,7 +744,7 @@ export default function GachaEffectPacksPage() {
                       <li>
                         {t.refDrawLabel}{deleteBlockedInfo.draw_order_effect_refs}{t.countUnit}
                         {deleteBlockedInfo.draw_order_effect_refs > 0 && (
-                          <span className="text-red-600 font-medium">
+                          <span className="text-destructive font-medium">
                             {t.willDeleteToo}
                           </span>
                         )}
@@ -792,7 +792,7 @@ export default function GachaEffectPacksPage() {
               <Button
                 onClick={() => handleDelete(true)}
                 disabled={deleteDeleting}
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
               >
                 {deleteDeleting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -805,7 +805,7 @@ export default function GachaEffectPacksPage() {
               <Button
                 onClick={() => handleDelete(false)}
                 disabled={deleteDeleting}
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
               >
                 {deleteDeleting ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

@@ -33,7 +33,7 @@ import { Label } from '@/components/ui/label';
 import { OrderStatusBadge } from '@/components/domain/status-badges';
 import { api } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
-import { fmtYen, fmtDate, fmtOrderAmount } from '@/lib/format';
+import { fmtDay, fmtYen, fmtDate, fmtOrderAmount } from '@/lib/format';
 import { fmtUsdCents } from '@/lib/market';
 import { Search, Receipt, RotateCcw } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
@@ -271,7 +271,7 @@ export default function OrdersPage() {
         type="button"
         onClick={() => void openPending(o)}
         aria-haspopup="dialog"
-        className="-my-1.5 py-1.5 text-xs font-medium text-amber-700 underline decoration-dotted underline-offset-4 hover:text-amber-800 dark:text-amber-400"
+        className="-my-1.5 py-1.5 text-xs font-medium text-warn underline decoration-dotted underline-offset-4 hover:text-warn"
       >
         {t.statusPending}
       </button>
@@ -281,7 +281,7 @@ export default function OrdersPage() {
     if (o.paid_at) return fmtDate(o.paid_at);
     const at = o.pay_selected_at || o.created_at;
     const label = o.pay_selected_at ? t.selectedAt : t.created;
-    return <span>{fmtDate(at)}<span className={small ? ' opacity-60' : 'ml-1 text-[10px] opacity-60'}>{small ? ` ${label}` : label}</span></span>;
+    return <span>{fmtDate(at)}<span className={small ? ' opacity-60' : 'ml-1 text-xs opacity-60'}>{small ? ` ${label}` : label}</span></span>;
   };
 
   const totals = useMemo(() => {
@@ -347,46 +347,44 @@ export default function OrdersPage() {
         </div>
       )}
       {/* ★S358 期間 */}
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground mr-1">{t.periodLabel}</span>
-          <Input type="date" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} className="h-8 w-[150px] text-xs" />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs text-muted-foreground max-sm:hidden">{t.periodLabel}</span>
+          <Input type="date" value={periodFrom} onChange={(e) => setPeriodFrom(e.target.value)} className="h-8 w-[168px] text-xs" />
           <span className="text-xs text-muted-foreground">〜</span>
-          <Input type="date" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} className="h-8 w-[150px] text-xs" />
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { const r = monthRange(0); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.thisMonth}</Button>
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { const r = monthRange(-1); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.lastMonth}</Button>
+          <Input type="date" value={periodTo} onChange={(e) => setPeriodTo(e.target.value)} className="h-8 w-[168px] text-xs" />
+          <Button variant="outline" size="sm" onClick={() => { const r = monthRange(0); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.thisMonth}</Button>
+          <Button variant="outline" size="sm" onClick={() => { const r = monthRange(-1); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.lastMonth}</Button>
           {!periodValid && <span className="text-xs text-destructive">{t.periodInvalid}</span>}
           {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-1" />}
           {loadError && <span className="text-xs text-destructive">{loadError}</span>}
-        </CardContent>
-      </Card>
+</div>
 
       {/* ★S358 弊社利益（運営のみ。このページ自体が運営専用） */}
       <Card className="mb-5">
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <div className="text-sm font-medium">{t.profitTitle}</div>
-            <div className="text-xs text-muted-foreground">{t.profitPeriod(periodFrom, periodTo)}</div>
-            <div className="ml-auto flex gap-2">
-              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setShowProfitDetail((v) => !v)}>
+        <CardContent className="p-5 sm:p-6">
+          <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="text-[15px] font-bold">{t.profitTitle}</div>
+            <div className="text-xs text-muted-foreground">{t.profitPeriod(fmtDay(periodFrom), fmtDay(periodTo))}</div>
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowProfitDetail((v) => !v)}>
                 {showProfitDetail ? t.hideByCustomer : t.showByCustomer}
               </Button>
-              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setFeeOpen(true)}>{t.feeSettings}</Button>
+              <Button variant="outline" size="sm" onClick={() => setFeeOpen(true)}>{t.feeSettings}</Button>
             </div>
           </div>
           {profitError && <div className="text-xs text-destructive mb-2">{profitError}</div>}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
             <KpiCell label={t.pGross} value={profit ? fmtYen(profit.gross_yen) : '—'}
               sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_gross_minor ?? 0) } : undefined} />
             <KpiCell label={t.pCustomerFee} value={profit ? fmtYen(profit.customer_fee_yen) : '—'}
               sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_customer_fee_minor ?? 0) } : undefined} />
             <KpiCell label={t.pPspFee(profit ? fmtPct(profit.psp_fee_pct) : '3.6%')} value={profit ? `−${fmtYen(profit.psp_fee_yen)}` : '—'}
               sub={hasUsd ? { label: t.pUsdPsp, value: `−${fmtUsdCents(profit?.usd_psp_fee_minor ?? 0)}` } : undefined} />
-            <KpiCell label={t.pProfit} value={profit ? fmtYen(profit.profit_yen) : '—'} accent="primary"
+            <KpiCell label={t.pProfit} value={profit ? fmtYen(profit.profit_yen) : '—'}
               sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_profit_minor ?? 0) } : undefined} />
           </div>
           {profit && (
-            <div className="mt-2 text-[11px] text-muted-foreground">
+            <div className="mt-5 border-t pt-3 text-xs text-muted-foreground">
               {t.profitNote(profit.order_count, fmtYen(profit.excluded_refunded_yen), profit.excluded_refunded_count,
                 fmtYen(profit.excluded_not_dispensed_yen), profit.excluded_not_dispensed_count)}
               {hasUsd && (
@@ -437,17 +435,16 @@ export default function OrdersPage() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+      <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-5 rounded-card border bg-card p-5 sm:grid-cols-4 sm:p-6">
         <KpiCell label={t.kpiShown} value={fmtNum(totals.count)} />
-        <KpiCell label={t.kpiPaid} value={fmtNum(totals.paidCount)} accent="ok" />
-        <KpiCell label={t.kpiRevenue} value={fmtYen(totals.revenue)} accent="primary"
+        <KpiCell label={t.kpiPaid} value={fmtNum(totals.paidCount)} />
+        <KpiCell label={t.kpiRevenue} value={fmtYen(totals.revenue)}
           sub={totals.revenueUsd > 0 ? { label: t.pUsd, value: fmtUsdCents(totals.revenueUsd) } : undefined} />
-        <KpiCell label={t.kpiRefunded} value={fmtNum(totals.refundedCount)} accent="warn" />
+        <KpiCell label={t.kpiRefunded} value={fmtNum(totals.refundedCount)} />
       </div>
 
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[240px] max-w-md">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[220px] max-sm:basis-full sm:max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder={t.searchPlaceholder}
@@ -457,7 +454,7 @@ export default function OrdersPage() {
             />
           </div>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[150px] h-8 text-xs">
+            <SelectTrigger className="w-[168px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -467,7 +464,7 @@ export default function OrdersPage() {
             </SelectContent>
           </Select>
           <Select value={providerFilter} onValueChange={setProviderFilter}>
-            <SelectTrigger className="w-[140px] h-8 text-xs">
+            <SelectTrigger className="w-[176px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -479,39 +476,38 @@ export default function OrdersPage() {
           <div className="ml-auto text-xs text-muted-foreground">
             {t.itemCount(shown.length, loadedCount)}
           </div>
-        </CardContent>
-      </Card>
+</div>
 
       <Card>
         <div className="md:hidden divide-y divide-border">
           {shown.map((o) => (
-            <div key={o.id} className="p-3 space-y-1.5">
+            <div key={o.id} className="space-y-2 px-5 py-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs">{o.store_name}</div>
                   {o.group_names && o.group_names.length > 0 && (
-                    <div className="text-[10px] text-muted-foreground truncate">{o.group_names.join(' / ')}</div>
+                    <div className="text-xs text-muted-foreground truncate">{o.group_names.join(' / ')}</div>
                   )}
-                  <div className="text-[10.5px] text-muted-foreground">{o.device_name}</div>
+                  <div className="text-xs text-muted-foreground">{o.device_name}</div>
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="tabular-nums text-sm font-medium">{fmtOrderAmount(o)}</div>
                   <div className="mt-1">{renderStatus(o)}</div>
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="truncate">{providerLabel(o.payment_provider, t)}{o.paypay_payment_id ? ` · ${o.paypay_payment_id}` : ''}</span>
                 <span className="shrink-0">{renderWhen(o, true)}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] text-muted-foreground truncate">{o.id}</span>
+                <span className="text-xs text-muted-foreground truncate">{o.id}</span>
                 {o.status === 'paid' && (
                   AUTO_REFUNDABLE_PROVIDERS.has((o.payment_provider || '').toLowerCase()) ? (
-                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs shrink-0" onClick={() => setRefundTarget(o)}>
+                    <Button variant="ghost" size="sm" className="gap-1 shrink-0" onClick={() => setRefundTarget(o)}>
                       <RotateCcw className="h-3 w-3" />{t.refund}
                     </Button>
                   ) : (
-                    <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs shrink-0" onClick={() => setRefundTarget(o)}>
+                    <Button variant="ghost" size="sm" className="gap-1 shrink-0" onClick={() => setRefundTarget(o)}>
                       <RotateCcw className="h-3 w-3" />{t.markRefunded}
                     </Button>
                   )
@@ -539,15 +535,15 @@ export default function OrdersPage() {
           <TableBody>
             {shown.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="font-mono text-[11px]">{o.id}</TableCell>
+                <TableCell className="text-xs">{o.id}</TableCell>
                 <TableCell>
                   <div className="text-xs">{o.store_name}</div>
                   {o.group_names && o.group_names.length > 0 && (
-                    <div className="text-[10px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {o.group_names.join(' / ')}
                     </div>
                   )}
-                  <div className="text-[10.5px] text-muted-foreground">{o.device_name}</div>
+                  <div className="text-xs text-muted-foreground">{o.device_name}</div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums text-sm font-medium">
                   {fmtOrderAmount(o)}
@@ -555,13 +551,13 @@ export default function OrdersPage() {
                 <TableCell className="text-xs">
                   <div>{providerLabel(o.payment_provider, t)}</div>
                   {o.paypay_payment_id && (
-                    <div className="font-mono text-[10px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {o.paypay_payment_id}
                     </div>
                   )}
                 </TableCell>
-                <TableCell>{renderStatus(o)}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">
+                <TableCell className="whitespace-nowrap">{renderStatus(o)}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                   {renderWhen(o)}
                 </TableCell>
                 <TableCell className="text-right">
@@ -570,7 +566,7 @@ export default function OrdersPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 gap-1 text-xs"
+                        className="gap-1"
                         onClick={() => setRefundTarget(o)}
                       >
                         <RotateCcw className="h-3 w-3" />{t.refund}
@@ -579,7 +575,7 @@ export default function OrdersPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 gap-1 text-xs"
+                        className="gap-1"
                         title={t.manualRefundTip}
                         onClick={() => setRefundTarget(o)}
                       >
@@ -621,10 +617,10 @@ export default function OrdersPage() {
           {pendingTarget && !pendingChecking && pendingTarget.status === 'pending' && (
             <div className="space-y-4">
               {pendingStale && (
-                <p className="rounded-md bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800 dark:bg-red-950/30 dark:text-red-300">{t.pendingStale}</p>
+                <p className="rounded-md bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">{t.pendingStale}</p>
               )}
               <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1">
-                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{pendingTarget.id}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right">{pendingTarget.id}</span></div>
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldMachine}</span><span className="min-w-0 text-right">{pendingTarget.device_name}</span></div>
                 <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums">{fmtOrderAmount(pendingTarget)}</span></div>
               </div>
@@ -652,7 +648,7 @@ export default function OrdersPage() {
                 )}
               </ol>
               {pendingTarget.payment_provider !== 'unset' && pendingTarget.next_paid_order_id && (
-                <div className="rounded-r-md border-l-[3px] border-green-600 bg-green-50 px-3 py-2 text-xs leading-relaxed dark:bg-green-950/30">
+                <div className="rounded-r-md border-l-[3px] border-border bg-ok/5 px-3 py-2 text-xs leading-relaxed">
                   {t.retryHint(pendingTarget.next_paid_at ? fmtDate(pendingTarget.next_paid_at) : '')}
                   <div className="mt-1">
                     <a href={`/orders?q=${encodeURIComponent(pendingTarget.next_paid_order_id)}`} className="font-medium text-[#b4472c] hover:underline">
@@ -694,10 +690,10 @@ export default function OrdersPage() {
           {refundTarget && (
             <div className="space-y-3 py-2">
               <div className="rounded-md border bg-muted/40 p-3 space-y-1 text-xs">
-                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right font-mono">{refundTarget.id}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldOrderId}</span><span className="min-w-0 break-all text-right">{refundTarget.id}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldProduct}</span><span>{refundTarget.product_name}</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">{t.fieldAmount}</span><span className="tabular-nums font-medium">{fmtOrderAmount(refundTarget)}</span></div>
-                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldPaymentId}</span><span className="min-w-0 break-all text-right font-mono text-[10px]">{refundTarget.paypay_payment_id}</span></div>
+                <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{t.fieldPaymentId}</span><span className="min-w-0 break-all text-right text-xs">{refundTarget.paypay_payment_id}</span></div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="reason">{t.reasonLabel}</Label>
@@ -829,7 +825,7 @@ function FeeSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved:
                       <TableCell className="text-xs">
                         <div>{r.customer_name || r.customer_id}</div>
                         {r.history.length > 0 && (
-                          <div className="text-[10px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {r.history.map((h) => t.feeHist(h.from_month, fmtPct(h.fee_pct))).join(' / ')}
                           </div>
                         )}
@@ -856,7 +852,7 @@ function FeeSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved:
                         />
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button size="sm" className="h-8 text-xs" disabled={!e || e.pct === '' || saving === r.customer_id} onClick={() => save(r)}>
+                        <Button size="sm" disabled={!e || e.pct === '' || saving === r.customer_id} onClick={() => save(r)}>
                           {saving === r.customer_id ? t.feeSaving : t.feeSave}
                         </Button>
                       </TableCell>
@@ -875,12 +871,11 @@ function FeeSettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved:
   );
 }
 
-function KpiCell({ label, value, accent, sub }: { label: string; value: string; accent?: 'ok' | 'warn' | 'primary'; sub?: { label: string; value: string } }) {
-  const c = accent === 'ok' ? 'text-ok' : accent === 'warn' ? 'text-warn' : accent === 'primary' ? 'text-primary' : 'text-foreground';
+function KpiCell({ label, value, sub }: { label: string; value: string; sub?: { label: string; value: string } }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
+    <div className="min-w-0">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-xl font-semibold tabular-nums mt-1 ${c}`}>{value}</div>
+      <div className="mt-1 whitespace-nowrap text-[clamp(17px,4.6vw,22px)] font-bold leading-tight tabular-nums">{value}</div>
       {sub && (
         // S409d: 円の下に小さくドル
         <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex flex-wrap items-baseline justify-between gap-x-2 text-xs">

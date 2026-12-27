@@ -6,10 +6,13 @@
  */
 import { AppShell } from '@/components/layout/app-shell';
 import { PlayWizard } from '@/components/domain/play-wizard';
+import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 export default function PlayPage() {
+  useLocale((s) => s.locale);
   return (
-    <AppShell title="マシンで映像を流す・止める" back={{ href: '/', label: 'ホームに戻る' }}>
+    <AppShell title={tr('マシンで映像を流す・止める')} back={{ href: '/', label: tr('ホームに戻る') }}>
       <PlayWizard />
     </AppShell>
   );

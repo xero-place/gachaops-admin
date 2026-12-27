@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { fmtDate } from '@/lib/format';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -16,6 +17,7 @@ import { tokenStore } from '@/lib/token-store';  // S145
 import { Loader2, Plus, Trash2, CalendarClock } from 'lucide-react';
 import { usePageT } from '@/i18n/usePageT';
 import { planSchedulesDict } from '@/i18n/ns/planSchedules';
+import { tr } from '@/i18n/tr';
 
 // 日時指定型スロット（S125）。start_at/end_at は ISO8601(+09:00)。
 type PlanSlot = {
@@ -41,8 +43,8 @@ type GroupLite = { id: string; name: string };
 type ProgramLite = { id: string; name: string; published?: boolean; has_media?: boolean; processing?: boolean };
 // ★S272: 流せない映像（作成中・中身が空・準備中）は選べないようにする
 const unplayable = (p: ProgramLite): string | null =>
-  p.published === false ? '作成中' : p.has_media === false ? '映像が入っていません' : p.processing ? '準備中' : null;
-const progLabel = (p: ProgramLite) => (unplayable(p) ? `${p.name}（${unplayable(p)}・選べません）` : p.name);
+  p.published === false ? tr('作成中') : p.has_media === false ? tr('映像が入っていません') : p.processing ? tr('準備中') : null;
+const progLabel = (p: ProgramLite) => (unplayable(p) ? tr('{0}（{1}・選べません）', p.name, unplayable(p)) : p.name);
 
 // 15分刻みの時刻リスト（00:00〜23:45・96個）
 const TIME_OPTIONS = Array.from({ length: 96 }, (_, i) => {
@@ -63,14 +65,7 @@ function toIso(date: string, time: string): string {
   return `${date}T${time}:00+09:00`;
 }
 // 表示用フォーマット（ISO → "M/D HH:MM"）
-function fmtSlot(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  } catch {
-    return iso;
-  }
-}
+const fmtSlot = (iso: string) => fmtDate(iso);
 
 export default function PlanSchedulesPage() {
   const t = usePageT(planSchedulesDict);
@@ -94,6 +89,15 @@ export default function PlanSchedulesPage() {
   const [addDate, setAddDate] = useState(ymd(TODAY));
   const [addFrom, setAddFrom] = useState('09:00');
   const [addTo, setAddTo] = useState('18:00');
+  const [failed, setFailed] = useState(false);
+  const loadedOnce = useRef(false);  // 一度読めた後の読み直しの失敗では、画面を消さない
+  const [custNames, setCustNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (tokenStore.getUser()?.role !== 'lv1_super') return;
+    api.get<{ items?: { id: string; name: string }[] } | { id: string; name: string }[]>('/customers?limit=200')
+      .then((r) => setCustNames(Object.fromEntries((Array.isArray(r) ? r : (r.items ?? [])).map((c) => [c.id, c.name]))))
+      .catch(() => undefined);
+  }, []);
   const [addProgram, setAddProgram] = useState('');
   const [addRevert, setAddRevert] = useState('');
 
@@ -110,9 +114,12 @@ export default function PlanSchedulesPage() {
       setPlanSchedules(sArr);
       setGroups(gArr);
       setPrograms(pArr);
+      loadedOnce.current = true;
+      setFailed(false);
       if (sArr.length > 0 && !selectedId) setSelectedId(sArr[0].id);
     } catch (e) {
       console.error('[plan-schedules] fetch failed:', e);
+      if (!loadedOnce.current) setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -226,42 +233,38 @@ export default function PlanSchedulesPage() {
 
   const editing = isNew || !!schedule;
 
+  if (failed) return <AppShell title={t.title}><LoadFailed /></AppShell>;
+
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.title]}
+      actions={(<Button className="max-sm:h-10 max-sm:px-3" onClick={startNew}><Plus />{t.newBtn}</Button>)}
+    >
       <div className="flex items-center gap-2 mb-4">
         <Select value={selectedId} onValueChange={(v) => { setIsNew(false); setSelectedId(v); }}>
-          <SelectTrigger className="w-[280px] h-9 text-xs">
+          <SelectTrigger className="w-full sm:w-[340px]">
             <SelectValue placeholder={t.selectSchedule} />
           </SelectTrigger>
           <SelectContent>
             {planSchedules.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {p.name} {p.active ? t.activeSuffix : t.inactiveSuffix}
-                {isSuperAdmin && p.customer_id ? ` [${p.customer_id}]` : ''}
+                {isSuperAdmin && custNames[p.customer_id ?? ''] ? `　${custNames[p.customer_id ?? '']}` : ''}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        {!isNew && schedule?.active && <Badge variant="ok">{t.active}</Badge>}
-        <div className="ml-auto">
-          <Button size="sm" className="gap-1.5" onClick={startNew}>
-            <Plus className="h-3.5 w-3.5" />{t.newBtn}
-          </Button>
-        </div>
       </div>
-
-      <p className="text-xs text-muted-foreground mb-4">
-        {t.intro}
-      </p>
 
       {editing && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">{isNew ? t.newSchedule : schedule?.name}</CardTitle>
+            <CardTitle>{isNew ? t.newSchedule : schedule?.name}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* 基本情報 */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-xs">{t.name}</Label>
                 <Input value={draftName} onChange={(e) => setDraftName(e.target.value)}
@@ -294,12 +297,12 @@ export default function PlanSchedulesPage() {
               ) : (
                 <div className="space-y-1">
                   {draftSlots.map((s, i) => (
-                    <div key={i} className="flex items-center gap-3 rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm">
+                    <div key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[10px] border px-4 py-3 text-sm">
                       <CalendarClock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      <span className="tabular-nums">{fmtSlot(s.start_at)}{t.slotRange}{fmtSlot(s.end_at)}</span>
+                      <span className="tabular-nums max-sm:basis-[80%]"><span className="whitespace-nowrap">{fmtSlot(s.start_at)}</span>{t.slotRange}<span className="whitespace-nowrap">{fmtSlot(s.end_at)}</span></span>
                       <span className="text-muted-foreground">{s.program_name || s.program_id}</span>
                       {s.revert_program_id && (
-                        <span className="text-[10px] text-muted-foreground">{t.revertNote(s.revert_program_name || s.revert_program_id)}</span>
+                        <span className="text-xs text-muted-foreground">{t.revertNote(s.revert_program_name || s.revert_program_id)}</span>
                       )}
                       <button className="ml-auto text-muted-foreground hover:text-destructive"
                         onClick={() => removeSlot(i)} aria-label={t.delete}>
@@ -312,11 +315,11 @@ export default function PlanSchedulesPage() {
             </div>
 
             {/* slot 追加フォーム */}
-            <div className="rounded-md border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+            <div className="rounded-md border border-border p-3 space-y-3">
               <Label className="text-xs font-medium">{t.addSlot}</Label>
-              <div className="grid gap-3 sm:grid-cols-5">
+              <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-3 xl:grid-cols-[150px_110px_110px_minmax(0,1fr)_minmax(0,1fr)]">
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">{t.date}</Label>
+                  <Label className="text-xs text-muted-foreground">{t.date}</Label>
                   <Input type="date" value={addDate} min={ymd(TODAY)} max={ymd(ONE_MONTH)}
                     onChange={(e) => setAddDate(e.target.value)}
                     onClick={(e) => {
@@ -327,7 +330,7 @@ export default function PlanSchedulesPage() {
                     }} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">{t.start}</Label>
+                  <Label className="text-xs text-muted-foreground">{t.start}</Label>
                   <Select value={addFrom} onValueChange={setAddFrom}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent className="max-h-60">
@@ -336,7 +339,7 @@ export default function PlanSchedulesPage() {
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">{t.end}</Label>
+                  <Label className="text-xs text-muted-foreground">{t.end}</Label>
                   <Select value={addTo} onValueChange={setAddTo}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent className="max-h-60">
@@ -345,7 +348,7 @@ export default function PlanSchedulesPage() {
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">{t.program}</Label>
+                  <Label className="text-xs text-muted-foreground">{t.program}</Label>
                   <Select value={addProgram || 'none'} onValueChange={(v) => setAddProgram(v === 'none' ? '' : v)}>
                     <SelectTrigger><SelectValue placeholder={t.program} /></SelectTrigger>
                     <SelectContent>
@@ -355,7 +358,7 @@ export default function PlanSchedulesPage() {
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">{t.revertProgram}</Label>
+                  <Label className="text-xs text-muted-foreground">{t.revertProgram}</Label>
                   <Select value={addRevert || 'none'} onValueChange={(v) => setAddRevert(v === 'none' ? '' : v)}>
                     <SelectTrigger><SelectValue placeholder={t.noRevert} /></SelectTrigger>
                     <SelectContent>

@@ -1,6 +1,8 @@
 // S262: 顧客の登録リンク・承認・メンバー招待まわりの API（S262_SPEC の契約どおり）。
 import { api, ApiError, type ImpersonateResponse } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';
+import { fmtDate as formatDate } from '@/lib/format';
+import { tr } from '@/i18n/tr';
 
 export interface CustomerInvite {
   id: string;
@@ -186,55 +188,55 @@ export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return formatDate(iso);
 }
 
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  return formatDate(iso, false);
 }
 
 export const ROLE_LABELS: Record<string, { label: string; desc: string }> = {
-  lv2_admin: { label: '管理者', desc: 'すべての操作ができ、メンバーの追加もできます' },
-  lv3_operator: { label: '担当者', desc: 'マシン・映像・価格などの操作ができます' },
-  lv4_viewer: { label: '見るだけ', desc: '売上やマシンの様子を見ることだけできます' },
+  lv2_admin: { get label() { return tr('管理者'); }, get desc() { return tr('すべての操作ができ、メンバーの追加もできます'); } },
+  lv3_operator: { get label() { return tr('担当者'); }, get desc() { return tr('マシン・映像・価格などの操作ができます'); } },
+  lv4_viewer: { get label() { return tr('見るだけ'); }, get desc() { return tr('売上やマシンの様子を見ることだけできます'); } },
 };
 
 export function roleLabel(role: string): string {
-  if (role === 'lv1_super') return '弊社スタッフ';
+  if (role === 'lv1_super') return tr('弊社スタッフ');
   return ROLE_LABELS[role]?.label ?? role;
 }
 
 /** ログイン後の画面で出すエラー文（やさしい日本語）。 */
 export function friendlyError(e: unknown, context: 'approve' | 'reject' | 'invite' | 'member' | 'load' | 'revoke' | 'assign' | 'prepare'): string {
   if (!(e instanceof ApiError)) {
-    return '通信できませんでした。インターネットにつながっているかを確かめて、もう一度お試しください。';
+    return tr('通信できませんでした。インターネットにつながっているかを確かめて、もう一度お試しください。');
   }
   const raw = `${e.problem?.detail ?? ''} ${e.problem?.title ?? ''}`.toLowerCase();
-  if (e.status === 403) return 'この操作をする権限がありません。';
+  if (e.status === 403) return tr('この操作をする権限がありません。');
   if (e.status === 404) {
     return context === 'load'
-      ? '見つかりませんでした。'
-      : '対象が見つかりませんでした。すでに処理されたかもしれません。画面を読み込み直してください。';
+      ? tr('見つかりませんでした。')
+      : tr('対象が見つかりませんでした。すでに処理されたかもしれません。画面を読み込み直してください。');
   }
   if (e.status === 409) {
     // ★S270: 変換中（準備中）の映像を流そうとしたとき。サーバーの案内をそのまま出す
-    if (raw.includes('準備中')) return e.problem?.detail ?? '映像を準備中です（30秒ほど）。少し待ってから、もう一度流してください。';
+    if (raw.includes('準備中')) return e.problem?.detail ?? tr('映像を準備中です（30秒ほど）。少し待ってから、もう一度流してください。');
     if (raw.includes('email') || raw.includes('duplicate') || raw.includes('taken') || raw.includes('exists')) {
-      return 'このメールアドレスはすでに登録されています。別のメールアドレスをお使いください。';
+      return tr('このメールアドレスはすでに登録されています。別のメールアドレスをお使いください。');
     }
     if (context === 'approve' || context === 'assign' || raw.includes('device_not_in_stock')) {
-      return '選んだマシンの中に、すでに別の顧客に割り当てられたもの（または同じ番号のマシン）があります。一覧を読み込み直して選び直してください。';
+      return tr('選んだマシンの中に、すでに別の顧客に割り当てられたもの（または同じ番号のマシン）があります。一覧を読み込み直して選び直してください。');
     }
-    return 'すでに処理されているか、ほかの内容とぶつかっています。画面を読み込み直してください。';
+    return tr('すでに処理されているか、ほかの内容とぶつかっています。画面を読み込み直してください。');
   }
-  if (e.status === 410) return 'このリンクや申し込みは、有効期限切れか取り消し済みです。';
+  if (e.status === 410) return tr('このリンクや申し込みは、有効期限切れか取り消し済みです。');
   if (e.status === 422 || e.status === 400) {
-    if (context === 'member' || context === 'invite') return '入力内容をご確認ください（メールアドレスの形など）。';
-    return '内容に正しくないところがあります。もう一度ご確認ください。';
+    if (context === 'member' || context === 'invite') return tr('入力内容をご確認ください（メールアドレスの形など）。');
+    return tr('内容に正しくないところがあります。もう一度ご確認ください。');
   }
-  if (e.status === 429) return '短い時間に何度も操作されました。少し待ってから、もう一度お試しください。';
-  return 'うまく処理できませんでした。時間をおいて、もう一度お試しください。';
+  if (e.status === 429) return tr('短い時間に何度も操作されました。少し待ってから、もう一度お試しください。');
+  return tr('うまく処理できませんでした。時間をおいて、もう一度お試しください。');
 }

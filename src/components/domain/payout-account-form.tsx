@@ -87,7 +87,7 @@ export function PayoutAccountForm({
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
-  const err = (k: string) => (errors[k] ? <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors[k]}</p> : null);
+  const err = (k: string) => (errors[k] ? <p className="mt-1 text-xs text-destructive">{errors[k]}</p> : null);
   const label = 'mb-1 block truncate text-xs text-muted-foreground';
 
   return (
@@ -107,7 +107,7 @@ export function PayoutAccountForm({
             autoComplete="off"
           />
           {bankHits.length > 0 && <Suggest items={bankHits} onPick={pickBank} />}
-          <p className="mt-1 text-[11px] text-muted-foreground">{t.bankHint}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t.bankHint}</p>
           {err('bank_name')}
         </div>
         <div>
@@ -134,12 +134,12 @@ export function PayoutAccountForm({
           {err('branch_code')}
         </div>
       </div>
-      {v.bank_code === '9900' && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{t.yuchoHint}</p>}
+      {v.bank_code === '9900' && <p className="rounded-md bg-secondary px-3 py-2 text-xs leading-relaxed text-warn">{t.yuchoHint}</p>}
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-2">
         <div>
           <label className={label}>{t.number}</label>
           <Input value={v.account_number} onChange={(e) => set('account_number', e.target.value.replace(/[^\d０-９]/g, '').slice(0, 7))} inputMode="numeric" autoComplete="off" />
-          <p className="mt-1 text-[11px] text-muted-foreground">{t.numberHint}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{t.numberHint}</p>
           {err('account_number')}
         </div>
         <div>
@@ -157,10 +157,10 @@ export function PayoutAccountForm({
       <div>
         <label className={label}>{t.holder}</label>
         <Input value={v.holder_kana} onChange={(e) => set('holder_kana', e.target.value)} autoComplete="off" />
-        <p className="mt-1 text-[11px] text-muted-foreground">{t.holderHint}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t.holderHint}</p>
         {err('holder_kana')}
       </div>
-      {error && <p className="text-xs text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
       <div className="flex justify-end gap-2 pt-1">
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>{t.back}</Button>
         <Button type="submit" disabled={busy}>

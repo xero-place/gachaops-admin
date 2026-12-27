@@ -24,6 +24,7 @@ export type Reservation = {
 
 // "M月D日 H:MM"（日本語）/ "M/D HH:MM"（英語）形式（予約表示用）
 import { useLocale } from '@/store/useLocale';
+import { tr } from '@/i18n/tr';
 
 export function fmtReservation(iso: string): string {
   try {
@@ -33,8 +34,8 @@ export function fmtReservation(iso: string): string {
     let en = false;
     try { en = useLocale.getState().locale === 'en'; } catch { en = false; }
     return en
-      ? `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`
-      : `${d.getMonth() + 1}月${d.getDate()}日 ${hh}:${mm}`;
+      ? `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()} ${hh}:${mm}`
+      : tr('{0}月{1}日 {2}:{3}', d.getMonth() + 1, d.getDate(), hh, mm);
   } catch {
     return iso;
   }

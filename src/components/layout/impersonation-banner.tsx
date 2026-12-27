@@ -7,6 +7,7 @@ import { UserCog, LogOut } from 'lucide-react';
 import { usePageT } from '@/i18n/usePageT';
 import { impersonationBannerDict } from '@/i18n/ns/impersonationBanner';
 import { clearPrepareMarker, preparingCustomerName } from '@/lib/signup-admin';
+import { tr } from '@/i18n/tr';
 
 /**
  * S157: shown across every authenticated page while the operator (lv1_super)
@@ -56,8 +57,8 @@ export function ImpersonationBanner() {
         <span>
           {preparing ? (
             <>
-              <span className="font-semibold">準備中：{preparing}</span>
-              <span className="ml-1">（顧客の登録前に、弊社が画面を準備しています）</span>
+              <span className="font-semibold">{tr('準備中：{0}', preparing)}</span>
+              <span className="ml-1">{tr('（顧客の登録前に、弊社が画面を準備しています）')}</span>
             </>
           ) : (
             <>{t.asPrefix}<span className="font-semibold">{name}</span>{t.asSuffix}</>

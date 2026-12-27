@@ -25,6 +25,7 @@ type Device = {
   status?: string;
 };
 import { Send, Trash2, TerminalSquare, ArrowDownLeft, ArrowUpRight, Wifi, WifiOff } from 'lucide-react';
+import { tr } from '@/i18n/tr';
 
 /**
  * WS Debug Console — local simulation of Step D protocol.
@@ -54,13 +55,13 @@ interface CommandTemplate {
 }
 
 const TEMPLATES: CommandTemplate[] = [
-  { type: 'set_volume', description: '音量を設定', payload: { volume: 70 } },
-  { type: 'set_brightness', description: '輝度を設定', payload: { brightness: 80 } },
-  { type: 'play_program', description: '指定プログラムを再生', payload: { program_id: 'prg_1' } },
-  { type: 'reboot', description: '端末を再起動', payload: {} },
-  { type: 'capture_screenshot', description: 'スクリーンショット要求', payload: {} },
-  { type: 'sync_assets', description: 'アセット同期', payload: { force: false } },
-  { type: 'ping', description: 'ハートビート', payload: {} },
+  { type: 'set_volume', get description() { return tr('音量を設定'); }, payload: { volume: 70 } },
+  { type: 'set_brightness', get description() { return tr('輝度を設定'); }, payload: { brightness: 80 } },
+  { type: 'play_program', get description() { return tr('指定プログラムを再生'); }, payload: { program_id: 'prg_1' } },
+  { type: 'reboot', get description() { return tr('端末を再起動'); }, payload: {} },
+  { type: 'capture_screenshot', get description() { return tr('スクリーンショット要求'); }, payload: {} },
+  { type: 'sync_assets', get description() { return tr('アセット同期'); }, payload: { force: false } },
+  { type: 'ping', get description() { return tr('ハートビート'); }, payload: {} },
 ];
 
 export default function WsConsolePage() {
@@ -157,18 +158,18 @@ export default function WsConsolePage() {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle className="text-sm flex items-center gap-2">
+                <CardTitle className="flex items-center gap-2">
                   <TerminalSquare className="h-3.5 w-3.5" />
                   {t.messageLog}
                   {connected && <Badge variant="ok" className="gap-1"><span className="live-dot" />{t.connected}</Badge>}
                 </CardTitle>
-                <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={clearLogs}>
+                <Button variant="ghost" size="sm" className="gap-1" onClick={clearLogs}>
                   <Trash2 className="h-3 w-3" />{t.clear}
                 </Button>
               </div>
             </CardHeader>
             <CardContent className="p-0">
-              <div ref={logRef} className="h-[480px] overflow-y-auto p-4 font-mono text-[11px] space-y-2 bg-muted/20">
+              <div ref={logRef} className="h-[480px] overflow-y-auto p-4 font-mono text-xs space-y-2 bg-muted/20">
                 {logs.length === 0 && (
                   <div className="text-center text-muted-foreground py-12 font-sans">
                     {t.noMessages}
@@ -184,7 +185,7 @@ export default function WsConsolePage() {
 
         <div className="space-y-4">
           <Card>
-            <CardHeader><CardTitle className="text-sm">{t.connection}</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{t.connection}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-2">
                 <Label className="text-xs">{t.targetDevice}</Label>
@@ -206,14 +207,14 @@ export default function WsConsolePage() {
                   <Wifi className="h-3.5 w-3.5" />{t.connectSim}
                 </Button>
               )}
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {t.simNote}
               </p>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle className="text-sm">{t.sendCommand}</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{t.sendCommand}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-2">
                 <Label className="text-xs">{t.template}</Label>
@@ -224,7 +225,7 @@ export default function WsConsolePage() {
                       <SelectItem key={tpl.type} value={tpl.type}>
                         <div>
                           <div className="text-sm">{tpl.type}</div>
-                          <div className="text-[10px] text-muted-foreground">{t.templateDesc[tpl.type] ?? tpl.description}</div>
+                          <div className="text-xs text-muted-foreground">{t.templateDesc[tpl.type] ?? tpl.description}</div>
                         </div>
                       </SelectItem>
                     ))}

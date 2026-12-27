@@ -425,6 +425,7 @@ export interface SalesStat {
   qr_revenue_yen?: number;
   cash_revenue_yen?: number;
   medal_count?: number;
+  qr_revenue_usd_minor?: number;
 }
 
 export interface DeviceStat {

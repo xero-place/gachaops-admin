@@ -1,6 +1,7 @@
 import { formatDistanceToNow } from 'date-fns';
 import { ja, enUS } from 'date-fns/locale';
 import { useLocale } from '@/store/useLocale';
+import { tr } from '@/i18n/tr';
 
 // 現在の表示言語を非リアクティブに取得（lib はフックを使えないため getState で読む）。
 function currentLocale(): 'ja' | 'en' {
@@ -30,20 +31,31 @@ const jstParts = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** 2027-01-15 → 2027年1月15日（英語は Jan 15, 2027） */
+export function fmtDay(s: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s ?? '');
+  if (!m) return s || '-';
+  return currentLocale() === 'en'
+    ? `${EN_MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`
+    : tr('{0}年{1}月{2}日', m[1], Number(m[2]), Number(m[3]));
+}
+
 export function fmtDate(s: string | null | undefined, withTime = true): string {
   if (!s) return '-';
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
   const p: Record<string, string> = {};
   for (const x of jstParts.formatToParts(d)) p[x.type] = x.value;
-  const day = `${p.year}/${p.month}/${p.day}`;
+  const day = fmtDay(`${p.year}-${p.month}-${p.day}`);
   return withTime ? `${day} ${p.hour}:${p.minute}` : day;
 }
 
 export function fmtRelative(s: string | null | undefined): string {
   if (!s) return '-';
   try {
-    return formatDistanceToNow(new Date(s), { locale: currentLocale() === 'en' ? enUS : ja, addSuffix: true });
+    return formatDistanceToNow(new Date(s), { locale: currentLocale() === 'en' ? enUS : ja, addSuffix: true }).replace(/^about /, '');
   } catch {
     return s;
   }
@@ -59,7 +71,7 @@ export function fmtBytes(bytes: number): string {
 export function fmtDuration(ms: number | null): string {
   if (ms === null) return '-';
   const s = Math.round(ms / 1000);
-  if (s < 60) return currentLocale() === 'en' ? `${s}s` : `${s}秒`;
+  if (s < 60) return currentLocale() === 'en' ? `${s}s` : tr('{0}秒', s);
   const m = Math.floor(s / 60);
   const rs = s % 60;
   return `${m}:${String(rs).padStart(2, '0')}`;

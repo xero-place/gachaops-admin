@@ -1,6 +1,6 @@
 'use client';
 
-// S262c: キャッシュレス決済をON / OFFする。
+// S262c: QR決済を入れる・切る。
 // 1. マシンを選ぶ → 2. そのマシンの画面（「価格」タブ）で切り替える。
 // 切り替えそのものは既存のマシン詳細画面の仕組みを使う（ここでは保存しない）。
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -24,6 +24,8 @@ import {
 } from '@/components/domain/wizard';
 import { api } from '@/lib/api';
 import { friendlyError } from '@/lib/signup-admin';
+import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 interface MachineRow {
   id: string;
@@ -36,8 +38,9 @@ interface MachineRow {
 }
 
 export default function QrPickPage() {
+  useLocale((s) => s.locale);
   return (
-    <AppShell title="キャッシュレス決済をON / OFFする" back={{ href: '/', label: 'ホームに戻る' }}>
+    <AppShell title={tr('QR決済を入れる・切る')} back={{ href: '/', label: tr('ホームに戻る') }}>
       <StaffOnly>
         <QrPick />
       </StaffOnly>
@@ -79,22 +82,22 @@ function QrPick() {
 
   return (
     <div className="flex w-full max-w-[960px] flex-col gap-6">
-      <Stepper labels={['マシンを選ぶ', 'マシンの画面で切り替える']} step={1} />
+      <Stepper labels={[tr('マシンを選ぶ'), tr('マシンの画面で切り替える')]} step={1} />
       <WizardCard>
         <StepTitle
-          title="どのマシンのキャッシュレス決済を切り替えますか？"
-          lead="マシンを選ぶと、そのマシンの「価格」の画面が開きます。「QRコード決済」の欄で切り替えてください（切り替えるとすぐに反映されます）。"
+          title={tr('どのマシンのキャッシュレス決済を切り替えますか？')}
+          lead={tr('マシンを選ぶと、そのマシンの「価格」の画面が開きます。「QRコード決済」の欄で切り替えてください（切り替えるとすぐに反映されます）。')}
         />
-        <SearchBox value={q} onChange={setQ} placeholder="マシンの名前・番号・顧客の名前で探す" />
+        <SearchBox value={q} onChange={setQ} placeholder={tr('マシンの名前・番号・顧客の名前で探す')} />
         {loading ? (
           <Loading />
         ) : error ? (
           <div className="flex flex-col items-start gap-3">
             <ErrorBox>{error}</ErrorBox>
-            <Button variant="outline" onClick={load}>もう一度読み込む</Button>
+            <Button variant="outline" onClick={load}>{tr('もう一度読み込む')}</Button>
           </div>
         ) : filtered.length === 0 ? (
-          <EmptyBox>{q ? `「${q}」に当てはまるマシンはありません。` : 'マシンがありません。'}</EmptyBox>
+          <EmptyBox>{q ? tr('「{0}」に当てはまるマシンはありません。', q) : tr('マシンがありません。')}</EmptyBox>
         ) : (
           <ListScroll>
             {filtered.map((m) => (
@@ -106,7 +109,7 @@ function QrPick() {
                 sub={
                   <>
                     <span className={m.qr_enabled ? 'font-bold text-foreground' : ''}>
-                      QR決済：{m.qr_enabled ? '受け付けている' : '受け付けていない'}
+                      {tr('QR決済：{0}', m.qr_enabled ? tr('受け付けている') : tr('受け付けていない'))}
                     </span>
                     {`・${m.customer_name ? m.customer_name : ''}${m.store_name ? `（${m.store_name}）` : ''}`}
                   </>
@@ -116,7 +119,7 @@ function QrPick() {
             ))}
           </ListScroll>
         )}
-        <WizardFooter onNext={open} nextLabel="このマシンの画面を開く" nextDisabled={!picked} />
+        <WizardFooter onNext={open} nextLabel={tr('このマシンの画面を開く')} nextDisabled={!picked} />
       </WizardCard>
     </div>
   );

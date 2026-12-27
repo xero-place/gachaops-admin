@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Button, type ButtonProps } from '@/components/ui/button';
+import { tr } from '@/i18n/tr';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -48,7 +49,7 @@ export function CopyButton({
       }}
     >
       {state === 'ok' && <Check />}
-      {state === 'ok' ? 'コピーしました' : state === 'fail' ? 'コピーできませんでした' : label}
+      {state === 'ok' ? tr('コピーしました') : state === 'fail' ? tr('コピーできませんでした') : label}
     </Button>
   );
 }

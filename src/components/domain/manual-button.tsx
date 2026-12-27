@@ -2,6 +2,7 @@
 import { BookOpen, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { EXTERNAL, MANUAL_URL } from '@/lib/manual-links';
+import { tr } from '@/i18n/tr';
 
 export function ManualButton({
   tone = 'light',
@@ -24,8 +25,8 @@ export function ManualButton({
       )}
     >
       <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-      WEBマニュアルを見る
-      <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60" aria-label="（新しいタブで開きます）" />
+      {tr('WEBマニュアルを見る')}
+      <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60" aria-label={tr('（新しいタブで開きます）')} />
     </a>
   );
 }

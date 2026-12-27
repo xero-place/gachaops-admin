@@ -23,22 +23,23 @@ import {
   type SignupRequest,
   type StockDevice,
 } from '@/lib/signup-admin';
+import { tr } from '@/i18n/tr';
 
 export function RequestSummary({ request }: { request: SignupRequest }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border p-[18px]">
-      <div className="text-sm font-bold">登録された内容</div>
+      <div className="text-sm font-bold">{tr('登録された内容')}</div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 text-[15px] sm:grid-cols-[140px_minmax(0,1fr)]">
-        <dt className="text-muted-foreground">会社名</dt>
+        <dt className="text-muted-foreground">{tr('会社名')}</dt>
         <dd className="font-bold">{request.company_name}</dd>
-        <dt className="text-muted-foreground">ご担当者</dt>
+        <dt className="text-muted-foreground">{tr('ご担当者')}</dt>
         <dd className="font-bold">{request.contact_name}</dd>
-        <dt className="text-muted-foreground">メールアドレス</dt>
+        <dt className="text-muted-foreground">{tr('メールアドレス')}</dt>
         <dd className="break-all font-bold">
           {request.email}
-          {request.verified_at ? '（本人確認済み）' : ''}
+          {request.verified_at ? tr('（本人確認済み）') : ''}
         </dd>
-        <dt className="text-muted-foreground">申し込み日時</dt>
+        <dt className="text-muted-foreground">{tr('申し込み日時')}</dt>
         <dd>{fmtDateTime(request.verified_at ?? request.created_at)}</dd>
       </dl>
     </div>
@@ -46,10 +47,10 @@ export function RequestSummary({ request }: { request: SignupRequest }) {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  online: 'オンライン',
-  offline: 'オフライン',
-  maintenance: 'メンテナンス中',
-  never_connected: '未接続',
+  get online() { return tr('オンライン'); },
+  get offline() { return tr('オフライン'); },
+  get maintenance() { return tr('メンテナンス中'); },
+  get never_connected() { return tr('未接続'); },
 };
 
 export function StockDevicePicker({
@@ -59,8 +60,8 @@ export function StockDevicePicker({
   onReload,
   selected,
   onChange,
-  title = 'お渡しするマシンを選ぶ',
-  description = 'まだどの顧客にも割り当てていないマシンだけを表示しています。選ばずに承認して、後から追加することもできます。',
+  title = tr('お渡しするマシンを選ぶ'),
+  description = tr('まだどの顧客にも割り当てていないマシンだけを表示しています。選ばずに承認して、後から追加することもできます。'),
   alwaysSearch = false,
 }: {
   devices: StockDevice[];
@@ -98,31 +99,31 @@ export function StockDevicePicker({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="マシンの名前や番号で探す"
+            placeholder={tr('マシンの名前や番号で探す')}
             className="pl-10"
-            aria-label="マシンを探す"
+            aria-label={tr('マシンを探す')}
           />
         </div>
       )}
       {loading ? (
         <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          マシンを読み込んでいます…
+          {tr('マシンを読み込んでいます…')}
         </div>
       ) : error ? (
         <div className="flex flex-col items-start gap-3 rounded-[10px] border border-destructive/30 bg-destructive/5 p-4 text-sm font-bold text-destructive">
           {error}
           <Button variant="outline" onClick={onReload}>
-            もう一度読み込む
+            {tr('もう一度読み込む')}
           </Button>
         </div>
       ) : devices.length === 0 ? (
         <div className="rounded-[10px] bg-secondary p-4 text-sm text-foreground/80">
-          割り当てられるマシンがいまはありません。マシンを選ばずに承認し、後から「顧客にマシンを追加する」で割り当てられます。
+          {tr('割り当てられるマシンがいまはありません。マシンを選ばずに承認し、後から「顧客にマシンを追加する」で割り当てられます。')}
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-[10px] bg-secondary p-4 text-sm text-foreground/80">
-          「{query}」に当てはまるマシンはありません。
+          {tr('「{0}」に当てはまるマシンはありません。', query)}
         </div>
       ) : (
         <div className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
@@ -151,15 +152,14 @@ export function StockDevicePicker({
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="break-words text-base font-bold">{d.name}</span>
                   <span className="break-words text-[13px] text-muted-foreground">
-                    番号 {d.serial || '—'}
-                    {d.last_heartbeat_at ? `・最終接続日 ${fmtDate(d.last_heartbeat_at)}` : ''}
+                    {tr('番号 {0}{1}', d.serial || '—', d.last_heartbeat_at ? tr('・最終接続日 {0}', fmtDate(d.last_heartbeat_at)) : '')}
                   </span>
                   <span className="text-[13px] text-foreground/70 sm:hidden">
-                    {STATUS_LABEL[d.status] ?? '未割当'}
+                    {STATUS_LABEL[d.status] ?? tr('未割当')}
                   </span>
                 </span>
                 <span className="hidden shrink-0 text-[13px] text-foreground/70 sm:inline">
-                  {STATUS_LABEL[d.status] ?? '未割当'}
+                  {STATUS_LABEL[d.status] ?? tr('未割当')}
                 </span>
               </button>
             );
@@ -167,7 +167,7 @@ export function StockDevicePicker({
         </div>
       )}
       <div className="text-sm text-foreground/80">
-        選んだマシン：<b>{selected.length}台</b>（{selectedNames.length ? selectedNames.join('、') : 'なし'}）
+        {tr('選んだマシン：')}<b>{tr('{0}台', selected.length)}</b>（{selectedNames.length ? selectedNames.join('、') : tr('なし')}）
       </div>
     </div>
   );
@@ -202,14 +202,14 @@ export function RejectDialog({
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>この申し込みをお断りしますか？</DialogTitle>
+          <DialogTitle>{tr('この申し込みをお断りしますか？')}</DialogTitle>
           <DialogDescription>
-            {request.company_name}（{request.email}）にお断りのメールが届きます。この操作は取り消せません。
+            {tr('{0}（{1}）にお断りのメールが届きます。この操作は取り消せません。', request.company_name, request.email)}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="reject-reason" className="text-sm font-bold">
-            お断りの理由（任意・メールに書かれます）
+            {tr('お断りの理由（任意・メールに書かれます）')}
           </label>
           <textarea
             id="reject-reason"
@@ -217,7 +217,7 @@ export function RejectDialog({
             onChange={(e) => setReason(e.target.value)}
             rows={3}
             className="w-full rounded-[10px] border border-input bg-card px-3.5 py-2.5 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
-            placeholder="例：お申し込みの内容を確認できなかったため"
+            placeholder={tr('例：お申し込みの内容を確認できなかったため')}
           />
         </div>
         {error && (
@@ -227,11 +227,11 @@ export function RejectDialog({
         )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
-            やめる
+            {tr('やめる')}
           </Button>
           <Button variant="destructive" onClick={run} disabled={busy}>
             {busy && <Loader2 className="animate-spin" />}
-            お断りする
+            {tr('お断りする')}
           </Button>
         </DialogFooter>
       </DialogContent>

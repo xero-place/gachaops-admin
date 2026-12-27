@@ -126,7 +126,7 @@ export default function DevicesMapPage() {
                   <LeafletMap stores={stores} devices={devices} />
                 </div>
                 {/* 凡例 */}
-                <div className="absolute bottom-2 left-2 z-[500] text-[11px] text-muted-foreground bg-card/90 rounded px-2 py-1.5 space-y-0.5 pointer-events-none border border-border">
+                <div className="absolute bottom-2 left-2 z-[500] text-xs text-muted-foreground bg-card/90 rounded px-2 py-1.5 space-y-0.5 pointer-events-none border border-border">
                   <div className="flex items-center gap-1.5">
                     <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: '#10b981' }} />{t.legendOnline}
                   </div>
@@ -145,7 +145,7 @@ export default function DevicesMapPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">{t.storeList}</CardTitle>
+              <CardTitle>{t.storeList}</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -163,18 +163,18 @@ export default function DevicesMapPage() {
                         <div className="min-w-0 flex-1">
                           <span className="text-sm font-medium">{s.name}</span>
                           {/* S237: 都道府県はDBの値。未入力/プレースホルダのときだけ表示言語に合わせる */}
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-xs text-muted-foreground">
                             {(() => {
                               const p = (s.prefecture ?? '').trim();
                               return !p || p === '（未設定）' || p === '(未設定)' ? t.prefUnset : p;
                             })()}
                           </div>
                           <div className="flex gap-2 mt-1.5">
-                            <Badge variant="ok" className="text-[10px]">{t.on} {online}</Badge>
-                            {offline > 0 && <Badge variant="destructive" className="text-[10px]">{t.off} {offline}</Badge>}
+                            <Badge variant="ok" className="text-xs">{t.on} {online}</Badge>
+                            {offline > 0 && <Badge variant="destructive" className="text-xs">{t.off} {offline}</Badge>}
                           </div>
                         </div>
-                        <Link href={`/devices?store_id=${s.id}`} className="text-[11px] text-primary hover:underline shrink-0">
+                        <Link href={`/devices?store_id=${s.id}`} className="text-xs text-primary hover:underline shrink-0">
                           →
                         </Link>
                       </div>

@@ -18,12 +18,13 @@ import {
   navFor,
   type ShellNavItem,
 } from '@/components/layout/nav-config';
+import { tr as text } from '@/i18n/tr';
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { ready, isStaff, user } = useCurrentUser();
   const locale = useLocale((s) => s.locale);
-  const tr = (ja: string) => (locale === 'en' ? (SHELL_NAV_EN[ja] ?? ja) : ja);
+  const tr = (ja: string) => (locale === 'en' ? (SHELL_NAV_EN[ja] ?? text(ja)) : ja);
   const nav = navFor(isStaff, user?.customer_id);
   const current = activeHref(nav, pathname);
   const rallyAccess = useRallyAccess();
@@ -88,12 +89,12 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         {ready && isStaff && (
           <>
             <span aria-hidden="true" className="mx-3 h-4 w-px bg-white/25" />
-            <span className="text-[12px] font-medium leading-none tracking-[0.12em] text-[#9CA3AF]">運営</span>
+            <span className="text-[12px] font-medium leading-none tracking-[0.12em] text-[#9CA3AF]">{tr('運営')}</span>
           </>
         )}
       </div>
       {ready && (
-        <nav aria-label="メインメニュー" className="flex flex-col">
+        <nav aria-label={tr('メインメニュー')} className="flex flex-col">
           <ul className="flex flex-col gap-1">{nav.main.map((it) => item(it))}</ul>
           <div className="my-3 h-px bg-[#2A2A2A]" />
           <ul className="flex flex-col gap-1">
@@ -107,7 +108,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               >
                 <ManualIcon className="h-[18px] w-[18px] shrink-0 opacity-75" aria-hidden="true" />
                 {tr('WEBマニュアル')}
-                <ExternalLink className="ml-auto h-3.5 w-3.5 opacity-50" aria-label="（新しいタブで開きます）" />
+                <ExternalLink className="ml-auto h-3.5 w-3.5 opacity-50" aria-label={tr('（新しいタブで開きます）')} />
               </a>
             </li>
           </ul>

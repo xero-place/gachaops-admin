@@ -57,6 +57,8 @@
     --warn-foreground: 0 0% 100%;
 
     --radius: 0.625rem;
+    --text-sm: 14px;
+    --text-base: 15px;
 
     --font-sans: 'Hiragino Kaku Gothic ProN', 'ヒラギノ角ゴ ProN W3', 'Hiragino Sans',
       'Yu Gothic UI', 'Meiryo', sans-serif;
@@ -92,11 +94,11 @@
     --accent: 222 18% 18%;
     --accent-foreground: 30 16% 92%;
 
-    --destructive: 0 60% 48%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 72% 62%;
+    --destructive-foreground: 222 24% 8%;
 
     --border: 222 18% 18%;
-    --input: 222 18% 18%;
+    --input: 222 12% 34%;
     --ring: 7 78% 56%;
 
     --ok: 145 50% 48%;
@@ -104,6 +106,10 @@
     --warn: 35 90% 56%;
     --warn-foreground: 222 24% 8%;
   }
+}
+
+@media (min-width: 640px) {
+  :root { --text-sm: 13px; --text-base: 14px; }
 }
 
 @layer base {

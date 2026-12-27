@@ -183,12 +183,12 @@ export function GroupPayDone({
 
   return (
     <div className="border-t">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 sm:px-[22px]">
-        <span className="flex min-w-[64px] items-center gap-2 text-sm font-bold text-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[64px] py-3 max-sm:gap-x-3">
+        <span className="flex min-w-[96px] items-center gap-2.5 text-[13px] font-bold text-foreground">
           <Smartphone className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
           {t.groupRow}
         </span>
-        <span className="min-w-0 flex-[1_1_160px] text-sm text-foreground">
+        <span className="min-w-0 flex-[1_1_60px] text-[13px] text-foreground">
           {parts.length > 0 && (
             <>
               {parts[0]}
@@ -197,11 +197,11 @@ export function GroupPayDone({
           )}
         </span>
         <div className="ml-auto flex flex-wrap gap-2 sm:ml-0">
-          <Button variant="outline" className="min-h-[40px] px-3.5" disabled={saving} onClick={() => void start()}>{t.groupChange}</Button>
+          <Button variant="outline" size="sm" disabled={saving} onClick={() => void start()}>{t.groupChange}</Button>
         </div>
       </div>
       {done && (
-        <div className="border-t px-5 py-3 text-sm sm:px-[22px]" role="status">
+        <div className="pb-3 text-[13px]" role="status">
           {done ? (
             <>
               {done.changed > 0 && <span className="text-foreground">{t.groupDone(done.changed)}</span>}

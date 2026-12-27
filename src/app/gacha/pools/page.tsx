@@ -60,6 +60,7 @@ import {
   Sparkles,
   Settings2,
 } from 'lucide-react';
+import { tr } from '@/i18n/tr';
 
 /** POST/PUT /gacha/pools に送るペイロード形 (バックエンド GachaPoolIn) */
 interface GachaPoolPayload {
@@ -404,7 +405,7 @@ export default function GachaPoolsPage() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-              <Container className="h-6 w-6 text-indigo-600" />
+              <Container className="h-6 w-6 text-foreground" />
               {t.poolsHeading}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -431,13 +432,13 @@ export default function GachaPoolsPage() {
 
         {/* ─── 通知 ─── */}
         {error && (
-          <div className="flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-400">
+          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
         {successMsg && (
-          <div className="flex items-start gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-400">
+          <div className="flex items-start gap-2 rounded-md border border-border bg-ok/5 p-3 text-sm text-ok">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{successMsg}</span>
           </div>
@@ -489,7 +490,7 @@ export default function GachaPoolsPage() {
                         <td className="px-3 py-3 text-foreground">
                           {packName(pool.default_effect_pack_id) ? (
                             <span className="inline-flex items-center gap-1">
-                              <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                              <Sparkles className="h-3.5 w-3.5 text-foreground" />
                               {packName(pool.default_effect_pack_id)}
                             </span>
                           ) : (
@@ -510,11 +511,11 @@ export default function GachaPoolsPage() {
                           </div>
                         </td>
                         <td className="px-3 py-3 text-foreground">
-                          {locale === 'en' ? formatPrice(pool.price_per_draw) : `${pool.price_per_draw} 円`}
+                          {locale === 'en' ? formatPrice(pool.price_per_draw) : tr('{0} 円', pool.price_per_draw)}
                         </td>
                         <td className="px-3 py-3">
                           {pool.is_active ? (
-                            <Badge className="bg-emerald-100 text-emerald-700">
+                            <Badge className="bg-ok/5 text-ok">
                               {t.active}
                             </Badge>
                           ) : (
@@ -545,7 +546,7 @@ export default function GachaPoolsPage() {
                               variant="outline"
                               onClick={() => openDelete(pool)}
                             >
-                              <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
                             </Button>
                           </div>
                         </td>
@@ -687,7 +688,7 @@ export default function GachaPoolsPage() {
             <Button
               onClick={() => void handleDelete()}
               disabled={deleteDeleting}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive hover:bg-destructive/90"
             >
               {deleteDeleting ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -12,6 +12,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
@@ -47,6 +48,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { usePageT } from '@/i18n/usePageT';
 import { devicesDict } from '@/i18n/ns/devices';
+import { tr } from '@/i18n/tr';
 
 interface ProgramThumb { id: string; scene_previews?: { thumbnail_url: string | null }[] }
 interface ListResponse<T> { items?: T[]; data?: T[]; total?: number }
@@ -349,6 +351,8 @@ export default function DevicesPage() {
     );
   }
 
+  if (loadError && devices.length === 0) return <AppShell title={t.title}><LoadFailed /></AppShell>;
+
   // S419: 表（パソコン）とカード（iPad・スマホ）で同じ中身を出すための部品
   // 新しいアプリが出ているマシンだけに出す
   const updateNote = (d: Device) => {
@@ -360,9 +364,9 @@ export default function DevicesPage() {
   };
   const nameBlock = (d: Device, big = false) => (
     <>
-      <span className={`font-bold leading-snug ${big ? 'block text-lg' : 'block truncate text-[15.5px]'}`} title={d.name}>{d.name}</span>
+      <span className={`font-bold leading-snug ${big ? 'block text-lg' : 'line-clamp-3 [overflow-wrap:anywhere]'}`} title={d.name}>{d.name}</span>
       {isSuperAdmin && d.customer_name && !big && (
-        <span className="block truncate text-[13px] text-muted-foreground" title={d.customer_name}>{d.customer_name}</span>
+        <span className="block truncate text-xs text-muted-foreground" title={d.customer_name}>{d.customer_name}</span>
       )}
       {!big && updateNote(d)}
     </>
@@ -377,7 +381,7 @@ export default function DevicesPage() {
           {on ? t.online : d.status === 'offline' ? t.offline : d.status === 'maintenance' ? t.maintenance : t.neverConnected}
         </span>
         {!on && d.last_heartbeat_at && (
-          <span className="block whitespace-nowrap pl-[15px] text-[13px] text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</span>
+          <span className="block whitespace-nowrap pl-[15px] text-xs text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</span>
         )}
       </>
     );
@@ -394,10 +398,10 @@ export default function DevicesPage() {
   const playingBlock = (d: Device, full: boolean) => (
     <>
       {d.current_program_name
-        ? <span className={full ? 'block [overflow-wrap:anywhere]' : 'line-clamp-2 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'} title={d.current_program_name}>{d.current_program_name}</span>
+        ? <span className={full ? 'block [overflow-wrap:anywhere]' : 'line-clamp-3 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'} title={d.current_program_name}>{d.current_program_name}</span>
         : <span className="text-muted-foreground">—</span>}
       {d.current_program_has_media === false && (
-        <div className="mt-0.5 whitespace-normal text-xs font-bold text-destructive">映像が入っていません（別の映像を流してください）</div>
+        <div className="mt-0.5 whitespace-normal text-xs font-bold text-destructive">{tr('映像が入っていません（別の映像を流してください）')}</div>
       )}
       {(() => {
         const rsv = getUpcomingReservation(d.group_ids, planSchedules);
@@ -422,7 +426,7 @@ export default function DevicesPage() {
         ? <span className="text-muted-foreground">{t.effectOff}</span>
         : d.effect_name
           ? <span className={full ? 'flex flex-wrap items-baseline gap-x-1' : 'flex items-baseline gap-1'} title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
-              <span className={full ? '[overflow-wrap:anywhere]' : 'line-clamp-2 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'}>{d.effect_name}</span>
+              <span className={full ? '[overflow-wrap:anywhere]' : 'line-clamp-3 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'}>{d.effect_name}</span>
               {(d.effect_more ?? 0) > 0 && <span className="shrink-0 text-muted-foreground">{t.effectMore(d.effect_more ?? 0)}</span>}
             </span>
           : <span className="text-muted-foreground">{t.effectUnset}</span>}
@@ -445,7 +449,7 @@ export default function DevicesPage() {
             : (
               <>
                 <b className={low ? 'text-destructive' : ''}>{st.remaining_balls.toLocaleString('ja-JP')}</b>
-                <span className="text-[13px] text-muted-foreground"> / {st.total_balls.toLocaleString('ja-JP')}</span>
+                <span className="text-xs text-muted-foreground"> / {st.total_balls.toLocaleString('ja-JP')}</span>
               </>
             )}
         </span>
@@ -458,10 +462,10 @@ export default function DevicesPage() {
   const stockShort = (d: Device) => {
     const st = stockMap[d.id];
     if (!st) return null;
-    if (st.free_mode) return <span className="text-[13px] text-muted-foreground">{t.freeMode}</span>;
+    if (st.free_mode) return <span className="text-xs text-muted-foreground">{t.freeMode}</span>;
     if (st.remaining_balls <= 0) return <b className="text-destructive">{t.soldOut}</b>;
     return (
-      <span className="text-[13px] text-muted-foreground">
+      <span className="text-xs text-muted-foreground">
         {t.colStock} <b className={`text-[15px] ${needsRefill(st) ? 'text-destructive' : 'text-foreground'}`}>{st.remaining_balls.toLocaleString('ja-JP')}</b>
         {' / '}{st.total_balls.toLocaleString('ja-JP')}
       </span>
@@ -503,17 +507,12 @@ export default function DevicesPage() {
       breadcrumb={[t.home, t.title]}
       actions={isSuperAdmin ? <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => setCreateOpen(true)}><Plus /><span className="max-sm:sr-only">{t.createDevice}</span></Button> : undefined}
     >
-      {loadError && (
-        <div className="mb-4 p-3 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
-          {t.fetchError(loadError)}
-        </div>
-      )}
       {fromHome && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border bg-card px-4 py-3 text-sm">
           <span className="font-bold">
-            {soldOutOnly ? '売り切れ' : 'もうすぐ売り切れ'}　{filtered.length.toLocaleString('ja-JP')}台
+            {tr('{0}　{1}台', soldOutOnly ? tr('売り切れ') : tr('もうすぐ売り切れ'), filtered.length.toLocaleString('ja-JP'))}
           </span>
-          <Button variant="outline" size="sm" onClick={() => chooseTab('all')}>すべてのマシンを表示</Button>
+          <Button variant="outline" size="sm" onClick={() => chooseTab('all')}>{tr('すべてのマシンを表示')}</Button>
         </div>
       )}
       <div role="group" aria-label={t.statusPlaceholder} className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden">
@@ -562,7 +561,7 @@ export default function DevicesPage() {
         <div className={`${filterOpen ? 'grid' : 'hidden'} w-full grid-cols-1 gap-2.5 sm:grid sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none xl:w-auto xl:auto-cols-auto`}>
           {isSuperAdmin && (
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger className="h-11 text-sm xl:w-[180px]" aria-label={t.allCustomers}><SelectValue /></SelectTrigger>
+              <SelectTrigger className="xl:w-[180px]" aria-label={t.allCustomers}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t.allCustomers}</SelectItem>
                 {customerOptions.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -570,14 +569,14 @@ export default function DevicesPage() {
             </Select>
           )}
           <Select value={storeFilter} onValueChange={setStoreFilter}>
-            <SelectTrigger className="h-11 text-sm xl:w-[170px]" aria-label={t.storePlaceholder}><SelectValue /></SelectTrigger>
+            <SelectTrigger className="xl:w-[170px]" aria-label={t.storePlaceholder}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allStores}</SelectItem>
               {storeOptions.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={groupFilter} onValueChange={setGroupFilter}>
-            <SelectTrigger className="h-11 text-sm xl:w-[180px]" aria-label={t.groupPlaceholder}><SelectValue /></SelectTrigger>
+            <SelectTrigger className="xl:w-[180px]" aria-label={t.groupPlaceholder}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allGroups}</SelectItem>
               {groupOptions.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
@@ -599,10 +598,10 @@ export default function DevicesPage() {
 
       {/* Device table（S419: 横幅 1,280px 以上だけ。それより狭いときは下のカード） */}
       <Card className="hidden overflow-hidden xl:block">
-        <Table className="table-fixed [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
+        <Table className="table-fixed [&_td]:px-3 [&_td]:py-4 [&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_th]:whitespace-nowrap [&_th]:px-3">
           <TableHeader>
             <TableRow className="group">
-              <TableHead className="w-9">
+              <TableHead className="w-12">
                 <Checkbox
                   className="block"
                   checked={
@@ -617,16 +616,16 @@ export default function DevicesPage() {
                   aria-label={t.selectAllOnlineAria}
                 />
               </TableHead>
-              <TableHead className="w-[13%]">{t.colDevice}</TableHead>
+              <TableHead className="w-[14%]">{t.colDevice}</TableHead>
               <TableHead className="w-[10%]">{t.colGroup}</TableHead>
-              <TableHead className="w-32">{t.colStatusLastSeen}</TableHead>
-              {paySummary && <TableHead className="w-[98px]">{t.colPrice}</TableHead>}
+              <TableHead className="w-[120px]">{t.colStatusLastSeen}</TableHead>
+              {paySummary && <TableHead className="w-[104px]">{t.colPrice}</TableHead>}
               <TableHead>{t.colPlaying}</TableHead>
-              <TableHead className="w-[11%]">{t.colEffect}</TableHead>
-              <TableHead className="w-12">{t.colVolume}</TableHead>
-              <TableHead className="w-[98px]">{t.colStock}</TableHead>
+              <TableHead className="w-[10%]">{t.colEffect}</TableHead>
+              <TableHead className="w-[66px]">{t.colVolume}</TableHead>
+              <TableHead className="w-[100px]">{t.colStock}</TableHead>
               {/* S422: 表が入りきらない幅でも「操作」は右端に残す */}
-              <TableHead className="w-20"><span className="sr-only">{t.colAction}</span></TableHead>
+              <TableHead className="w-[80px]"><span className="sr-only">{t.colAction}</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -802,7 +801,7 @@ export default function DevicesPage() {
               placeholder={t.namePlaceholder}
             />
             {renameError && (
-              <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                 {renameError}
               </div>
             )}

@@ -10,6 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
+import { useLocale } from '@/store/useLocale';
 import type { SalesStat } from '@/types/domain';
 import { format, parseISO } from 'date-fns';
 import { usePageT } from '@/i18n/usePageT';
@@ -25,6 +26,7 @@ const METRICS: { value: Metric; dataKey: string; unit: 'yen' | 'mai' }[] = [
 ];
 
 export function SalesTrendChart({ data, usd = false }: { data: SalesStat[]; usd?: boolean }) {
+  const en = useLocale((s) => s.locale) === 'en';
   const t = usePageT(salesTrendDict);
   const [metric, setMetric] = useState<Metric>('total');
   const conf = METRICS.find((m) => m.value === metric) ?? METRICS[0];
@@ -70,13 +72,14 @@ export function SalesTrendChart({ data, usd = false }: { data: SalesStat[]; usd?
               axisLine={false}
             />
             <YAxis
+              width={72}
               stroke="hsl(var(--muted-foreground))"
               fontSize={11}
               tickLine={false}
               axisLine={false}
               allowDecimals={false}
               tickFormatter={(v: number) =>
-                isYen ? (usd ? '$' + v.toLocaleString('en-US') : '¥' + (v / 1000).toFixed(0) + 'k') : String(v)
+                isYen ? (usd ? '$' + v.toLocaleString('en-US') : v >= 1e8 && !en ? `${(v / 1e8).toLocaleString('ja-JP')}億円` : v >= 1e4 && !en ? `${(v / 1e4).toLocaleString('ja-JP')}万円` : '¥' + v.toLocaleString('ja-JP')) : v.toLocaleString('ja-JP')
               }
             />
             <Tooltip

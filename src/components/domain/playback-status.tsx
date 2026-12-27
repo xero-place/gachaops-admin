@@ -52,8 +52,8 @@ export function PlaybackStatus({ playback, compact = false }: Props) {
 
   const StateIcon = state === 'playing' ? Play : state === 'paused' ? Pause : Square;
   const stateColor =
-    state === 'playing' ? 'text-green-500' :
-    state === 'paused' ? 'text-yellow-500' :
+    state === 'playing' ? 'text-ok' :
+    state === 'paused' ? 'text-warn' :
     'text-muted-foreground';
 
   if (compact) {
@@ -63,7 +63,7 @@ export function PlaybackStatus({ playback, compact = false }: Props) {
         <div className="flex-1 h-1 bg-muted rounded-full overflow-hidden">
           <div className="h-full bg-primary transition-all" style={{ width: `${progress}%` }} />
         </div>
-        <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+        <span className="text-xs text-muted-foreground tabular-nums">
           {formatMs(position_ms)}/{formatMs(duration_ms)}
         </span>
       </div>
@@ -79,16 +79,16 @@ export function PlaybackStatus({ playback, compact = false }: Props) {
             {state === 'playing' ? t.playing : state === 'paused' ? t.paused : t.stopped}
           </span>
           {assetType !== 'unknown' && (
-            <Badge variant="muted" className="text-[10px] h-4 px-1.5 gap-1">
+            <Badge variant="muted" className="text-xs h-4 px-1.5 gap-1">
               {assetType === 'video' ? <Film className="h-2.5 w-2.5" /> : <ImageIcon className="h-2.5 w-2.5" />}
               {assetType === 'video' ? t.video : t.image}
             </Badge>
           )}
           {isStale && (
-            <Badge variant="warn" className="text-[10px] h-4 px-1.5">{t.stale}</Badge>
+            <Badge variant="warn" className="text-xs h-4 px-1.5">{t.stale}</Badge>
           )}
         </div>
-        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+        <span className="text-xs text-muted-foreground tabular-nums">
           {formatMs(position_ms)} / {formatMs(duration_ms)}
         </span>
       </div>

@@ -67,7 +67,7 @@ export function PayoutAccountSection() {
   return (
     <Card id="payout" className="scroll-mt-20">
       <CardHeader>
-        <CardTitle className="text-sm flex items-center gap-2"><Landmark className="h-3.5 w-3.5" />{t.title}</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Landmark className="h-3.5 w-3.5" />{t.title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-xs text-muted-foreground">{t.desc}</p>
@@ -90,7 +90,7 @@ export function PayoutAccountSection() {
                 <span className="block text-xs text-muted-foreground mt-0.5">{c === 'shared' ? t.chooseSharedDesc : t.chooseEnterDesc}</span>
               </button>
             ))}
-            {error && <p className="text-xs text-red-700 dark:text-red-400">{error}</p>}
+            {error && <p className="text-xs text-destructive">{error}</p>}
             <div className="flex justify-end pt-1">
               <Button onClick={() => void decide()} disabled={busy || !choice}>
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t.decide}
@@ -167,7 +167,7 @@ export function PayoutAccountSection() {
 function State({ tone, children }: { tone: 'ok' | 'warn'; children: React.ReactNode }) {
   return (
     <p className="flex items-center gap-2 text-sm">
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone === 'ok' ? 'bg-green-700' : 'bg-amber-600'}`} />
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone === 'ok' ? 'bg-ok' : 'bg-warn'}`} />
       {children}
     </p>
   );

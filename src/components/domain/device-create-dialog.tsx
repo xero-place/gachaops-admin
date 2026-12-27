@@ -122,7 +122,7 @@ export function DeviceCreateDialog({
                   {t.provisioningCode}
                 </div>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 text-2xl font-mono font-semibold tracking-[0.2em] tabular-nums">
+                  <code className="flex-1 text-2xl font-semibold tracking-[0.2em] tabular-nums">
                     {result.provisioning_code}
                   </code>
                   <Button
@@ -147,7 +147,7 @@ export function DeviceCreateDialog({
                 </div>
                 <div className="flex justify-between gap-3">
                   <span>{t.serial}</span>
-                  <span className="font-mono text-foreground">{result.serial}</span>
+                  <span className="text-foreground">{result.serial}</span>
                 </div>
                 <div className="flex justify-between gap-3">
                   <span>{t.store}</span>
@@ -155,7 +155,7 @@ export function DeviceCreateDialog({
                 </div>
                 <div className="flex justify-between gap-3">
                   <span>{t.id}</span>
-                  <span className="font-mono text-foreground">{result.id}</span>
+                  <span className="text-foreground">{result.id}</span>
                 </div>
               </div>
             </div>
@@ -212,7 +212,7 @@ export function DeviceCreateDialog({
                   disabled={submitting}
                   className="font-mono"
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {t.serialImmutable}
                 </p>
               </div>

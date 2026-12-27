@@ -56,11 +56,11 @@ interface AccountDefaultEffect {
 
 /** tier (1-5) → 色テーマ (effect-packs ページと同一) */
 const TIER_COLOR: Record<number, string> = {
-  1: 'bg-slate-100 text-slate-700 border-slate-300',
-  2: 'bg-amber-100 text-amber-800 border-amber-300',
-  3: 'bg-zinc-200 text-zinc-700 border-zinc-400',
-  4: 'bg-yellow-100 text-yellow-800 border-yellow-400',
-  5: 'bg-gradient-to-r from-pink-100 via-yellow-100 to-cyan-100 text-purple-800 border-purple-300',
+  1: 'bg-secondary text-foreground border-border',
+  2: 'bg-secondary text-warn border-border',
+  3: 'bg-secondary text-foreground border-border',
+  4: 'bg-secondary text-warn border-border',
+  5: 'bg-gradient-to-r from-pink-100 via-yellow-100 to-cyan-100 text-foreground border-border',
 };
 
 /** 「(未設定)」を表す select の特別値 (空文字は使わない) */
@@ -159,7 +159,7 @@ export default function GachaAccountDefaultPage() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="flex items-center gap-2">
-                <Layers className="h-5 w-5 text-indigo-500" />
+                <Layers className="h-5 w-5 text-foreground" />
                 {t.heading}
               </CardTitle>
               <Button onClick={reload} disabled={loading} variant="outline">
@@ -187,7 +187,7 @@ export default function GachaAccountDefaultPage() {
               <li>{t.ol4}</li>
             </ol>
             {currentUser && (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {t.targetAccount}{' '}
                 <span className="font-mono">{currentUser.customer_id}</span>
               </p>
@@ -199,26 +199,26 @@ export default function GachaAccountDefaultPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="h-4 w-4 text-purple-500" />
+              <Sparkles className="h-4 w-4 text-foreground" />
               {t.selectHeading}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {/* エラー/成功メッセージ */}
             {error && (
-              <div className="mb-3 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+              <div className="mb-3 p-3 rounded bg-destructive/5 border border-destructive/30 text-destructive text-sm flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <div className="flex-1">{error}</div>
                 <button
                   onClick={() => setError(null)}
-                  className="text-red-500 hover:text-red-700"
+                  className="text-destructive hover:text-destructive"
                 >
                   ×
                 </button>
               </div>
             )}
             {successMsg && (
-              <div className="mb-3 p-3 rounded bg-green-50 border border-green-200 text-green-700 text-sm flex items-center gap-2">
+              <div className="mb-3 p-3 rounded bg-ok/5 border border-border text-ok text-sm flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" />
                 {successMsg}
               </div>
@@ -235,7 +235,7 @@ export default function GachaAccountDefaultPage() {
                 <div className="text-sm">
                   <span className="text-muted-foreground">{t.currentSetting}</span>
                   {savedPackId === null ? (
-                    <Badge variant="outline" className="bg-slate-100 text-slate-500">
+                    <Badge variant="outline" className="bg-secondary text-muted-foreground">
                       {t.unsetBadge}
                     </Badge>
                   ) : savedPack ? (
@@ -243,7 +243,7 @@ export default function GachaAccountDefaultPage() {
                       {savedPack.name}
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="bg-red-50 text-red-700 border-red-300">
+                    <Badge variant="outline" className="bg-destructive/5 text-destructive border-destructive/30">
                       {t.unknownPack(savedPackId)}
                     </Badge>
                   )}
@@ -272,7 +272,7 @@ export default function GachaAccountDefaultPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     {t.selectNote}
                   </p>
                 </div>
@@ -289,7 +289,7 @@ export default function GachaAccountDefaultPage() {
                         {selectedPack.effect_type}
                       </span>
                       {!selectedPack.is_active && (
-                        <Badge variant="outline" className="bg-slate-100 text-slate-500">
+                        <Badge variant="outline" className="bg-secondary text-muted-foreground">
                           {t.inactive}
                         </Badge>
                       )}
@@ -298,7 +298,7 @@ export default function GachaAccountDefaultPage() {
                       {selectedPack.description ?? t.noDesc}
                     </div>
                     {!selectedPack.is_active && (
-                      <div className="mt-2 text-xs text-amber-700 flex items-start gap-1.5">
+                      <div className="mt-2 text-xs text-warn flex items-start gap-1.5">
                         <AlertCircle className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
                         {t.inactiveWarn}
                       </div>
@@ -317,7 +317,7 @@ export default function GachaAccountDefaultPage() {
                     <span className="ml-2">{t.save}</span>
                   </Button>
                   {isDirty && !saving && (
-                    <span className="text-xs text-amber-600">{t.unsavedChanges}</span>
+                    <span className="text-xs text-warn">{t.unsavedChanges}</span>
                   )}
                   {!isDirty && !saving && (
                     <span className="text-xs text-muted-foreground">{t.noChanges}</span>

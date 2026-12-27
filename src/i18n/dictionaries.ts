@@ -17,8 +17,8 @@ export const ja = {
       pricing: "価格",
       effects: "演出",
       screenshots: "マシンの画面",
-      powerSchedule: "電源スケジュール",
-      apkHistory: "APK履歴",
+      powerSchedule: "電源の予定",
+      apkHistory: "アプリの履歴",
       inventory: "在庫",
     },
     basicInfo: {
@@ -31,19 +31,19 @@ export const ja = {
     },
     techInfo: {
       title: "技術情報",
-      app: "APKバージョン",
+      app: "アプリの版",
       os: "OS",
       ip: "IP",
     },
   },
   pricing: {
     title: "料金・支払い",
-    machineMissing: "この端末はまだ設定ができません（什器が未登録です）。",
-    noPool: "この端末専用の設定がまだありません。下のボタンで用意してください。",
-    ensureButton: "この端末専用の設定を用意する",
+    machineMissing: "このマシンはまだ設定ができません。",
+    noPool: "このマシン専用の設定がまだありません。下のボタンで用意してください。",
+    ensureButton: "このマシン専用の設定を用意する",
     acceptMethod: {
       title: "投入の受付方法",
-      description: "この什器に投入されたものをどう扱うかを設定します。1台につき一つです。",
+      description: "このマシンに投入されたものをどう扱うかを設定します。1台につき一つです。",
       cash: {
         label: "現金",
         description: "100円玉・500円玉を売上（円）として計上します。",
@@ -66,8 +66,7 @@ export const ja = {
       title: "QRコード決済",
       checkbox: "QRコード決済を受け付ける",
       note: "ONにするとモニターにQRを表示します（チェックで即時反映・契約先には表示されません）",
-      localeLabel: "英語で表示する",
-      localeNote: "ONにするとモニターのQR画面が英語表示になります（金額はドル換算・100円=$1.00）",
+      localeLabel: "QRの画面を英語で表示する",
     },
     pulseUnit: {
       label: "1パルス単価（円）",
@@ -76,7 +75,7 @@ export const ja = {
       exampleMid: "円 ÷ ",
       exampleTail: "円 = ",
       pulseWord: "パルス",
-      warnOver9: "⚠ パルス数が9を超えています。什器は最大9パルスまでしか出せません。単価を上げてください。",
+      warnOver9: "パルス数が9を超えています。マシンは最大9パルスまでしか出せません。単価を上げてください。",
       warnIndivisible: "△ 料金が単価で割り切れません。端数はパルスに反映されません（切り捨て）。",
     },
   },
@@ -107,7 +106,7 @@ export const en: Dictionary = {
       effects: "Effects",
       screenshots: "Machine screen",
       powerSchedule: "Power schedule",
-      apkHistory: "APK history",
+      apkHistory: "App history",
       inventory: "Inventory",
     },
     basicInfo: {
@@ -127,9 +126,9 @@ export const en: Dictionary = {
   },
   pricing: {
     title: "Payments",
-    machineMissing: "This device can't be configured yet (machine not registered).",
-    noPool: "This device has no dedicated settings yet. Create them with the button below.",
-    ensureButton: "Create settings for this device",
+    machineMissing: "This machine can't be configured yet (machine not registered).",
+    noPool: "This machine has no dedicated settings yet. Create them with the button below.",
+    ensureButton: "Create settings for this machine",
     acceptMethod: {
       title: "Accepted input",
       description: "Choose how this machine handles what's inserted. One setting per machine.",
@@ -157,7 +156,6 @@ export const en: Dictionary = {
       checkbox: "Accept QR payment",
       note: "When on, a QR code is shown on the monitor (applies instantly; not shown to the client).",
       localeLabel: "Show in English",
-      localeNote: "When on, the monitor QR screen is shown in English (amount in USD, 100 yen = $1.00).",
     },
     pulseUnit: {
       label: "Yen per pulse",

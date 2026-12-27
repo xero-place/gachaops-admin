@@ -66,7 +66,7 @@ import { drawOrderMappingEditorDict } from '@/i18n/ns/drawOrderMappingEditor';
 const MAX_DRAW_ORDER = 100;
 
 // ★S266: 演出名の横の小さな丸の色（バッジは使わない）。1種類なら灰色、複数なら種類ごとに色分け。
-const DOT_SINGLE = 'bg-gray-400 border-gray-400';
+const DOT_SINGLE = 'bg-muted-foreground/40 border-border';
 const DOT_PALETTE = [
   'bg-rose-500 border-rose-500',
   'bg-sky-500 border-sky-500',
@@ -465,12 +465,9 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
       {/* ─── 排出順マッピング Table ─── */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-sm">{t.cardTitle}</CardTitle>
-              <p className="text-xs text-muted-foreground mt-1">
-                {t.cardDesc}
-              </p>
+              <CardTitle>{t.cardTitle}</CardTitle>
               {/* ★S197: 次に出る排出順を明示。ここがズレていると設定通りの演出が出ない。 */}
               {deviceId && drawCount !== null && (
                 <p className="text-xs text-muted-foreground mt-1">
@@ -479,7 +476,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {deviceId && drawCount !== null && (
                 <Button onClick={() => setResetDialogOpen(true)} variant="outline" disabled={resetting}>
                   {resetting ? (
@@ -502,12 +499,12 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
           {deviceId && effectEnabled !== undefined && (
             <div
               className={`mb-4 rounded-[14px] border p-4 ${
-                effectEnabled === false ? 'border-red-300 bg-red-50' : 'border-[#E5E7EB] bg-white'
+                effectEnabled === false ? 'border-destructive/30 bg-destructive/5' : 'border-[#E5E7EB] bg-white'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className={`text-lg font-bold ${effectEnabled === false ? 'text-red-700' : 'text-foreground'}`}>
+                  <div className={`text-lg font-bold ${effectEnabled === false ? 'text-destructive' : 'text-foreground'}`}>
                     {effectEnabled === false ? t.statusOff : effectEnabled === null ? t.statusFollow : t.statusOn}
                   </div>
                   <div className="text-sm text-muted-foreground mt-1">
@@ -545,7 +542,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
               </div>
               {lastSaved && (
                 <div className="mt-2 text-sm text-foreground">
-                  <CheckCircle2 className="inline h-4 w-4 mr-1 text-emerald-600 align-text-bottom" />
+                  <CheckCircle2 className="inline h-4 w-4 mr-1 text-ok align-text-bottom" />
                   {lastSaved}
                 </div>
               )}
@@ -553,23 +550,23 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
           )}
 
           {error && (
-            <div className="mb-3 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+            <div className="mb-3 p-3 rounded bg-destructive/5 border border-destructive/30 text-destructive text-sm flex items-start gap-2">
               <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
               <div className="flex-1">{error}</div>
-              <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+              <button onClick={() => setError(null)} className="text-destructive hover:text-destructive">
                 ×
               </button>
             </div>
           )}
           {successMsg && (
-            <div className="mb-3 p-3 rounded bg-green-50 border border-green-200 text-green-700 text-sm flex items-center gap-2">
+            <div className="mb-3 p-3 rounded bg-ok/5 border border-border text-ok text-sm flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4" />
               {successMsg}
             </div>
           )}
 
           {deviceId && effectEnabled === false && (
-            <p className="mb-2 text-sm text-red-700">{t.tableOffNote}</p>
+            <p className="mb-2 text-sm text-destructive">{t.tableOffNote}</p>
           )}
           <div
             className={`border rounded-md max-h-[600px] overflow-y-auto max-w-2xl ${
@@ -594,7 +591,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                       key={order}
                       className={`border-t ${isUnset ? 'bg-muted/10 text-muted-foreground' : ''}`}
                     >
-                      <td className="px-3 py-1.5 font-mono">{order}</td>
+                      <td className="px-3 py-1.5">{order}</td>
                       <td className="px-3 py-1.5">
                         {pack ? (
                           <span className="inline-flex items-center gap-2">
@@ -771,7 +768,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                 {t.offBody2}
               </p>
               {!deviceId && (
-                <p className="text-red-600">{t.offUnavailable}</p>
+                <p className="text-destructive">{t.offUnavailable}</p>
               )}
             </div>
           ) : (
@@ -840,7 +837,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
               )}
 
               {deviceId && effectEnabled === false && (
-                <p className="text-sm text-red-700">{t.willTurnOn}</p>
+                <p className="text-sm text-destructive">{t.willTurnOn}</p>
               )}
               <label className="flex items-center gap-2 text-sm">
                 <input

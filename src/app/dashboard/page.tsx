@@ -85,11 +85,11 @@ export default function DashboardPage() {
     <AppShell title={t.title} breadcrumb={[t.home]}>
       {isSuperAdmin && (
         <div className="mb-4 flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">{t.filterLabel}</span>
+          <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">{t.filterLabel}</span>
           <select
             value={customerFilter}
             onChange={(e) => setCustomerFilter(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-10 min-w-0 flex-1 rounded-[10px] sm:max-w-xs border border-input bg-background px-3 text-sm"
           >
             <option value="">{t.allCustomers}</option>
             {customers.map((c) => (
@@ -117,13 +117,13 @@ export default function DashboardPage() {
         />
         <KpiCard
           label={t.ordersToday}
-          value={String(overview.orders_today)}
+          value={overview.orders_today.toLocaleString('ja-JP')}
           deltaLabel={t.ordersTodayDelta(totalOrdersIn14d)}
           icon={<Activity className="h-4 w-4" />}
         />
         <KpiCard
           label={t.devicesActive}
-          value={`${overview.device_online} / ${overview.device_total}`}
+          value={`${overview.device_online.toLocaleString('ja-JP')} / ${overview.device_total.toLocaleString('ja-JP')}`}
           deltaLabel={overview.device_total > 0 ? t.utilizationRate(onlinePct) : t.noDevices}
           icon={<Wifi className="h-4 w-4" />}
           accent={onlinePct >= 90 ? 'ok' : onlinePct >= 50 ? undefined : 'warn'}
@@ -209,7 +209,7 @@ export default function DashboardPage() {
       {offlineDevices.length > 0 && (
         <Card className="border-destructive/50 bg-destructive/5">
           <CardHeader>
-            <CardTitle className="text-sm flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-destructive" />
               {t.offlineDevices} ({offlineDevices.length})
             </CardTitle>
@@ -221,7 +221,7 @@ export default function DashboardPage() {
                   <Boxes className="h-4 w-4 text-muted-foreground" />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm truncate">{d.name}</div>
-                    <div className="text-[11px] text-muted-foreground">
+                    <div className="text-xs text-muted-foreground">
                       {t.lastConnected} {fmtRelative(d.last_heartbeat_at ?? null)}
                     </div>
                   </div>
@@ -255,14 +255,7 @@ function KpiCard({
   usdMinor?: number;   // S409d: ドル（セント）。あるときだけ円の下に小さく
   usdLabel?: string;
 }) {
-  const accentClass =
-    accent === 'primary'
-      ? 'text-primary'
-      : accent === 'ok'
-        ? 'text-ok'
-        : accent === 'warn'
-          ? 'text-warn'
-          : 'text-foreground';
+  const accentClass = accent === 'warn' ? 'text-warn' : 'text-foreground';
   return (
     <Card>
       <CardContent className="p-5">
@@ -272,7 +265,7 @@ function KpiCard({
         </div>
         <div className={`text-2xl font-semibold tabular-nums ${accentClass}`}>{value}</div>
         {(deltaLabel || delta !== undefined) && (
-          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             {delta !== undefined && (
               <span className={delta >= 0 ? 'text-ok' : 'text-destructive'}>
                 {delta >= 0 ? <ArrowUpRight className="inline h-3 w-3" /> : <ArrowDownRight className="inline h-3 w-3" />}
@@ -283,7 +276,7 @@ function KpiCard({
           </div>
         )}
         {!!usdMinor && usdMinor > 0 && (
-          <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between gap-2 text-[11px]">
+          <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between gap-2 text-xs">
             <span className="text-muted-foreground">{usdLabel}</span>
             <span className="tabular-nums text-sm font-semibold">{fmtUsdCents(usdMinor)}</span>
           </div>

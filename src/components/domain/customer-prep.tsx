@@ -28,6 +28,7 @@ import {
   type DeviceRef,
   type StockDevice,
 } from '@/lib/signup-admin';
+import { tr } from '@/i18n/tr';
 
 export const OWNERSHIP_SENTENCE =
   'この時点でマシンはこの顧客のものになり、これ以降の売上はこの顧客の分になります。これまでの売上の記録は顧客には見えません。';
@@ -40,7 +41,7 @@ export function OwnershipNotice({ className }: { className?: string }) {
         (className ?? '')
       }
     >
-      {OWNERSHIP_SENTENCE}
+      {tr(OWNERSHIP_SENTENCE)}
     </div>
   );
 }
@@ -71,33 +72,33 @@ export function InviteLinkPanel({ invite }: { invite: CreatedInvite }) {
         <div className="min-w-0 flex-[1_1_320px] break-all rounded-[10px] border border-input bg-secondary px-3.5 py-3 text-[15px]">
           {invite.url}
         </div>
-        <CopyButton text={invite.url} label="リンクをコピー" className="h-12" />
+        <CopyButton text={invite.url} label={tr('リンクをコピー')} className="h-12" />
       </div>
       <div className="flex flex-col gap-1.5">
-        <div className="text-sm font-bold">顧客に送る文章</div>
+        <div className="text-sm font-bold">{tr('顧客に送る文章')}</div>
         <div className="whitespace-pre-line break-all rounded-[10px] border px-[18px] py-4 text-sm leading-[1.9] text-foreground/80">
           {msg}
         </div>
       </div>
-      <CopyButton text={msg} label="文章ごとコピー" className="self-start" />
+      <CopyButton text={msg} label={tr('文章ごとコピー')} className="self-start" />
       <div className="rounded-[10px] bg-secondary px-[18px] py-4 text-sm leading-relaxed text-foreground/80">
-        「{invite.company_name_hint}」向けのリンクです。有効期限は {fmtDateTime(invite.expires_at)} までです。
+        {tr('「{0}」向けのリンクです。有効期限は {1} までです。', invite.company_name_hint, fmtDateTime(invite.expires_at))}
         <br />
-        このリンクはこの画面でしか表示されません。閉じる前にコピーして送ってください。
+        {tr('このリンクはこの画面でしか表示されません。閉じる前にコピーして送ってください。')}
       </div>
     </div>
   );
 }
 
 /** 顧客にお渡し済みのマシン（読み取りのみ） */
-export function AssignedDeviceList({ devices, title = 'すでにお渡ししているマシン' }: { devices: DeviceRef[]; title?: string }) {
+export function AssignedDeviceList({ devices, title = tr('すでにお渡ししているマシン') }: { devices: DeviceRef[]; title?: string }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="text-[15px] font-bold">
-        {title}（{devices.length}台）
+        {tr('{0}（{1}台）', title, devices.length)}
       </div>
       {devices.length === 0 ? (
-        <div className="rounded-[10px] bg-secondary px-4 py-3 text-sm text-foreground/80">まだありません。</div>
+        <div className="rounded-[10px] bg-secondary px-4 py-3 text-sm text-foreground/80">{tr('まだありません。')}</div>
       ) : (
         <ul className="flex flex-col divide-y rounded-[10px] border">
           {devices.map((d) => (
@@ -129,14 +130,14 @@ export function PrepareButton({
       await startPrepareSession(customerId, customerName);
       window.location.href = '/';
     } catch (e) {
-      window.alert('この顧客の画面を開けませんでした。' + friendlyError(e, 'prepare'));
+      window.alert(tr('この顧客の画面を開けませんでした。') + friendlyError(e, 'prepare'));
       setBusy(false);
     }
   };
   return (
     <Button variant={variant} className={className} onClick={run} disabled={busy}>
       {busy ? <Loader2 className="animate-spin" /> : <UserCog />}
-      この顧客として準備する
+      {tr('この顧客として準備する')}
     </Button>
   );
 }
@@ -165,7 +166,7 @@ export function AssignDevicesDialog({
     try {
       setDevices(await signupAdmin.stockDevices());
     } catch (e) {
-      setLoadError('割り当てられるマシンを読み込めませんでした。' + friendlyError(e, 'load'));
+      setLoadError(tr('割り当てられるマシンを読み込めませんでした。') + friendlyError(e, 'load'));
     } finally {
       setLoading(false);
     }
@@ -191,8 +192,8 @@ export function AssignDevicesDialog({
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{customerName} にマシンを移す</DialogTitle>
-          <DialogDescription>移すマシンを選んでください。</DialogDescription>
+          <DialogTitle>{tr('{0} にマシンを移す', customerName)}</DialogTitle>
+          <DialogDescription>{tr('移すマシンを選んでください。')}</DialogDescription>
         </DialogHeader>
         <StockDevicePicker
           devices={devices}
@@ -201,18 +202,18 @@ export function AssignDevicesDialog({
           onReload={load}
           selected={picked}
           onChange={setPicked}
-          title="移すマシンを選ぶ"
-          description="まだどの顧客にも割り当てていないマシンだけを表示しています。"
+          title={tr('移すマシンを選ぶ')}
+          description={tr('まだどの顧客にも割り当てていないマシンだけを表示しています。')}
         />
         <OwnershipNotice />
         {error && <ErrorBox>{error}</ErrorBox>}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose} disabled={busy}>
-            やめる
+            {tr('やめる')}
           </Button>
           <Button onClick={run} disabled={busy || picked.length === 0}>
             {busy && <Loader2 className="animate-spin" />}
-            {picked.length > 0 ? `${picked.length}台をこの顧客に移す` : 'マシンを選んでください'}
+            {picked.length > 0 ? tr('{0}台をこの顧客に移す', picked.length) : tr('マシンを選んでください')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -249,11 +250,11 @@ export function ReissueInviteDialog({
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(!!invite); }}>
       <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{customerName} の登録リンクを作り直す</DialogTitle>
+          <DialogTitle>{tr('{0} の登録リンクを作り直す', customerName)}</DialogTitle>
           <DialogDescription>
             {invite
-              ? '新しいリンクができました。顧客に送ってください。'
-              : '新しいリンクを作ると、前に送ったリンクは使えなくなります。お渡し済みのマシンと準備した内容はそのまま残ります。'}
+              ? tr('新しいリンクができました。顧客に送ってください。')
+              : tr('新しいリンクを作ると、前に送ったリンクは使えなくなります。お渡し済みのマシンと準備した内容はそのまま残ります。')}
           </DialogDescription>
         </DialogHeader>
         {invite && <InviteLinkPanel invite={invite} />}
@@ -261,16 +262,16 @@ export function ReissueInviteDialog({
         <DialogFooter className="gap-2">
           {invite ? (
             <Button variant="outline" onClick={() => onClose(true)}>
-              閉じる
+              {tr('閉じる')}
             </Button>
           ) : (
             <>
               <Button variant="outline" onClick={() => onClose(false)} disabled={busy}>
-                やめる
+                {tr('やめる')}
               </Button>
               <Button onClick={run} disabled={busy}>
                 {busy && <Loader2 className="animate-spin" />}
-                新しいリンクを作る
+                {tr('新しいリンクを作る')}
               </Button>
             </>
           )}

@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ import { ChevronLeft, Loader2, Plus } from 'lucide-react';
 import { usePageT } from '@/i18n/usePageT';
 import { liveDict } from '@/i18n/ns/live';
 import { useCurrentUser } from '@/lib/use-current-user';
+import { tr } from '@/i18n/tr';
 
 type Target = {
   device_id: string; device_name: string | null; mode: 'each' | 'wall';
@@ -77,6 +79,8 @@ export default function LivePage() {
   const [cols, setCols] = useState(2);
   const [bezel, setBezel] = useState('0');
   const [cells, setCells] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState(false);
+  const loadedOnce = useRef(false);  // 一度読めた後の読み直しの失敗では、画面を消さない
   const [playMsg, setPlayMsg] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -90,10 +94,13 @@ export default function LivePage() {
       setGroups(gArr.filter((x) => (x.members ?? []).length > 0)
         .sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true })));
       setStreams(s);
+      loadedOnce.current = true;
+      setFailed(false);
       const dArr = Array.isArray(d) ? d : (d.items ?? []);
       setDevices([...dArr].sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true })));
     } catch (e) {
       console.error('[live] fetch failed:', e);
+      if (!loadedOnce.current) setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -111,7 +118,7 @@ export default function LivePage() {
     const grps = Array.from(new Set(ds.flatMap(({ d }) => d?.group_names ?? [])));
     const extra: string[] = [];
     if (isStaff && custs.length > 0) extra.push(custs.join('、'));
-    if (grps.length > 0) extra.push(`グループ：${grps.join('、')}`);
+    if (grps.length > 0) extra.push(tr('グループ：{0}', grps.join('、')));
     return extra.length > 0 ? `${names}（${extra.join('／')}）` : names;
   };
 
@@ -333,7 +340,7 @@ export default function LivePage() {
 
   const relayLabel = stream ? (t.relayState[stream.relay.state] ?? stream.relay.state) : '';
   const relayTone = stream?.relay.state === 'running'
-    ? 'text-emerald-600 dark:text-emerald-400'
+    ? 'text-ok'
     : stream?.relay.state === 'error' ? 'text-destructive' : 'text-muted-foreground';
 
   // S284: 配信元の選択（ライブ配信のときだけ。新規は選べる・既存は固定表示）
@@ -342,49 +349,44 @@ export default function LivePage() {
       <Label className="text-xs">{t.provider}</Label>
       <Select value={formProvider} disabled={!isNew}
         onValueChange={(v) => { setProvider(v as Provider); setMsg(null); }}>
-        <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+        <SelectTrigger><SelectValue /></SelectTrigger>
         <SelectContent>
           {(['generic', 'sheeta'] as const).map((p) => (
             <SelectItem key={p} value={p}>{t.providerLabel[p]}</SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <p className="text-[11px] text-muted-foreground">{t.providerNote[formProvider]}</p>
+      <p className="text-xs text-muted-foreground">{t.providerNote[formProvider]}</p>
     </div>
   );
 
   // S284: sheeta のログイン用クッキー入力（値は保存後に画面へ出さない。連携状態だけ表示）
   const renderSheeta = () => formKind === 'live' && formProvider === 'sheeta' && (
-    <details className="rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2" open={isNew || !stream?.has_sheeta_cookie}>
+    <details className="rounded-md border border-border px-3 py-2" open={isNew || !stream?.has_sheeta_cookie}>
       <summary className="text-xs cursor-pointer select-none">
         {t.sheetaCookie}
         {!isNew && (stream?.has_sheeta_cookie
-          ? <span className="ml-1 text-emerald-600 dark:text-emerald-400">（{t.sheetaLinked}）</span>
+          ? <span className="ml-1 text-ok">（{t.sheetaLinked}）</span>
           : <span className="ml-1 text-destructive">（{t.sheetaNotLinked}）</span>)}
       </summary>
-      <div className="text-[11px] text-muted-foreground mt-2 whitespace-pre-line">{t.sheetaCookieNote}</div>
+      <div className="text-xs text-muted-foreground mt-2 whitespace-pre-line">{t.sheetaCookieNote}</div>
       <textarea
         value={sheetaCookie}
         onChange={(e) => setSheetaCookie(e.target.value)}
         rows={3}
         placeholder={t.sheetaCookiePlaceholder}
-        className="mt-2 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs font-mono"
+        className="mt-2 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs"
       />
     </details>
   );
 
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-      {view === 'list' ? (
-        <div className="flex items-start gap-4 mb-4">
-          <p className="text-xs text-muted-foreground pt-2">{t.intro}</p>
-          <div className="ml-auto shrink-0">
-            <Button size="sm" className="gap-1.5" onClick={startNew}>
-              <Plus className="h-3.5 w-3.5" />{t.newRegister}
-            </Button>
-          </div>
-        </div>
-      ) : (
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.title]}
+      actions={view === 'list' && <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={startNew}><Plus /><span className="max-sm:sr-only">{t.newRegister}</span></Button>}
+    >
+      {view !== 'list' && (
         <div className="mb-4">
           <button type="button" onClick={backToList}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -395,15 +397,15 @@ export default function LivePage() {
 
       {view === 'list' && (
         <Card>
-          <CardHeader><CardTitle className="text-sm">{t.listTitle}</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t.listTitle}</CardTitle></CardHeader>
           <CardContent>
-            {streams.length === 0 ? (
+            {failed ? <LoadFailed /> : streams.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t.noStreams}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-xs text-muted-foreground border-b border-slate-200 dark:border-slate-800">
+                    <tr className="text-left text-xs text-muted-foreground border-b border-border">
                       <th className="py-2 pr-4 font-normal whitespace-nowrap">{t.colKind}</th>
                       <th className="py-2 pr-4 font-normal">{t.colName}</th>
                       <th className="py-2 pr-4 font-normal">{t.colUrl}</th>
@@ -412,15 +414,15 @@ export default function LivePage() {
                       <th className="py-2" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y">
                     {streams.map((s) => {
                       const k = (s.kind || 'live') as Kind;
                       return (
                         <tr key={s.id} className="cursor-pointer hover:bg-muted/40" onClick={() => openStream(s.id)}>
                           <td className="py-2.5 pr-4 whitespace-nowrap text-muted-foreground">{t.kindLabel[k]}</td>
-                          <td className="py-2.5 pr-4 font-medium">{s.name}</td>
+                          <td className="min-w-[9em] py-2.5 pr-4 font-medium">{s.name}</td>
                           <td className="py-2.5 pr-4 text-xs text-muted-foreground max-w-[360px] truncate">{s.source_url}</td>
-                          <td className="py-2.5 pr-4 text-sm">{targetsLabel(s)}</td>
+                          <td className="py-2.5 pr-4 min-w-[14em] text-sm">{targetsLabel(s)}</td>
                           <td className="py-2.5 pr-4 whitespace-nowrap text-xs text-muted-foreground">
                             {k === 'live' ? (t.relayState[s.relay.state] ?? s.relay.state) : '—'}
                           </td>
@@ -442,13 +444,13 @@ export default function LivePage() {
         <div className="space-y-4">
           <p className="text-xs text-muted-foreground">{t.newNote}</p>
             <Card>
-              <CardHeader><CardTitle className="text-sm">{isNew ? t.newTitle : t.editTitle}</CardTitle></CardHeader>
+              <CardHeader><CardTitle>{isNew ? t.newTitle : t.editTitle}</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-1 max-w-xs">
                   <Label className="text-xs">{t.kind}</Label>
                   <Select value={formKind} disabled={!isNew}
                     onValueChange={(v) => { setKind(v as Kind); setJob(null); setMsg(null); }}>
-                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(['live', 'video', 'youtube'] as const).map((k) => (
                         <SelectItem key={k} value={k}>{t.kindLabel[k]}</SelectItem>
@@ -456,7 +458,7 @@ export default function LivePage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <p className="text-[11px] text-muted-foreground">{t.kindNote[formKind]}</p>
+                <p className="text-xs text-muted-foreground">{t.kindNote[formKind]}</p>
                 {renderProvider()}
                 <div className={`grid gap-4 ${formKind === 'live' ? 'sm:grid-cols-[1fr_2fr_120px]' : 'sm:grid-cols-[1fr_2fr]'}`}>
                   <div className="space-y-1">
@@ -474,21 +476,21 @@ export default function LivePage() {
                     </div>
                   )}
                 </div>
-                {formKind === 'live' && <p className="text-[11px] text-muted-foreground">{t.delayNote}</p>}
+                {formKind === 'live' && <p className="text-xs text-muted-foreground">{t.delayNote}</p>}
 
                 {renderSheeta()}
 
                 {formKind === 'live' && formProvider === 'generic' && (
-                <details className="rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2">
+                <details className="rounded-md border border-border px-3 py-2">
                   <summary className="text-xs cursor-pointer select-none">
                     {t.cookies}{stream?.has_cookies ? `（${t.cookiesSet}）` : ''}
                   </summary>
-                  <p className="text-[11px] text-muted-foreground mt-2">{t.cookiesNote}</p>
+                  <p className="text-xs text-muted-foreground mt-2">{t.cookiesNote}</p>
                   <textarea
                     value={cookies}
                     onChange={(e) => setCookies(e.target.value)}
                     rows={4}
-                    className="mt-2 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs font-mono"
+                    className="mt-2 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs"
                   />
                 </details>
                 )}
@@ -506,12 +508,12 @@ export default function LivePage() {
                 </div>
 
                 {isNew && kind === 'video' && job && (
-                  <div className="rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs space-y-1">
+                  <div className="rounded-md border border-border px-3 py-2 text-xs space-y-1">
                     <div className="flex items-center gap-2">
                       {job.state !== 'done' && job.state !== 'error' && (
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                       )}
-                      <span className={job.state === 'error' ? 'text-destructive font-medium' : job.state === 'done' ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'font-medium'}>
+                      <span className={job.state === 'error' ? 'text-destructive font-medium' : job.state === 'done' ? 'text-ok font-medium' : 'font-medium'}>
                         {t.importState[job.state] ?? job.state}
                       </span>
                     </div>
@@ -540,7 +542,7 @@ export default function LivePage() {
               {/* 受信の状態（ライブ配信のみ） */}
               {streamKind === 'live' && (
               <Card>
-                <CardHeader><CardTitle className="text-sm">{t.relayTitle}</CardTitle></CardHeader>
+                <CardHeader><CardTitle>{t.relayTitle}</CardTitle></CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className={`text-sm font-medium ${relayTone}`}>{relayLabel}</span>
@@ -555,14 +557,14 @@ export default function LivePage() {
                       )}
                     </div>
                   </div>
-                  <p className="text-[11px] text-muted-foreground break-all">{t.hlsNote}：{stream.hls_url}</p>
+                  <p className="text-xs text-muted-foreground break-all">{t.hlsNote}：{stream.hls_url}</p>
                 </CardContent>
               </Card>
               )}
 
               {/* マシンで流す */}
               <Card>
-                <CardHeader><CardTitle className="text-sm">{t.playTitle}</CardTitle></CardHeader>
+                <CardHeader><CardTitle>{t.playTitle}</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
                   {streamKind === 'youtube' ? (
                     <p className="text-xs text-muted-foreground">{t.youtubeEachOnly}</p>
@@ -570,7 +572,7 @@ export default function LivePage() {
                   <div className="grid gap-2 sm:grid-cols-2">
                     {(['each', 'wall'] as const).map((m) => (
                       <label key={m}
-                        className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${mode === m ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${mode === m ? 'border-primary bg-primary/5' : 'border-border'}`}>
                         <input type="radio" name="live-mode" className="mt-0.5" checked={mode === m} onChange={() => setMode(m)} />
                         <span>
                           <span className="block font-medium">{m === 'each' ? t.modeEach : t.modeWall}</span>
@@ -585,7 +587,7 @@ export default function LivePage() {
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-3">
                         <Select value="none" onValueChange={(v) => { if (v !== 'none') addGroup(v); }}>
-                          <SelectTrigger className="h-8 w-[220px] text-xs"><SelectValue placeholder={t.fromGroup} /></SelectTrigger>
+                          <SelectTrigger className="w-[220px]"><SelectValue placeholder={t.fromGroup} /></SelectTrigger>
                           <SelectContent className="max-h-60">
                             <SelectItem value="none">{t.fromGroup}</SelectItem>
                             {groups.map((g) => (
@@ -593,14 +595,14 @@ export default function LivePage() {
                             ))}
                           </SelectContent>
                         </Select>
-                        <Input className="h-8 max-w-xs text-xs" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchDevice} />
+                        <Input className="max-w-xs" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchDevice} />
                         <span className="text-xs text-muted-foreground">{t.selectedCount(picked.size)}</span>
                         {picked.size > 0 && (
                           <button type="button" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
                             onClick={() => setPicked(new Set())}>{t.clearSelection}</button>
                         )}
                       </div>
-                      <div className="grid gap-1 sm:grid-cols-3 lg:grid-cols-4 max-h-72 overflow-y-auto rounded-md border border-slate-200 dark:border-slate-700 p-2">
+                      <div className="grid gap-1 sm:grid-cols-3 lg:grid-cols-4 max-h-72 overflow-y-auto rounded-md border border-border p-2">
                         {filtered.map((d) => (
                           <label key={d.id} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted/50 cursor-pointer">
                             <Checkbox
@@ -638,10 +640,10 @@ export default function LivePage() {
                           <Input type="number" min={0} max={400} value={bezel} onChange={(e) => setBezel(e.target.value)} />
                         </div>
                       </div>
-                      <p className="text-[11px] text-muted-foreground">{t.bezelNote}</p>
+                      <p className="text-xs text-muted-foreground">{t.bezelNote}</p>
                       <div className="flex flex-wrap items-center gap-3">
                         <Select value="none" onValueChange={(v) => { if (v !== 'none') fillWallFromGroup(v); }}>
-                          <SelectTrigger className="h-8 w-[220px] text-xs"><SelectValue placeholder={t.fillFromGroup} /></SelectTrigger>
+                          <SelectTrigger className="w-[220px]"><SelectValue placeholder={t.fillFromGroup} /></SelectTrigger>
                           <SelectContent className="max-h-60">
                             <SelectItem value="none">{t.fillFromGroup}</SelectItem>
                             {groups.map((g) => (
@@ -649,17 +651,17 @@ export default function LivePage() {
                             ))}
                           </SelectContent>
                         </Select>
-                        <span className="text-[11px] text-muted-foreground">{t.fillNote}</span>
+                        <span className="text-xs text-muted-foreground">{t.fillNote}</span>
                       </div>
                       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                         {Array.from({ length: rows }).flatMap((_, r) => Array.from({ length: cols }).map((__, c) => {
                           const key = `${r}-${c}`;
                           const val = cells[key] || '';
                           return (
-                            <div key={key} className="rounded-md border border-slate-200 dark:border-slate-700 p-2 space-y-1 aspect-[4/5] flex flex-col justify-center">
-                              <span className="text-[11px] text-muted-foreground">{t.cell(r, c)}</span>
+                            <div key={key} className="rounded-md border border-border p-2 space-y-1 aspect-[4/5] flex flex-col justify-center">
+                              <span className="text-xs text-muted-foreground">{t.cell(r, c)}</span>
                               <Select value={val || 'none'} onValueChange={(v) => setCells((p) => ({ ...p, [key]: v === 'none' ? '' : v }))}>
-                                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                                <SelectTrigger><SelectValue /></SelectTrigger>
                                 <SelectContent className="max-h-60">
                                   <SelectItem value="none">{t.unassigned}</SelectItem>
                                   {devices.filter((d) => d.id === val || !usedInWall.has(d.id)).map((d) => (
@@ -684,7 +686,7 @@ export default function LivePage() {
               {/* 流しているマシン */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0">
-                  <CardTitle className="text-sm">{t.targetsTitle}</CardTitle>
+                  <CardTitle>{t.targetsTitle}</CardTitle>
                   {stream.targets.length > 0 && (
                     <Button variant="outline" size="sm" disabled={busy} onClick={() => stopPlay()}>{t.backAll}</Button>
                   )}
@@ -700,7 +702,7 @@ export default function LivePage() {
                           <span className="text-xs text-muted-foreground">
                             {tg.mode === 'wall' ? t.wallPos(tg.rows, tg.cols, tg.row, tg.col) : t.each}
                           </span>
-                          <Button variant="ghost" size="sm" className="ml-auto h-7 text-xs" disabled={busy}
+                          <Button variant="ghost" size="sm" className="ml-auto" disabled={busy}
                             onClick={() => stopPlay([tg.device_id])}>{t.backOne}</Button>
                         </div>
                       ))}
@@ -710,7 +712,7 @@ export default function LivePage() {
               </Card>
 
           {/* S284c: 名前・リンクの編集（折りたたまず常に表示する） */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-card">
+          <div className="rounded-xl border border-border bg-card">
             <div className="px-6 py-4 text-sm font-medium">{t.editTitle}</div>
             <div className="px-0 pb-0">
           <Card className="border-0 shadow-none bg-transparent">
@@ -720,7 +722,7 @@ export default function LivePage() {
                 <Label className="text-xs">{t.kind}</Label>
                 <Select value={formKind} disabled={!isNew}
                   onValueChange={(v) => { setKind(v as Kind); setJob(null); setMsg(null); }}>
-                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(['live', 'video', 'youtube'] as const).map((k) => (
                       <SelectItem key={k} value={k}>{t.kindLabel[k]}</SelectItem>
@@ -728,7 +730,7 @@ export default function LivePage() {
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-[11px] text-muted-foreground">{t.kindNote[formKind]}</p>
+              <p className="text-xs text-muted-foreground">{t.kindNote[formKind]}</p>
               {renderProvider()}
               <div className={`grid gap-4 ${formKind === 'live' ? 'sm:grid-cols-[1fr_2fr_120px]' : 'sm:grid-cols-[1fr_2fr]'}`}>
                 <div className="space-y-1">
@@ -746,21 +748,21 @@ export default function LivePage() {
                   </div>
                 )}
               </div>
-              {formKind === 'live' && <p className="text-[11px] text-muted-foreground">{t.delayNote}</p>}
+              {formKind === 'live' && <p className="text-xs text-muted-foreground">{t.delayNote}</p>}
 
               {renderSheeta()}
 
               {formKind === 'live' && formProvider === 'generic' && (
-              <details className="rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2">
+              <details className="rounded-md border border-border px-3 py-2">
                 <summary className="text-xs cursor-pointer select-none">
                   {t.cookies}{stream?.has_cookies ? `（${t.cookiesSet}）` : ''}
                 </summary>
-                <p className="text-[11px] text-muted-foreground mt-2">{t.cookiesNote}</p>
+                <p className="text-xs text-muted-foreground mt-2">{t.cookiesNote}</p>
                 <textarea
                   value={cookies}
                   onChange={(e) => setCookies(e.target.value)}
                   rows={4}
-                  className="mt-2 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs font-mono"
+                  className="mt-2 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs"
                 />
               </details>
               )}
@@ -778,12 +780,12 @@ export default function LivePage() {
               </div>
 
               {isNew && kind === 'video' && job && (
-                <div className="rounded-md border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs space-y-1">
+                <div className="rounded-md border border-border px-3 py-2 text-xs space-y-1">
                   <div className="flex items-center gap-2">
                     {job.state !== 'done' && job.state !== 'error' && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                     )}
-                    <span className={job.state === 'error' ? 'text-destructive font-medium' : job.state === 'done' ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'font-medium'}>
+                    <span className={job.state === 'error' ? 'text-destructive font-medium' : job.state === 'done' ? 'text-ok font-medium' : 'font-medium'}>
                       {t.importState[job.state] ?? job.state}
                     </span>
                   </div>

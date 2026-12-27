@@ -132,7 +132,7 @@ export default function GachaDrawEffectsPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-purple-500" />
+              <Sparkles className="h-5 w-5 text-foreground" />
               {t.selectDevice}
             </CardTitle>
           </CardHeader>
@@ -156,10 +156,10 @@ export default function GachaDrawEffectsPage() {
             </div>
 
             {error && (
-              <div className="p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
+              <div className="p-3 rounded bg-destructive/5 border border-destructive/30 text-destructive text-sm flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <div className="flex-1">{error}</div>
-                <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700">
+                <button onClick={() => setError(null)} className="text-destructive hover:text-destructive">
                   ×
                 </button>
               </div>

@@ -10,9 +10,10 @@ import { Menu, X } from 'lucide-react';
 import { SidebarNav } from '@/components/layout/sidebar';
 import { useMobileMenu } from '@/store/useMobileMenu';
 import { useLocale } from '@/store/useLocale';
+import { tr } from '@/i18n/tr';
 
 const MOBILE_NAV_LABELS = {
-  ja: { close: 'メニューを閉じる', open: 'メニューを開く' },
+  ja: { get close() { return tr('メニューを閉じる'); }, get open() { return tr('メニューを開く'); } },
   en: { close: 'Close menu', open: 'Open menu' },
 } as const;
 

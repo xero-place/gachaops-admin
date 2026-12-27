@@ -1,12 +1,12 @@
 export const usersDict = {
   ja: {
     roleLabels: { lv1_super: "スーパー管理者", lv2_admin: "管理者", lv3_operator: "運用担当", lv4_viewer: "閲覧専用" } as Record<string, string>,
-    title: "ユーザ",
+    title: "アカウント",
     home: "ホーム",
     impersonateFailed: "成り代わりに失敗しました",
-    userCount: (n: number) => `${n} ユーザ`,
-    inviteUser: "ユーザを招待",
-    colUser: "ユーザ",
+    userCount: (n: number) => `${n} アカウント`,
+    inviteUser: "アカウントを招待",
+    colUser: "アカウント",
     colEmail: "メール",
     colRole: "ロール",
     col2fa: "2FA",

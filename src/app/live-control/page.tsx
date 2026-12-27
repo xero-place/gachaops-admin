@@ -172,17 +172,17 @@ export default function LiveControlPage() {
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
       {/* Hero stat strip */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-        <KpiCard icon={<Wifi className="h-4 w-4" />} label={t.kpiOnline} value={onlineCount} accent="ok" sub={t.kpiOnlineSub(effectiveDevices.length)} />
-        <KpiCard icon={<Zap className="h-4 w-4" />} label={t.kpiManual} value={manualCount} accent="warn" sub={manualCount > 0 ? t.kpiManualSubReady : t.kpiZeroDevices} />
+        <KpiCard icon={<Wifi className="h-4 w-4" />} label={t.kpiOnline} value={onlineCount} sub={t.kpiOnlineSub(effectiveDevices.length)} />
+        <KpiCard icon={<Zap className="h-4 w-4" />} label={t.kpiManual} value={manualCount} sub={manualCount > 0 ? t.kpiManualSubReady : t.kpiZeroDevices} />
         <KpiCard icon={<Activity className="h-4 w-4" />} label={t.kpiPlan} value={planCount} sub={t.kpiPlanSub} />
-        <KpiCard icon={<CalendarClock className="h-4 w-4" />} label={t.kpiReserved} value={reservedCount} accent="ok" sub={reservedCount > 0 ? t.kpiReservedSubHas : t.kpiZeroDevices} />
+        <KpiCard icon={<CalendarClock className="h-4 w-4" />} label={t.kpiReserved} value={reservedCount} sub={reservedCount > 0 ? t.kpiReservedSubHas : t.kpiZeroDevices} />
         <KpiCard icon={<PlayCircle className="h-4 w-4" />} label={t.kpiIdle} value={idleCount} sub={t.kpiIdleSub} />
       </div>
 
       {/* Quick actions: scope picker */}
-      <Card className="mb-6 border-primary/30">
+      <Card className="mb-6">
         <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-primary" />{t.quickOps}
           </CardTitle>
           <p className="text-xs text-muted-foreground">{t.quickOpsSub}</p>
@@ -222,7 +222,7 @@ export default function LiveControlPage() {
           )}
           <Button
             variant="outline"
-            className="h-auto p-4 flex flex-col items-start gap-2 text-left"
+            className="!h-auto p-4 flex flex-col items-start gap-2 text-left"
             asChild
           >
             <Link href="/devices">
@@ -237,9 +237,9 @@ export default function LiveControlPage() {
       </Card>
 
       {/* 緊急操作カードは非表示（使用しないため）。復活時は className の hidden を外す。 */}
-      <Card className="mt-4 border-red-500/40 bg-red-500/5 hidden">
+      <Card className="mt-4 border-destructive/30 bg-destructive/5 hidden">
         <CardHeader>
-          <CardTitle className="text-sm flex items-center gap-2 text-red-600 dark:text-red-400">
+          <CardTitle className="flex items-center gap-2 text-destructive">
             <AlertTriangle className="h-4 w-4" />{t.emergencyTitle}
           </CardTitle>
           <p className="text-xs text-muted-foreground">
@@ -269,11 +269,11 @@ export default function LiveControlPage() {
           {/* Scope picker tabs */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">{t.chooseTarget}</CardTitle>
+              <CardTitle>{t.chooseTarget}</CardTitle>
             </CardHeader>
             <CardContent>
               <Tabs defaultValue="stores">
-                <TabsList className="grid grid-cols-2 w-full sm:w-auto">
+                <TabsList>
                   <TabsTrigger value="stores" className="gap-1.5">
                     <Building2 className="h-3.5 w-3.5" />{t.byStore}
                   </TabsTrigger>
@@ -316,14 +316,14 @@ export default function LiveControlPage() {
                             </div>
                             <Zap className="h-3.5 w-3.5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
-                          <div className="text-[11px] text-muted-foreground ml-5">{s.prefecture}</div>
+                          <div className="text-xs text-muted-foreground ml-5">{s.prefecture}</div>
                           <div className="flex gap-2 mt-2 ml-5">
-                            <Badge variant="ok" className="text-[10px]">{t.onBadge(online.length)}</Badge>
+                            <Badge variant="ok" className="text-xs">{t.onBadge(online.length)}</Badge>
                             {sdev.length - online.length > 0 && (
-                              <Badge variant="muted" className="text-[10px]">{t.otherBadge(sdev.length - online.length)}</Badge>
+                              <Badge variant="muted" className="text-xs">{t.otherBadge(sdev.length - online.length)}</Badge>
                             )}
                             {manual > 0 && (
-                              <Badge variant="warn" className="text-[10px] gap-1">
+                              <Badge variant="warn" className="text-xs gap-1">
                                 <Zap className="h-2.5 w-2.5" />{t.manualBadge(manual)}
                               </Badge>
                             )}
@@ -388,8 +388,8 @@ export default function LiveControlPage() {
                             <Zap className="h-3.5 w-3.5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
                           <div className="flex gap-2 mt-2 ml-5">
-                            <Badge variant="ok" className="text-[10px]">{t.onBadge(groupDeviceIds.length)}</Badge>
-                            {g.linked && <Badge variant="default" className="text-[10px]">{t.linkedPlay}</Badge>}
+                            <Badge variant="ok" className="text-xs">{t.onBadge(groupDeviceIds.length)}</Badge>
+                            {g.linked && <Badge variant="default" className="text-xs">{t.linkedPlay}</Badge>}
                           </div>
                         </button>
                       );
@@ -403,7 +403,7 @@ export default function LiveControlPage() {
           {/* Now playing across fleet */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <PlayCircle className="h-3.5 w-3.5" />{t.nowPlayingTitle}
               </CardTitle>
               <p className="text-xs text-muted-foreground">{t.nowPlayingSub}</p>
@@ -422,12 +422,12 @@ export default function LiveControlPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm truncate">{info.name}</div>
-                      <div className="text-[11px] text-muted-foreground font-mono">{programId}</div>
+                      <div className="text-xs text-muted-foreground">{programId}</div>
                     </div>
                     <div className="text-right">
                       <div className="text-sm font-semibold tabular-nums">{info.count}<span className="text-xs text-muted-foreground">{t.deviceUnit}</span></div>
                       {info.manual > 0 && (
-                        <div className="text-[10px] text-warn flex items-center gap-1 justify-end">
+                        <div className="text-xs text-warn flex items-center gap-1 justify-end">
                           <Zap className="h-2.5 w-2.5" />{t.manualBadge(info.manual)}
                         </div>
                       )}
@@ -443,7 +443,7 @@ export default function LiveControlPage() {
           {/* Active manual overrides */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Zap className="h-3.5 w-3.5 text-warn" />{t.manualOverridesTitle}
               </CardTitle>
             </CardHeader>
@@ -466,10 +466,10 @@ export default function LiveControlPage() {
                             <Link href={`/devices/${d.id}`} className="text-sm font-medium hover:underline">
                               {d.name}
                             </Link>
-                            <div className="text-[10.5px] text-muted-foreground truncate mt-0.5">
+                            <div className="text-xs text-muted-foreground truncate mt-0.5">
                               {o.program_name}
                             </div>
-                            <div className="flex flex-wrap gap-x-2 mt-1 text-[10px] text-muted-foreground">
+                            <div className="flex flex-wrap gap-x-2 mt-1 text-xs text-muted-foreground">
                               <span>{t.switchedAt(fmtRelative(o.applied_at))}</span>
                               {o.expires_at && (
                                 <span className="flex items-center gap-1 text-warn">
@@ -482,7 +482,7 @@ export default function LiveControlPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-6 px-2 text-[10px] gap-1 shrink-0"
+                            className="gap-1 shrink-0"
                             onClick={() =>
                               restorePlan({
                                 device_ids: [o.device_id],
@@ -504,7 +504,7 @@ export default function LiveControlPage() {
           {/* Recent action log */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Activity className="h-3.5 w-3.5" />{t.actionHistory}
               </CardTitle>
             </CardHeader>
@@ -535,7 +535,7 @@ export default function LiveControlPage() {
                             <span className="font-medium">{t.restoreMsg(h.scope_label)}</span>
                           )}
                         </div>
-                        <div className="flex flex-wrap gap-x-2 mt-1 text-[10px] text-muted-foreground">
+                        <div className="flex flex-wrap gap-x-2 mt-1 text-xs text-muted-foreground">
                           <span>{fmtRelative(h.ts)}</span>
                           <span>{h.applied_by}</span>
                           {h.expires_at && (
@@ -566,15 +566,12 @@ function KpiCard({
   label,
   value,
   sub,
-  accent,
 }: {
   icon: React.ReactNode;
   label: string;
   value: number;
   sub: string;
-  accent?: 'ok' | 'warn' | 'primary';
 }) {
-  const c = accent === 'ok' ? 'text-ok' : accent === 'warn' ? 'text-warn' : accent === 'primary' ? 'text-primary' : 'text-foreground';
   return (
     <Card>
       <CardContent className="p-4">
@@ -582,8 +579,8 @@ function KpiCard({
           <span className="text-xs text-muted-foreground">{label}</span>
           <span className="text-muted-foreground">{icon}</span>
         </div>
-        <div className={`text-2xl font-semibold tabular-nums ${c}`}>{value}</div>
-        <div className="text-[11px] text-muted-foreground mt-1">{sub}</div>
+        <div className="text-xl font-bold tabular-nums">{value.toLocaleString('ja-JP')}</div>
+        <div className="text-xs text-muted-foreground mt-1">{sub}</div>
       </CardContent>
     </Card>
   );
@@ -611,7 +608,7 @@ function QuickAction({
       className={`text-left rounded-md border p-4 transition-all flex flex-col gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${
         accent === 'muted'
           ? 'bg-card hover:bg-accent'
-          : 'bg-primary/10 border-primary/30 hover:bg-primary/15'
+          : 'bg-card hover:border-foreground/30'
       }`}
     >
       <div className="flex items-center gap-2">

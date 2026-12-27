@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useLivePlayback } from '@/hooks/use-live-playback';
 import { useLivePlaybackStore } from '@/stores/live-playback-store';
 import { PlaybackStatus } from '@/components/domain/playback-status';
-import { notFound, useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -29,7 +30,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { DeviceStatusBadge, TaskStatusBadge } from '@/components/domain/status-badges';
-import { PaySummaryText, usePaySummary } from '@/components/domain/pay-summary';
 import { useUsCustomers, fmtUsdCents, usdInputToCents, centsToUsdInput } from '@/lib/market';
 import { LiveControlSheet } from '@/components/domain/live-control-sheet';
 import { useLiveStore, applyOverridesToDevice } from '@/stores/live-control-store';
@@ -44,22 +44,23 @@ import { api, ApiError } from '@/lib/api';
 import type { GachaMachine, GachaPool, GachaEffectPack } from '@/types/domain';
 import {
   // S201: force-refresh & power-off buttons removed
-  ArrowLeft,
+  ArrowLeftRight,
+  TabletSmartphone,
+  Trash2,
   RefreshCcw,
   Volume2,
   Sun,
   // Sun, // S141: 輝度UI非表示につき未使用化
   PlayCircle,
-  Zap,
   Loader2,
   X,
   ChevronDown,
   ChevronRight,
   ArrowUpDown,
-  Coins,
 } from 'lucide-react';
 
 import type { TaskStatus as _TS } from '@/types/domain';
+import { tr } from '@/i18n/tr';
 
 type RecentTaskRun = {
   task_id: string;
@@ -82,6 +83,8 @@ type DeviceDetail = {
   current_program_name?: string | null;
   current_program_has_media?: boolean | null;  // ★S272
   current_program_size_bytes?: number | null;
+  customer_name?: string;
+  group_names?: string[];
   current_program_thumbnail_url?: string | null;  // S231: 現在の番組の先頭素材サムネ
   current_program_video_url?: string | null;  // S232: 先頭素材の再生URL
   storage_used_percent?: number | null;
@@ -131,11 +134,10 @@ export default function DeviceDetailPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [baseDetail, setBaseDetail] = useState<DeviceDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [fetchFailed, setFetchFailed] = useState(false);
+  const [fetchFailed, setFetchFailed] = useState<'missing' | 'error' | null>(null);
   const overrides = useLiveStore((s) => s.overrides);
   const [tab, setTab] = useState('overview');
   // S262r: 見出しの横に出す料金・支払いの短い表示（表示のみ・取れなければ出さない）
-  const paySummary = usePaySummary();
   const usc = useUsCustomers();  // S409c: 米国の顧客の台は料金をドルで出す（中身はセント）
   const usIds = usc.ids;
   const priceLocked = !usc.ready || usc.failed;  // 円かドルか決まるまで料金は入れさせない
@@ -206,7 +208,7 @@ export default function DeviceDetailPage() {
   // 削除すると什器・コイン設定・抽選/コイン履歴も CASCADE で消える。
   const handleDeleteDevice = async () => {
     if (deleting) return;
-    if (deleteConfirmText !== params.id) return;
+    if (!deleteConfirmText.trim() || deleteConfirmText.trim() !== detail.name.trim()) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -263,7 +265,7 @@ export default function DeviceDetailPage() {
         setDisplayMode(d.display_mode ?? 'normal');  // S197: 保存済み表示モードでボタン復元
       } catch (e) {
         console.error('[devices/[id]] fetch failed:', e);
-        if (!cancelled) setFetchFailed(true);
+        if (!cancelled) setFetchFailed(e instanceof ApiError && e.status === 404 ? 'missing' : 'error');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -677,7 +679,7 @@ export default function DeviceDetailPage() {
     }
   };
 
-  const priceTooLow = locale === 'en' ? 'Enter a price greater than zero. Nothing was saved.' : '1回の料金は1円以上で入力してください。保存していません。';
+  const priceTooLow = locale === 'en' ? 'Enter a price greater than zero. Nothing was saved.' : tr('1回の料金は1円以上で入力してください。保存していません。');
   // 演出・価格の保存（専用プールを settings API で更新）
   const saveSettings = async (unit?: number) => {
     setSettingsSaving(true);
@@ -685,7 +687,7 @@ export default function DeviceDetailPage() {
     try {
       await waitPulseSave();
       if (pulseJustFailed()) {
-        setSettingsMsg(locale === 'en' ? 'The price per pulse could not be saved, so nothing else was saved. Please try again.' : '1パルス単価を保存できなかったため、ほかの設定も保存していません。もう一度お試しください。');
+        setSettingsMsg(locale === 'en' ? 'The price per pulse could not be saved, so nothing else was saved. Please try again.' : tr('1パルス単価を保存できなかったため、ほかの設定も保存していません。もう一度お試しください。'));
         return;
       }
       const pay: string[] = [];
@@ -769,7 +771,15 @@ export default function DeviceDetailPage() {
       </AppShell>
     );
   }
-  if (fetchFailed || !baseDetail) notFound();
+  if (fetchFailed || !baseDetail) {
+    return (
+      <AppShell title={tp.detailTitle} back={{ href: '/devices', label: tp.devices }}>
+        {fetchFailed === 'missing'
+          ? <p className="rounded-card border bg-card px-6 py-12 text-center text-sm">{tr('このマシンは見つかりませんでした')}</p>
+          : <LoadFailed />}
+      </AppShell>
+    );
+  }
   // Augment with defaults required by Device type
   const detailBase = { ...baseDetail, store_name: baseDetail.store_name ?? '', current_program_name: baseDetail.current_program_name ?? null, current_program_size_bytes: baseDetail.current_program_size_bytes ?? null, storage_used_percent: baseDetail.storage_used_percent ?? null, app_version: baseDetail.app_version ?? null, android_version: baseDetail.android_version ?? null, ip_address: baseDetail.ip_address ?? null, group_ids: baseDetail.group_ids ?? [] };
   const detail = applyOverridesToDevice(detailBase as unknown as Parameters<typeof applyOverridesToDevice>[0], overrides) as unknown as DeviceDetail;
@@ -784,57 +794,72 @@ export default function DeviceDetailPage() {
       ?? priceProblem(parseInt(setPrice, 10), shownUnit, { ...priceRuleOpts, cash: acceptMode === 'cash' });
   const savedPrice = curPool?.price_per_draw ?? 0;
   const qrBad = qrRefused && !detail.qr_enabled ? priceProblem(savedPrice, detail.pulse_unit_yen ?? 100, { ...priceRuleOpts, cash: savedAccept === 'cash' }) : null;
-  const priceText = (v: number) => (usdPrice ? fmtUsdCents(v) : locale === 'en' ? `¥${v.toLocaleString('ja-JP')}` : `${v.toLocaleString('ja-JP')}円`);
+  const priceText = (v: number) => (usdPrice ? fmtUsdCents(v) : locale === 'en' ? `¥${v.toLocaleString('ja-JP')}` : tr('{0}円', v.toLocaleString('ja-JP')));
+
+  const actions = (
+    <>
+      <Button variant="outline" disabled={detail.status !== 'online' || restarting} onClick={handleRestartApp}>
+        <RefreshCcw />{tp.restart}
+      </Button>
+      <Button disabled={detail.status !== 'online'} onClick={() => setSheetOpen(true)}>
+        <PlayCircle />{tp.switchPlayback}
+      </Button>
+    </>
+  );
 
   return (
-    <AppShell title={detail.name} breadcrumb={[tp.home, tp.devices, detail.id]}>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="sm" asChild>
-          <Link href="/devices"><ArrowLeft className="h-3.5 w-3.5 mr-1" />{t.common.back}</Link>
-        </Button>
-        <DeviceStatusBadge status={detail.status} />
-        {paySummary && paySummary[detail.id] && <PaySummaryText s={paySummary[detail.id]} className="text-xs" usd={usIds.has(detail.customer_id)} />}
-        <div className="flex flex-wrap gap-2 w-full sm:w-auto sm:ml-auto">
-          <Button
-            variant="default"
-            size="sm"
-            className="gap-1.5"
-            disabled={detail.status !== 'online'}
-            onClick={() => setSheetOpen(true)}
-          >
-            <Zap className="h-3.5 w-3.5" />{tp.switchPlayback}
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={detail.status !== 'online' || restarting} onClick={handleRestartApp}>
-            <RefreshCcw className="h-3.5 w-3.5" />{tp.restart}
-          </Button>
-        </div>
-      </div>
-
+    <AppShell
+      title={detail.name}
+      back={{ href: '/devices', label: tp.devices }}
+      meta={(
+        <>
+          <span className="font-bold"><DeviceStatusBadge status={detail.status} /></span>
+          <span className="block text-muted-foreground lg:truncate">
+            {[isSuperAdmin ? detail.customer_name : null, ...(detail.group_names ?? [])].filter(Boolean).join(' ・ ')}
+          </span>
+        </>
+      )}
+      actions={<div className="hidden gap-2 sm:flex">{actions}</div>}
+    >
+      <div className="mb-4 grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:hidden">{actions}</div>
       <div>
         <div className="space-y-4">
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="sm:flex-wrap">
+            <TabsList>
               <TabsTrigger value="overview">{t.device.tabs.overview}</TabsTrigger>
               <TabsTrigger value="settings">{t.device.tabs.pricing}</TabsTrigger>
+              <TabsTrigger value="stock">{t.device.tabs.inventory}</TabsTrigger>
+              <TabsTrigger value="sales">{tp.tabSales}</TabsTrigger>
               <TabsTrigger value="effects">{t.device.tabs.effects}</TabsTrigger>
               <TabsTrigger value="links">{tpd.tab}</TabsTrigger>
               <TabsTrigger value="screenshots">{t.device.tabs.screenshots}</TabsTrigger>
               <TabsTrigger value="schedules">{t.device.tabs.powerSchedule}</TabsTrigger>
               <TabsTrigger value="history">{t.device.tabs.apkHistory}</TabsTrigger>
-                <TabsTrigger value="stock">{t.device.tabs.inventory}</TabsTrigger>
-              <TabsTrigger value="sales">{tp.tabSales}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview">
+              <dl className="mb-4 grid grid-cols-2 overflow-hidden rounded-card border bg-card lg:grid-cols-4 [&>div]:p-4 sm:[&>div]:px-6 sm:[&>div]:py-5 [&>div:nth-child(even)]:border-l [&>div:nth-child(n+3)]:border-t lg:[&>div:nth-child(n+3)]:border-t-0 lg:[&>div:nth-child(3)]:border-l">
+                <Stat label={tp.statPrice} value={curPool?.price_per_draw == null || (acceptRead === 'ok' && savedAccept === 'token' && !detail.qr_enabled) ? '—' : usdPrice ? fmtUsdCents(curPool.price_per_draw) : fmtYen(curPool.price_per_draw)}
+                  sub={acceptRead !== 'ok' ? null : [savedAccept === 'cash' && tp.cash, savedAccept === 'token' && tp.medal, detail.qr_enabled && 'QR'].filter(Boolean).join('・') || tp.acceptsNone} />
+                <Stat label={tp.stockTitle}
+                  value={!machine ? '—' : machine.free_mode ? tp.freeModeBadge : <>{machine.remaining_balls.toLocaleString('ja-JP')}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {machine.total_balls.toLocaleString('ja-JP')}</span></>}
+                  tone={machine && !machine.free_mode && machine.remaining_balls <= machine.low_stock_threshold ? 'text-destructive' : undefined}
+                  sub={machine && !machine.free_mode ? (
+                    <span className="mt-2 block h-[5px] max-w-[130px] overflow-hidden rounded-full bg-foreground/10">
+                      <span className={`block h-full rounded-full ${machine.remaining_balls <= machine.low_stock_threshold ? 'bg-destructive' : 'bg-foreground/70'}`} style={{ width: `${machine.total_balls > 0 ? Math.min(100, (machine.remaining_balls / machine.total_balls) * 100) : 0}%` }} />
+                    </span>
+                  ) : null} />
+                {(['today', 'cumulative'] as const).map((k) => (
+                  <SalesStat key={k} label={k === 'today' ? tp.statToday : tp.statTotal} b={salesSummary?.[k]} usd={usdPrice} medal={savedAccept === 'token'} />
+                ))}
+              </dl>
+
+              <div className="grid gap-4 lg:grid-cols-2">
               <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-sm">{tp.currentPlayback}</CardTitle>
-                  </div>
-                </CardHeader>
+                <CardHeader><CardTitle>{tp.currentPlayback}</CardTitle></CardHeader>
                 <CardContent>
                   {detail.current_program_name ? (
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-stretch gap-5">
                       {detail.current_program_video_url ? (
                         <button
                           type="button"
@@ -850,18 +875,18 @@ export default function DeviceDetailPage() {
                       ) : (
                         <CurrentThumb src={detail.current_program_thumbnail_url} />
                       )}
-                      <div className="flex-1 min-w-0">
-                        <div className="text-base font-medium">{detail.current_program_name}</div>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="text-[15px] font-bold [overflow-wrap:anywhere]">{detail.current_program_name}</div>
                         {detail.current_program_has_media === false && (
                           <div className="mt-0.5 text-sm font-bold text-destructive">
-                            この映像には動画が入っていないため、画面は「待機中」になります。別の映像を流してください。
+                            {tr('この映像には動画が入っていないため、画面は「待機中」になります。別の映像を流してください。')}
                           </div>
                         )}
                         <div className="text-xs text-muted-foreground mt-1">
                           {tp.contentSize}<span className="tabular-nums">{formatBytes(detail.current_program_size_bytes)}</span>
                         </div>
                         {playbackStates[detail.id] && (
-                          <div className="mt-3 pt-3 border-t">
+                          <div className="mt-auto pt-4">
                             <PlaybackStatus playback={playbackStates[detail.id]} />
                           </div>
                         )}
@@ -873,9 +898,9 @@ export default function DeviceDetailPage() {
                 </CardContent>
               </Card>
 
-              <Card className="mt-4">
-                <CardHeader><CardTitle className="text-sm">{tp.remoteSettings}</CardTitle></CardHeader>
-                <CardContent className="space-y-4">
+              <Card>
+                <CardHeader><CardTitle>{tp.remoteSettings}</CardTitle></CardHeader>
+                <CardContent className="space-y-6">
                   <RemoteSliderRow
                     icon={<Volume2 className="h-4 w-4" />}
                     label={tp.volume}
@@ -888,7 +913,7 @@ export default function DeviceDetailPage() {
                   {SHOW_BRIGHTNESS && (
                     <RemoteSliderRow
                       icon={<Sun className="h-4 w-4" />}
-                      label="輝度（屋外で見えにくい時は最大へ）"
+                      label={tr('輝度（屋外で見えにくい時は最大へ）')}
                       value={detail.brightness}
                       saving={savingBrightness}
                       onCommit={(v) => void sendDeviceCommand('set_brightness', v)}
@@ -897,12 +922,9 @@ export default function DeviceDetailPage() {
 
                   {/* S147c: 表示モード（屋外視認性対策・自分の什器のみ操作可。backendがcustomer_id絞り込みで保証）*/}
                   {detail && (
-                    <div className="pt-2 border-t border-border">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Sun className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">{tp.displayModeLabel}</span>
-                      </div>
-                      <div className="grid grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-6 gap-2">
+                    <div>
+                      <div className="mb-2.5 text-xs font-bold text-muted-foreground">{tp.displayModeLabel}</div>
+                      <div className="grid grid-cols-3 gap-2">
                         {([
                           { key: 'normal', label: tp.dmNormal },
                           { key: 'grayscale', label: tp.dmGrayscale },
@@ -915,43 +937,37 @@ export default function DeviceDetailPage() {
                             key={m.key}
                             onClick={() => void sendDisplayMode(m.key)}
                             disabled={savingDisplayMode}
-                            className={`h-auto min-h-9 px-2 py-1.5 leading-tight rounded-md text-xs font-medium border transition-colors disabled:opacity-60 ${
+                            aria-pressed={displayMode === m.key}
+                            className={`min-h-11 rounded-[10px] px-2 py-1.5 text-[13px] leading-tight transition-colors disabled:opacity-60 sm:min-h-10 ${
                               displayMode === m.key
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-card border-border hover:bg-accent'
+                                ? 'border-2 border-foreground font-bold'
+                                : 'border text-muted-foreground hover:bg-accent'
                             }`}
                           >
                             {m.label}
                           </button>
                         ))}
                       </div>
-                      <p className="text-[10px] text-muted-foreground mt-1.5">
-                        {tp.displayModeNote}
-                      </p>
                     </div>
                   )}
                 </CardContent>
               </Card>
 
+              </div>
+
               {/* S202: 運営(lv1_super)のみ表示 */}
               {isSuperAdmin && (
-              <Card className="mt-4">
-                <CardHeader>
-                  <CardTitle className="text-sm">{tp.provTitle}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="text-xs text-muted-foreground">
-                    {tp.provDesc}
-                  </p>
+              <div className="mt-4 divide-y overflow-hidden rounded-card border bg-card">
+              <Fold icon={<TabletSmartphone />} title={tp.provTitle}>
                   {provCode ? (
                     <div className="space-y-2">
                       <div className="flex items-center gap-3">
-                        <span className="font-mono text-2xl font-bold tracking-widest tabular-nums select-all">{provCode}</span>
+                        <span className="text-2xl font-bold tracking-widest tabular-nums select-all">{provCode}</span>
                         <Button size="sm" variant="outline" onClick={copyProvCode}>
                           {provCopied ? tp.copied : tp.copy}
                         </Button>
                       </div>
-                      <p className="text-[11px] text-amber-400">{tp.provReissueWarn}</p>
+                      <p className="text-xs text-warn">{tp.provReissueWarn}</p>
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">{tp.provNotIssued}</p>
@@ -959,61 +975,19 @@ export default function DeviceDetailPage() {
                   <Button size="sm" onClick={issueProvCode} disabled={provIssuing}>
                     {provIssuing ? tp.provIssuing : (provCode ? tp.provReissue : tp.provIssue)}
                   </Button>
-                </CardContent>
-              </Card>
-              )}
-
-              {/* S144: 危険ゾーン（端末削除）/ S202: 運営(lv1_super)のみ表示 */}
-              {isSuperAdmin && (
-              <Card className="mt-4 border-red-500/40">
-                <CardHeader>
-                  <CardTitle className="text-sm text-red-400">{tp.dangerZone}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="text-xs text-muted-foreground">
-                    {tp.deleteDesc}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {tp.deleteConfirmPre}<span className="font-mono text-red-400 select-all">{params.id}</span>{tp.deleteConfirmPost}
-                  </p>
-                  <input
-                    type="text"
-                    value={deleteConfirmText}
-                    onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    placeholder={params.id}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono"
-                  />
-                  {deleteError && (
-                    <p className="text-xs text-red-400">{deleteError}</p>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={handleDeleteDevice}
-                    disabled={deleting || deleteConfirmText !== params.id}
-                  >
-                    {deleting ? tp.deleting : tp.deleteButton}
-                  </Button>
-                </CardContent>
-              </Card>
-              )}
+              </Fold>
 
               {/* === S161 reassign UI === */}
-              {isSuperAdmin && (
-                <Card className="mt-4 border-amber-500/40">
-                  <CardHeader>
-                    <CardTitle className="text-sm text-amber-400">{tp.reassignTitle}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
+              <Fold icon={<ArrowLeftRight />} title={tp.reassignTitle}>
                     <p className="text-xs text-muted-foreground">
-                      {tp.reassignDescPre}<span className="text-amber-400">{tp.reassignDescStrong}</span>{tp.reassignDescPost}
+                      {tp.reassignDescPre}<b className="text-foreground">{tp.reassignDescStrong}</b>{tp.reassignDescPost}
                     </p>
 
                     {reDone ? (
-                      <p className="text-sm text-emerald-400">{tp.reassignDone}</p>
+                      <p className="text-sm text-ok">{tp.reassignDone}</p>
                     ) : (
                       <>
-                        <div className="space-y-2">
+                        <div className="grid gap-3 sm:grid-cols-2">
                           <div>
                             <label className="text-xs text-muted-foreground">{tp.targetCustomer}</label>
                             <Select
@@ -1025,7 +999,7 @@ export default function DeviceDetailPage() {
                                 {reCustList
                                   .filter((c) => c.id !== detail.customer_id)
                                   .map((c) => (
-                                    <SelectItem key={c.id} value={c.id}>{tp.nameId(c.name, c.id)}</SelectItem>
+                                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                                   ))}
                               </SelectContent>
                             </Select>
@@ -1043,7 +1017,7 @@ export default function DeviceDetailPage() {
                                 {reStoreList
                                   .filter((st) => st.customer_id === reCustomerId)
                                   .map((st) => (
-                                    <SelectItem key={st.id} value={st.id}>{tp.nameId(st.name, st.id)}</SelectItem>
+                                    <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>
                                   ))}
                               </SelectContent>
                             </Select>
@@ -1057,8 +1031,8 @@ export default function DeviceDetailPage() {
                         </div>
 
                         {rePreview && (
-                          <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs space-y-1">
-                            <div className="text-amber-300 font-medium">{tp.whatHappens}</div>
+                          <div className="rounded-md border bg-secondary p-3 text-xs space-y-1">
+                            <div className="font-bold">{tp.whatHappens}</div>
                             <div>{tp.currentCustomer}<span className="font-mono">{rePreview.current_customer_name ?? detail.customer_id}</span></div>
                             <div>{tp.deletedDraws}<span className="tabular-nums">{rePreview.gacha_draw_count}</span>{tp.countUnit}</div>
                             <div>{tp.deletedCoins}<span className="tabular-nums">{rePreview.coin_insertion_event_count}</span>{tp.countUnit}</div>
@@ -1067,7 +1041,7 @@ export default function DeviceDetailPage() {
                           </div>
                         )}
 
-                        {reErr && <p className="text-xs text-red-400">{reErr}</p>}
+                        {reErr && <p className="text-xs text-destructive">{reErr}</p>}
 
                         <Button
                           size="sm"
@@ -1078,14 +1052,41 @@ export default function DeviceDetailPage() {
                           {reBusy ? tp.reassigning : tp.reassignButton}
                         </Button>
                         {!rePreview && reStoreId && (
-                          <p className="text-[11px] text-muted-foreground">{tp.checkImpactFirst}</p>
+                          <p className="text-xs text-muted-foreground">{tp.checkImpactFirst}</p>
                         )}
                       </>
                     )}
-                  </CardContent>
-                </Card>
+              </Fold>
+              {/* S144: 危険ゾーン（端末削除）/ S202: 運営(lv1_super)のみ表示 */}
+              <Fold icon={<Trash2 />} title={tp.dangerZone} danger>
+                  <p className="text-xs text-muted-foreground">
+                    {tp.deleteDesc}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {tp.deleteConfirmPre}<b className="select-all text-foreground">{detail.name}</b>{tp.deleteConfirmPost}
+                  </p>
+                  <input
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder={detail.name}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  />
+                  {deleteError && (
+                    <p className="text-xs text-destructive">{deleteError}</p>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={handleDeleteDevice}
+                    disabled={deleting || !deleteConfirmText.trim() || deleteConfirmText.trim() !== detail.name.trim()}
+                  >
+                    {deleting ? tp.deleting : tp.deleteButton}
+                  </Button>
+              </Fold>
+
+              </div>
               )}
-              {/* === /S161 reassign UI === */}
             </TabsContent>
 
             <TabsContent value="screenshots">
@@ -1095,7 +1096,7 @@ export default function DeviceDetailPage() {
             <TabsContent value="schedules">
               <Card className="mb-4">
                 <CardHeader>
-                  <CardTitle className="text-sm">{tp.offhoursTitle}</CardTitle>
+                  <CardTitle>{tp.offhoursTitle}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground mb-3">
@@ -1116,7 +1117,7 @@ export default function DeviceDetailPage() {
               </Card>
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">{tp.powerScheduleTitle}</CardTitle>
+                  <CardTitle>{tp.powerScheduleTitle}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <PowerScheduleEditor deviceId={detail.id} />
@@ -1126,7 +1127,7 @@ export default function DeviceDetailPage() {
 
             <TabsContent value="history">
               <Card>
-                <CardHeader><CardTitle className="text-sm">{tp.apkHistoryTitle}</CardTitle></CardHeader>
+                <CardHeader><CardTitle>{tp.apkHistoryTitle}</CardTitle></CardHeader>
                 <CardContent className="p-0">
                   <Table>
                     <TableHeader>
@@ -1141,7 +1142,7 @@ export default function DeviceDetailPage() {
                         <TableRow key={r.task_id}>
                           <TableCell>
                             <Link href={`/tasks/${r.task_id}`} className="text-sm hover:underline">{r.task_name}</Link>
-                            <div className="text-[10.5px] font-mono text-muted-foreground">{r.task_id}</div>
+                            <div className="text-xs text-muted-foreground">{r.task_id}</div>
                           </TableCell>
                           <TableCell><TaskStatusBadge status={r.status} /></TableCell>
                           <TableCell className="text-xs text-muted-foreground">{fmtRelative(r.started_at)}</TableCell>
@@ -1155,7 +1156,7 @@ export default function DeviceDetailPage() {
             <TabsContent value="settings">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">{t.pricing.title}</CardTitle>
+                  <CardTitle>{t.pricing.title}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* S262: マシン本体の価格設定の案内（表示のみ。保存処理とは無関係） */}
@@ -1182,29 +1183,29 @@ export default function DeviceDetailPage() {
                         const priceUsed = acceptMode === 'cash' || qrOn;
                         const n = parseInt(setPrice, 10);
                         const usd = usIds.has(detail.customer_id);
-                        const yen = Number.isFinite(n) && n > 0 ? (usd ? fmtUsdCents(n) : `${n.toLocaleString('ja-JP')}円`) : '—';
+                        const yen = Number.isFinite(n) && n > 0 ? (usd ? fmtUsdCents(n) : tr('{0}円', n.toLocaleString('ja-JP'))) : '—';
                         const head =
-                          acceptMode === 'cash' && qrOn ? '現金 ＋ キャッシュレス決済（QR）'
-                          : acceptMode === 'cash' ? '現金のみ（キャッシュレス決済は受け付けていません）'
-                          : acceptMode === 'none' && qrOn ? '現金なし（キャッシュレス決済のみ）'
-                          : acceptMode === 'token' && qrOn ? 'メダル ＋ キャッシュレス決済（QR）'
-                          : acceptMode === 'token' ? 'メダルのみ（料金は使われません）'
-                          : '現金もキャッシュレス決済も受け付けていません（料金は使われません）';
+                          acceptMode === 'cash' && qrOn ? tr('現金 ＋ キャッシュレス決済（QR）')
+                          : acceptMode === 'cash' ? tr('現金のみ（キャッシュレス決済は受け付けていません）')
+                          : acceptMode === 'none' && qrOn ? tr('現金なし（キャッシュレス決済のみ）')
+                          : acceptMode === 'token' && qrOn ? tr('メダル ＋ キャッシュレス決済（QR）')
+                          : acceptMode === 'token' ? tr('メダルのみ（料金は使われません）')
+                          : tr('現金もキャッシュレス決済も受け付けていません（料金は使われません）');
                         const sub =
-                          acceptMode === 'cash' && qrOn ? `現金でもキャッシュレス決済でも、1回 ${yen} です。`
-                          : acceptMode === 'cash' ? `現金で1回 ${yen} です。`
-                          : acceptMode === 'none' && qrOn ? `QRで1回 ${yen} を支払います。マシンの現金投入口は使いません。`
-                          : acceptMode === 'token' && qrOn ? `キャッシュレス決済（QR）は1回 ${yen} です。メダルは枚数で記録します。`
-                          : 'キャッシュレス決済をONにしたときは、この金額がQRに表示されます。';
+                          acceptMode === 'cash' && qrOn ? tr('現金でもキャッシュレス決済でも、1回 {0} です。', yen)
+                          : acceptMode === 'cash' ? tr('現金で1回 {0} です。', yen)
+                          : acceptMode === 'none' && qrOn ? tr('QRで1回 {0} を支払います。マシンの現金投入口は使いません。', yen)
+                          : acceptMode === 'token' && qrOn ? tr('キャッシュレス決済（QR）は1回 {0} です。メダルは枚数で記録します。', yen)
+                          : tr('キャッシュレス決済をONにしたときは、この金額がQRに表示されます。');
                         return (
                           <div className={`space-y-2 rounded-[14px] border p-4 ${priceUsed ? '' : 'bg-muted/40'}`}>
                             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                              <label htmlFor="set-price" className="text-base font-bold">1回の料金</label>
+                              <label htmlFor="set-price" className="text-base font-bold">{tr('1回の料金')}</label>
                               <span className={`text-sm font-bold ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{acceptRead === 'ok' ? head : ''}</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               {usd ? (
-                                <div className={`flex w-40 items-center rounded-md border ${priceBad && priceDirty ? '!border-red-600 !outline-red-600 ring-1 ring-red-600' : 'border-slate-300 dark:border-slate-700'} px-3 py-2 ${priceUsed ? '' : 'opacity-60'}`}>
+                                <div className={`flex w-40 items-center rounded-md border ${priceBad && priceDirty ? 'border-destructive ring-1 ring-destructive' : 'border-input'} px-3 py-2 ${priceUsed ? '' : 'opacity-60'}`}>
                                   <span className="text-lg font-bold text-muted-foreground">$</span>
                                   <input id="set-price" type="text" inputMode="decimal" disabled={settingsSaving}
                                     className={`ml-1 w-full min-w-0 bg-transparent text-lg font-bold outline-none ${priceUsed ? '' : 'text-muted-foreground'}`}
@@ -1213,27 +1214,27 @@ export default function DeviceDetailPage() {
                                 </div>
                               ) : (
                               <input id="set-price" type="number" inputMode="numeric" min={1} disabled={priceLocked || settingsSaving}
-                                className={`w-40 rounded-md border ${priceBad && priceDirty ? '!border-red-600 !outline-red-600 ring-1 ring-red-600' : 'border-slate-300 dark:border-slate-700'} bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
+                                className={`w-40 rounded-md border ${priceBad && priceDirty ? 'border-destructive ring-1 ring-destructive' : 'border-input'} bg-transparent px-3 py-2 text-lg font-bold ${priceUsed ? '' : 'text-muted-foreground opacity-60'}`}
                                 value={setPrice} onChange={(e) => setSetPrice(e.target.value)} />
                               )}
-                              <span className="text-sm text-muted-foreground">{usd ? (locale === 'en' ? 'USD (per play)' : 'ドル（ハンドル1回ぶん）') : t.pricing.pricePerPlay.suffix}</span>
+                              <span className="text-sm text-muted-foreground">{usd ? (locale === 'en' ? 'USD (per play)' : tr('ドル（ハンドル1回ぶん）')) : t.pricing.pricePerPlay.suffix}</span>
                             </div>
                             {usc.failed && (
-                              <p className="text-xs font-bold text-amber-700 dark:text-amber-400">{locale === 'en' ? 'Could not load the country setting. Please reload the page.' : '国の設定を読めませんでした。ページを開き直してください。'}</p>
+                              <p className="text-xs font-bold text-warn">{locale === 'en' ? 'Could not load the country setting. Please reload the page.' : tr('国の設定を読めませんでした。ページを開き直してください。')}</p>
                             )}
                             {locale === 'en' && !usd && (
                               <div className="text-xs text-muted-foreground">≈ {formatPrice(parseInt(setPrice, 10) || 0)}</div>
                             )}
                             {priceBad && (priceDirty || cashNew || isSuperAdmin) ? (
                               <PriceProblemNote problem={priceBad} busy={settingsSaving || acceptRead !== 'ok'}
-                                action={priceBad.unit ? (locale === 'en' ? `Set ${priceText(priceBad.unit)} per pulse and save` : `1パルス単価を${priceText(priceBad.unit)}にして保存`) : undefined}
+                                action={priceBad.unit ? (locale === 'en' ? `Set ${priceText(priceBad.unit)} per pulse and save` : tr('1パルス単価を{0}にして保存', priceText(priceBad.unit))) : undefined}
                                 onFix={() => void saveSettings(priceBad.unit)} />
                             ) : (
                             <p className={`text-sm ${priceUsed ? 'text-foreground' : 'text-muted-foreground'}`}>{acceptRead === 'ok' ? sub : ''}</p>
                             )}
                             {curPool && priceDirty && !priceBad && (
-                              <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                                まだ保存していません（いまの料金：{curPool.price_per_draw == null ? '—' : usd ? fmtUsdCents(curPool.price_per_draw) : `${curPool.price_per_draw}円`}）。下の「保存する」を押すと変わります。マシン本体の設定も同じ金額にしてください。
+                              <p className="text-xs font-bold text-warn">
+                                {tr('まだ保存していません（いまの料金：{0}）。下の「保存する」を押すと変わります。マシン本体の設定も同じ金額にしてください。', curPool.price_per_draw == null ? '—' : usd ? fmtUsdCents(curPool.price_per_draw) : tr('{0}円', curPool.price_per_draw.toLocaleString('ja-JP')))}
                               </p>
                             )}
                           </div>
@@ -1246,7 +1247,7 @@ export default function DeviceDetailPage() {
                         <p className="text-xs text-muted-foreground">
                           {t.pricing.acceptMethod.description}
                         </p>
-                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'cash' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'cash' ? 'border-primary bg-primary/5' : 'border-input'}`}>
                           <input type="radio" name="accept-mode" className="mt-0.5"
                             checked={acceptRead === 'ok' && acceptMode === 'cash'} disabled={acceptRead !== 'ok'}
                             onChange={() => setAcceptMode('cash')} />
@@ -1260,7 +1261,7 @@ export default function DeviceDetailPage() {
                           </span>
                         </label>
 
-                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'token' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'token' ? 'border-primary bg-primary/5' : 'border-input'}`}>
                           <input type="radio" name="accept-mode" className="mt-0.5"
                             checked={acceptRead === 'ok' && acceptMode === 'token'} disabled={acceptRead !== 'ok'}
                             onChange={() => setAcceptMode('token')} />
@@ -1271,7 +1272,7 @@ export default function DeviceDetailPage() {
                             </span>
                           </span>
                         </label>
-                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'none' ? 'border-primary bg-primary/5' : 'border-slate-300 dark:border-slate-700'}`}>
+                        <label className={`flex items-start gap-2 rounded-md border p-3 text-sm cursor-pointer transition-colors ${acceptRead === 'ok' && acceptMode === 'none' ? 'border-primary bg-primary/5' : 'border-input'}`}>
                           <input type="radio" name="accept-mode" className="mt-0.5"
                             checked={acceptRead === 'ok' && acceptMode === 'none'} disabled={acceptRead !== 'ok'}
                             onChange={() => setAcceptMode('none')} />
@@ -1301,7 +1302,7 @@ export default function DeviceDetailPage() {
                         </label>
                         {qrBad && (
                           <PriceProblemNote problem={qrBad} busy={savingQr}
-                            action={qrBad.unit ? (locale === 'en' ? `Set ${priceText(qrBad.unit)} per pulse and accept` : `1パルス単価を${priceText(qrBad.unit)}にして受け付ける`) : undefined}
+                            action={qrBad.unit ? (locale === 'en' ? `Set ${priceText(qrBad.unit)} per pulse and accept` : tr('1パルス単価を{0}にして受け付ける', priceText(qrBad.unit))) : undefined}
                             onFix={() => void handleQrToggle(true, qrBad.unit)} />
                         )}
                         <p className="text-xs text-muted-foreground">{t.pricing.qr.note}</p>
@@ -1310,16 +1311,15 @@ export default function DeviceDetailPage() {
                             onChange={(e) => void handleLocaleToggle(e.target.checked)} />
                           {t.pricing.qr.localeLabel}
                         </label>
-                        <p className="text-xs text-muted-foreground">{t.pricing.qr.localeNote}</p>
                         {/* S183: 1パルス単価（円）— 運営専用。什器コインアクセプタ物理設定と一致必須。 */}
                         <div className="pt-2 space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse' : '1パルス単価（ドル）') : t.pricing.pulseUnit.label}</span>
+                            <span className="text-sm font-medium">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse' : tr('1パルス単価（ドル）')) : t.pricing.pulseUnit.label}</span>
                             {savingPulseUnit && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
                           </div>
                           <div className="flex items-center gap-2">
                             {usIds.has(detail.customer_id) ? (
-                              <div className="flex w-32 items-center rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm">
+                              <div className="flex w-32 items-center rounded-md border border-input px-3 py-2 text-sm">
                                 <span className="text-muted-foreground">$</span>
                                 <input type="text" inputMode="decimal" className="ml-1 w-full min-w-0 bg-transparent outline-none"
                                   value={pulseUsd ?? centsToUsdInput(pulseUnitInput === '' ? (detail.pulse_unit_yen ?? 100) : pulseUnitInput)}
@@ -1329,13 +1329,13 @@ export default function DeviceDetailPage() {
                               </div>
                             ) : (
                             <input type="number" inputMode="numeric" min={1}
-                              className="w-32 rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                              className="w-32 rounded-md border border-input bg-transparent px-3 py-2 text-sm"
                               value={pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput}
                               disabled={savingPulseUnit || settingsSaving || priceLocked}
                               onChange={(e) => setPulseUnitInput(e.target.value)}
                               onBlur={() => { pulseJob.current = handlePulseUnitSave(); }} />
                             )}
-                            <span className="text-sm text-muted-foreground">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse (staff only)' : 'ドル ／ 1パルス（運営専用）') : t.pricing.pulseUnit.suffix}</span>
+                            <span className="text-sm text-muted-foreground">{usIds.has(detail.customer_id) ? (locale === 'en' ? 'USD per pulse (staff only)' : tr('ドル ／ 1パルス（運営専用）')) : t.pricing.pulseUnit.suffix}</span>
                           </div>
                           {(() => {
                             const unit = parseInt(pulseUnitInput === '' ? String(detail.pulse_unit_yen ?? 100) : pulseUnitInput, 10);
@@ -1351,9 +1351,9 @@ export default function DeviceDetailPage() {
                               <div className="text-xs space-y-0.5">
                                 <p className="text-muted-foreground">{usIds.has(detail.customer_id)
                                   ? `${fmtUsdCents(price)} ÷ ${fmtUsdCents(unit)} = ${pulses}${t.pricing.pulseUnit.pulseWord}`
-                                  : <>{price}{t.pricing.pulseUnit.exampleMid}{unit}{t.pricing.pulseUnit.exampleTail}{pulses}{t.pricing.pulseUnit.pulseWord}</>}</p>
-                                {over9 && !priceBad && !qrBad && <p className="text-red-600 dark:text-red-400">{t.pricing.pulseUnit.warnOver9}</p>}
-                                {indivisible && !priceBad && !qrBad && <p className="text-amber-600 dark:text-amber-400">{t.pricing.pulseUnit.warnIndivisible}</p>}
+                                  : <>{price.toLocaleString('ja-JP')}{t.pricing.pulseUnit.exampleMid}{unit.toLocaleString('ja-JP')}{t.pricing.pulseUnit.exampleTail}{pulses}{t.pricing.pulseUnit.pulseWord}</>}</p>
+                                {over9 && !priceBad && !qrBad && <p className="text-destructive">{t.pricing.pulseUnit.warnOver9}</p>}
+                                {indivisible && !priceBad && !qrBad && <p className="text-warn">{t.pricing.pulseUnit.warnIndivisible}</p>}
                               </div>
                             );
                           })()}
@@ -1363,9 +1363,9 @@ export default function DeviceDetailPage() {
                       )}
 
                       {acceptRead === 'ng' && (
-                        <div role="alert" className="border-l-4 border-red-600 py-0.5 pl-3.5 text-sm dark:border-red-500">
-                          <p className="font-bold text-red-700 dark:text-red-400">{locale === 'en' ? 'Could not load the current settings' : '今の受付方法を読み込めませんでした'}</p>
-                          <Button size="sm" variant="outline" className="mt-3 h-auto min-h-9 py-2" onClick={() => void reloadMachine()}>{locale === 'en' ? 'Try again' : 'もう一度読み込む'}</Button>
+                        <div role="alert" className="border-l-4 border-destructive py-0.5 pl-3.5 text-sm">
+                          <p className="font-bold text-destructive">{locale === 'en' ? 'Could not load the current settings' : tr('今の受付方法を読み込めませんでした')}</p>
+                          <Button size="sm" variant="outline" className="mt-3 h-auto min-h-9 py-2" onClick={() => void reloadMachine()}>{locale === 'en' ? 'Try again' : tr('もう一度読み込む')}</Button>
                         </div>
                       )}
                       <div className="flex items-center gap-2">
@@ -1428,7 +1428,7 @@ export default function DeviceDetailPage() {
             <TabsContent value="stock">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">{tp.stockTitle}</CardTitle>
+                  <CardTitle>{tp.stockTitle}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* S262: マシン本体の在庫設定の案内（表示のみ） */}
@@ -1454,9 +1454,9 @@ export default function DeviceDetailPage() {
                                   ? 'text-destructive'
                                   : machine.remaining_balls <= machine.low_stock_threshold
                                   ? 'text-warn'
-                                  : 'text-emerald-500'
-                              }>{machine.remaining_balls}</span>
-                              <span className="text-xl text-muted-foreground"> / {machine.total_balls}{tp.pcsSuffix}</span>
+                                  : 'text-foreground'
+                              }>{machine.remaining_balls.toLocaleString('ja-JP')}</span>
+                              <span className="text-xl text-muted-foreground"> / {machine.total_balls.toLocaleString('ja-JP')}{tp.pcsSuffix}</span>
                             </>
                           )}
                         </div>
@@ -1467,7 +1467,7 @@ export default function DeviceDetailPage() {
                                 ? 'h-full bg-primary-grad'
                                 : machine.remaining_balls <= machine.low_stock_threshold
                                 ? 'h-full bg-destructive'
-                                : 'h-full bg-emerald-500'
+                                : 'h-full bg-foreground/70'
                             }
                             style={{
                               width: machine.free_mode
@@ -1512,21 +1512,21 @@ export default function DeviceDetailPage() {
                             <label htmlFor="st-total" className="text-xs text-muted-foreground">{tp.fullCount}</label>
                             <input id="st-total" type="number" inputMode="numeric" min={0} max={100}
                               disabled={!!machine.free_mode}
-                              className={'w-full rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm ' + (machine.free_mode ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-transparent')}
+                              className={'w-full rounded-md border border-input px-3 py-2 text-sm ' + (machine.free_mode ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-transparent')}
                               value={stockTotal} onChange={(e) => setStockTotal(e.target.value)} />
                           </div>
                           <div className="space-y-1">
                             <label htmlFor="st-remain" className="text-xs text-muted-foreground">{tp.currentCount}</label>
                             <input id="st-remain" type="number" inputMode="numeric" min={0} max={100}
                               disabled={!!machine.free_mode}
-                              className={'w-full rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm ' + (machine.free_mode ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-transparent')}
+                              className={'w-full rounded-md border border-input px-3 py-2 text-sm ' + (machine.free_mode ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-transparent')}
                               value={stockRemaining} onChange={(e) => setStockRemaining(e.target.value)} />
                           </div>
                           <div className="space-y-1">
                             <label htmlFor="st-thr" className="text-xs text-muted-foreground">{tp.lowStockLine}</label>
                             <input id="st-thr" type="number" inputMode="numeric"
                               disabled={!!machine.free_mode}
-                              className={'w-full rounded-md border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm ' + (machine.free_mode ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-transparent')}
+                              className={'w-full rounded-md border border-input px-3 py-2 text-sm ' + (machine.free_mode ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-transparent')}
                               value={stockThreshold} onChange={(e) => setStockThreshold(e.target.value)} />
                           </div>
                         </div>
@@ -1580,15 +1580,15 @@ export default function DeviceDetailPage() {
                               <table className="w-full text-xs">
                                 <thead className="text-muted-foreground border-b">
                                   <tr>
-                                    <th className="text-left py-1.5 cursor-pointer select-none" onClick={() => sortStockHist('ts')}>
+                                    <th className="text-left py-2.5 cursor-pointer select-none" onClick={() => sortStockHist('ts')}>
                                       {tp.colDatetime} <ArrowUpDown className="inline h-3 w-3" />{stockHistSort === 'ts' ? (stockHistDir === 'asc' ? '▲' : '▼') : ''}
                                     </th>
-                                    <th className="text-left py-1.5">{tp.colKind}</th>
-                                    <th className="text-right py-1.5">{tp.colDelta}</th>
-                                    <th className="text-left py-1.5 cursor-pointer select-none" onClick={() => sortStockHist('payment_method')}>
+                                    <th className="text-left py-2.5">{tp.colKind}</th>
+                                    <th className="text-right py-2.5">{tp.colDelta}</th>
+                                    <th className="text-left py-2.5 cursor-pointer select-none" onClick={() => sortStockHist('payment_method')}>
                                       {tp.colPayment} <ArrowUpDown className="inline h-3 w-3" />{stockHistSort === 'payment_method' ? (stockHistDir === 'asc' ? '▲' : '▼') : ''}
                                     </th>
-                                    <th className="text-right py-1.5 cursor-pointer select-none" onClick={() => sortStockHist('amount')}>
+                                    <th className="text-right py-2.5 cursor-pointer select-none" onClick={() => sortStockHist('amount')}>
                                       {tp.colAmount} <ArrowUpDown className="inline h-3 w-3" />{stockHistSort === 'amount' ? (stockHistDir === 'asc' ? '▲' : '▼') : ''}
                                     </th>
                                   </tr>
@@ -1596,11 +1596,11 @@ export default function DeviceDetailPage() {
                                 <tbody>
                                   {sortedStockHist.map((m, i) => (
                                     <tr key={`${m.ts}-${i}`} className="border-b border-muted/40">
-                                      <td className="py-1.5 whitespace-nowrap">{fmtDate(m.ts)}</td>
-                                      <td className="py-1.5">{m.kind === 'sale' ? tp.kindSale : m.kind === 'replenish' ? tp.kindReplenish : tp.kindAdjust}</td>
-                                      <td className={`py-1.5 text-right tabular-nums ${m.delta < 0 ? 'text-destructive' : 'text-emerald-600'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
-                                      <td className="py-1.5">{m.payment_method === 'cash' ? tp.payCash : m.payment_method === 'qr' ? tp.payQr : m.payment_method === 'token' ? tp.payToken : m.payment_method === 'mission' ? tp.payMission : (m.payment_method ?? '—')}</td>
-                                      <td className="py-1.5 text-right tabular-nums">{m.amount != null ? (m.currency === 'usd' ? fmtUsdCents(m.amount_minor ?? 0) : fmtYen(m.amount)) : '—'}</td>
+                                      <td className="py-2.5 whitespace-nowrap">{fmtDate(m.ts)}</td>
+                                      <td className="py-2.5">{m.kind === 'sale' ? tp.kindSale : m.kind === 'replenish' ? tp.kindReplenish : tp.kindAdjust}</td>
+                                      <td className={`py-2.5 text-right tabular-nums ${m.delta < 0 ? 'text-destructive' : 'text-ok'}`}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
+                                      <td className="py-2.5">{m.payment_method === 'cash' ? tp.payCash : m.payment_method === 'qr' ? tp.payQr : m.payment_method === 'token' ? tp.payToken : m.payment_method === 'mission' ? tp.payMission : (m.payment_method ?? '—')}</td>
+                                      <td className="py-2.5 text-right tabular-nums">{m.amount != null ? (m.currency === 'usd' ? fmtUsdCents(m.amount_minor ?? 0) : fmtYen(m.amount)) : '—'}</td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -1652,9 +1652,7 @@ export default function DeviceDetailPage() {
             <TabsContent value="sales">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm inline-flex items-center gap-2">
-                    <Coins className="h-4 w-4 text-amber-500" />{tp.salesTitle}
-                  </CardTitle>
+                  <CardTitle>{tp.salesTitle}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {salesLoading && !salesSummary ? (
@@ -1667,18 +1665,18 @@ export default function DeviceDetailPage() {
                       <div>
                         <div className="text-xs font-medium text-muted-foreground mb-2">{tp.today}</div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="rounded-lg border p-3">
-                            <div className="text-[11px] text-muted-foreground mb-1 inline-flex items-center gap-1"><Coins className="h-3.5 w-3.5 text-amber-500" />{tp.playsMedal}</div>
-                            <div className="text-2xl font-bold tabular-nums text-amber-500">{salesSummary.today.medal_count.toLocaleString()}<span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
+                          <div className="rounded-[10px] border p-4">
+                            <div className="text-xs text-muted-foreground mb-1 inline-flex items-center gap-1">{tp.playsMedal}</div>
+                            <div className="text-xl font-bold tabular-nums">{salesSummary.today.medal_count.toLocaleString()}<span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
                           </div>
-                          <div className="rounded-lg border p-3">
-                            <div className="text-[11px] text-muted-foreground mb-1">{tp.sales}</div>
+                          <div className="rounded-[10px] border p-4">
+                            <div className="text-xs text-muted-foreground mb-1">{tp.sales}</div>
                             {usIds.has(detail.customer_id) ? (
                               <>
                                 {/* S409d: 米国の台はドルで（現金は無い）。前の顧客の円の売上があるときだけ小さく円 */}
-                                <div className="text-2xl font-bold tabular-nums">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</div>
-                                <div className="mt-1 space-y-0.5 text-[11px]">
-                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</span></div>
+                                <div className="text-xl font-bold tabular-nums">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</div>
+                                <div className="mt-1 space-y-0.5 text-xs">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</span></div>
                                   {salesSummary.today.total_yen > 0 && (
                                     <div className="flex justify-between"><span className="text-muted-foreground">{tp.yenLine}</span><span className="tabular-nums">{fmtYen(salesSummary.today.total_yen)}</span></div>
                                   )}
@@ -1686,10 +1684,10 @@ export default function DeviceDetailPage() {
                               </>
                             ) : (
                               <>
-                                <div className="text-2xl font-bold tabular-nums">{fmtYen(salesSummary.today.total_yen)}</div>
-                                <div className="mt-1 space-y-0.5 text-[11px]">
-                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums text-amber-400">{fmtYen(salesSummary.today.cash_yen)}</span></div>
-                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtYen(salesSummary.today.qr_yen)}</span></div>
+                                <div className="text-xl font-bold tabular-nums">{fmtYen(salesSummary.today.total_yen)}</div>
+                                <div className="mt-1 space-y-0.5 text-xs">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums">{fmtYen(salesSummary.today.cash_yen)}</span></div>
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtYen(salesSummary.today.qr_yen)}</span></div>
                                 </div>
                               </>
                             )}
@@ -1700,18 +1698,18 @@ export default function DeviceDetailPage() {
                       <div>
                         <div className="text-xs font-medium text-muted-foreground mb-2">{tp.cumulative}</div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="rounded-lg border p-3">
-                            <div className="text-[11px] text-muted-foreground mb-1 inline-flex items-center gap-1"><Coins className="h-3.5 w-3.5 text-amber-500" />{tp.cumulativePlays}</div>
-                            <div className="text-2xl font-bold tabular-nums text-amber-500">{salesSummary.cumulative.medal_count.toLocaleString()}<span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
+                          <div className="rounded-[10px] border p-4">
+                            <div className="text-xs text-muted-foreground mb-1 inline-flex items-center gap-1">{tp.cumulativePlays}</div>
+                            <div className="text-xl font-bold tabular-nums">{salesSummary.cumulative.medal_count.toLocaleString()}<span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
                           </div>
-                          <div className="rounded-lg border p-3">
-                            <div className="text-[11px] text-muted-foreground mb-1">{tp.cumulativeSales}</div>
+                          <div className="rounded-[10px] border p-4">
+                            <div className="text-xs text-muted-foreground mb-1">{tp.cumulativeSales}</div>
                             {usIds.has(detail.customer_id) ? (
                               <>
                                 {/* S409d: 米国の台はドルで（現金は無い）。前の顧客の円の売上があるときだけ小さく円 */}
-                                <div className="text-2xl font-bold tabular-nums text-sky-500">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</div>
-                                <div className="mt-1 space-y-0.5 text-[11px]">
-                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</span></div>
+                                <div className="text-xl font-bold tabular-nums">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</div>
+                                <div className="mt-1 space-y-0.5 text-xs">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</span></div>
                                   {salesSummary.cumulative.total_yen > 0 && (
                                     <div className="flex justify-between"><span className="text-muted-foreground">{tp.yenLine}</span><span className="tabular-nums">{fmtYen(salesSummary.cumulative.total_yen)}</span></div>
                                   )}
@@ -1719,10 +1717,10 @@ export default function DeviceDetailPage() {
                               </>
                             ) : (
                               <>
-                                <div className="text-2xl font-bold tabular-nums text-sky-500">{fmtYen(salesSummary.cumulative.total_yen)}</div>
-                                <div className="mt-1 space-y-0.5 text-[11px]">
-                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums text-amber-400">{fmtYen(salesSummary.cumulative.cash_yen)}</span></div>
-                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums text-emerald-400">{fmtYen(salesSummary.cumulative.qr_yen)}</span></div>
+                                <div className="text-xl font-bold tabular-nums">{fmtYen(salesSummary.cumulative.total_yen)}</div>
+                                <div className="mt-1 space-y-0.5 text-xs">
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums">{fmtYen(salesSummary.cumulative.cash_yen)}</span></div>
+                                  <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtYen(salesSummary.cumulative.qr_yen)}</span></div>
                                 </div>
                               </>
                             )}
@@ -1731,18 +1729,17 @@ export default function DeviceDetailPage() {
                       </div>
                       {/* 現金投入内訳 */}
                       {salesRow && !(usIds.has(detail.customer_id) && !salesRow.cash_total) && (
-                        <div className="rounded-lg border p-3">
-                          <div className="text-[11px] text-muted-foreground mb-2">{tp.cashBreakdown}</div>
+                        <div className="rounded-[10px] border p-4">
+                          <div className="text-xs text-muted-foreground mb-2">{tp.cashBreakdown}</div>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                            <div><div className="text-[11px] text-muted-foreground">{tp.yen100In}</div><div className="tabular-nums font-medium">{salesRow.yen100_count.toLocaleString()}{tp.coinsUnit} <span className="text-[11px] text-muted-foreground">/ {fmtYen(salesRow.yen100_sum)}</span></div></div>
-                            <div><div className="text-[11px] text-muted-foreground">{tp.yen500In}</div><div className="tabular-nums font-medium">{salesRow.yen500_count.toLocaleString()}{tp.coinsUnit} <span className="text-[11px] text-muted-foreground">/ {fmtYen(salesRow.yen500_sum)}</span></div></div>
-                            <div><div className="text-[11px] text-muted-foreground">{tp.cashTotal}</div><div className="tabular-nums font-medium text-amber-500">{fmtYen(salesRow.cash_total)}</div></div>
-                            <div><div className="text-[11px] text-muted-foreground">{tp.creditBalance}</div><div className="tabular-nums font-medium">{fmtYen(salesRow.credit_balance)}</div></div>
+                            <div><div className="text-xs text-muted-foreground">{tp.yen100In}</div><div className="tabular-nums font-medium">{salesRow.yen100_count.toLocaleString()}{tp.coinsUnit} <span className="text-xs text-muted-foreground">/ {fmtYen(salesRow.yen100_sum)}</span></div></div>
+                            <div><div className="text-xs text-muted-foreground">{tp.yen500In}</div><div className="tabular-nums font-medium">{salesRow.yen500_count.toLocaleString()}{tp.coinsUnit} <span className="text-xs text-muted-foreground">/ {fmtYen(salesRow.yen500_sum)}</span></div></div>
+                            <div><div className="text-xs text-muted-foreground">{tp.cashTotal}</div><div className="tabular-nums font-medium">{fmtYen(salesRow.cash_total)}</div></div>
+                            <div><div className="text-xs text-muted-foreground">{tp.creditBalance}</div><div className="tabular-nums font-medium">{fmtYen(salesRow.credit_balance)}</div></div>
                           </div>
                         </div>
                       )}
-                      <div className="flex items-center justify-between">
-                        <p className="text-[11px] text-muted-foreground">{tp.salesNote}</p>
+                      <div className="flex justify-end">
                         <button onClick={() => void loadSales()} className="shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground rounded px-2 py-1 hover:bg-accent border"><RefreshCcw className="h-3.5 w-3.5" />{tp.refresh}</button>
                       </div>
                     </>
@@ -1828,7 +1825,6 @@ function RemoteSliderRow({
   saving: boolean;
   onCommit: (value: number) => void;
 }) {
-  const tp = usePageT(deviceDetailDict);
   const [local, setLocal] = useState(value);
   const [dragging, setDragging] = useState(false);
 
@@ -1843,15 +1839,9 @@ function RemoteSliderRow({
   };
 
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-muted-foreground">{icon}</span>
-      <div className="flex-1">
-        <div className="flex justify-between text-xs mb-1">
-          <span>{label}</span>
-          <span className="tabular-nums text-muted-foreground">
-            {saving ? tp.sending : `${local}%`}
-          </span>
-        </div>
+    <label className="flex items-center gap-4">
+      <span className="text-muted-foreground" title={label}>{icon}</span>
+      <span className="sr-only">{label}</span>
         <input
           type="range"
           min={0}
@@ -1863,10 +1853,63 @@ function RemoteSliderRow({
           onTouchEnd={commit}
           onMouseUp={commit}
           onKeyUp={commit}
-          className="w-full accent-primary cursor-pointer disabled:opacity-50"
+          className="min-w-0 flex-1 cursor-pointer accent-foreground disabled:opacity-50"
         />
-      </div>
+      <span className="w-12 shrink-0 text-right text-[15px] font-bold tabular-nums">{saving ? <Loader2 className="ml-auto h-4 w-4 animate-spin" /> : local}</span>
+    </label>
+  );
+}
+
+
+function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">
+        <span className={`mt-1 block whitespace-nowrap text-[clamp(17px,5vw,22px)] font-bold leading-tight tabular-nums ${tone ?? ''}`}>{value}</span>
+        {sub && <span className="mt-1 block text-xs text-muted-foreground">{sub}</span>}
+      </dd>
     </div>
   );
 }
 
+/** メダルの台は枚数、米国の台はドル、ほかは円を大きく出す */
+function SalesStat({ label, b, usd, medal }: {
+  label: string;
+  b?: { cash_yen: number; qr_yen: number; total_yen: number; medal_count: number; qr_usd_minor?: number };
+  usd: boolean; medal: boolean;
+}) {
+  const tp = usePageT(deviceDetailDict);
+  if (!b) return <Stat label={label} value="—" />;
+  const medals = tp.medalCount(b.medal_count.toLocaleString('ja-JP'));
+  if (usd) {
+    return <Stat label={label} value={fmtUsdCents(b.qr_usd_minor ?? 0)} sub={b.total_yen > 0 ? `${tp.yenLine} ${fmtYen(b.total_yen)}` : null} />;
+  }
+  if (medal) return <Stat label={label} value={medals} sub={b.total_yen > 0 ? fmtYen(b.total_yen) : null} />;
+  return (
+    <Stat
+      label={label}
+      value={fmtYen(b.total_yen)}
+      sub={(
+        <span className="flex flex-wrap gap-x-3">
+          <span>{tp.cash} {fmtYen(b.cash_yen)}</span>
+          <span>{tp.cashless} {fmtYen(b.qr_yen)}</span>
+          {b.medal_count > 0 && <span>{tp.medal} {medals}</span>}
+        </span>
+      )}
+    />
+  );
+}
+
+function Fold({ icon, title, danger = false, children }: { icon: React.ReactNode; title: string; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="group">
+      <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-3 px-5 text-sm font-bold hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:shrink-0 ${danger ? 'text-destructive' : ''}`}>
+        {icon}
+        <span className="flex-1">{title}</span>
+        <ChevronDown className="text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="space-y-3 px-5 pb-6 pt-1 sm:px-6">{children}</div>
+    </details>
+  );
+}

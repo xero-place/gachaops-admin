@@ -117,7 +117,7 @@ export function AlertCenter() {
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-destructive px-1 text-xs font-bold text-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -131,8 +131,8 @@ export function AlertCenter() {
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-bold">{t.panelTitle}</span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? 'bg-green-600' : 'bg-muted-foreground/50'}`} />
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className={`inline-block h-1.5 w-1.5 rounded-full ${connected ? 'bg-ok' : 'bg-muted-foreground/50'}`} />
                 {connected ? t.live : t.reconnecting}
               </span>
             </div>
@@ -197,7 +197,7 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
     ? fmtOrderAmount({ amount_yen: 0, currency: 'usd', amount_minor: p.amount_minor })
     : typeof p.amount_yen === 'number' ? fmtYen(p.amount_yen) : '';
   const orderId = str(p.order_id);
-  const bar = alert.severity === 'critical' ? 'bg-red-600' : alert.severity === 'warning' ? 'bg-amber-600' : 'bg-gray-400';
+  const bar = alert.severity === 'critical' ? 'bg-destructive' : alert.severity === 'warning' ? 'bg-warn' : 'bg-muted-foreground/40';
 
   let meta = [machine, amount].filter(Boolean).join('　');
   if (alert.kind === 'daily_undispensed_digest') {
@@ -236,7 +236,7 @@ function AlertItem({ alert, t, isOps, onNavigate }: { alert: AdminAlert; t: Aler
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-[13.5px] font-bold leading-snug">{title}</span>
-          <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">{fmtWhen(alert.ts_ms, t.locale)}</span>
+          <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{fmtWhen(alert.ts_ms, t.locale)}</span>
         </div>
         {(customer || meta) && (
           <div className="mt-0.5 text-xs text-foreground/80">

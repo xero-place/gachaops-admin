@@ -186,7 +186,7 @@ function MarketSection({ customerId }: { customerId: string }) {
         <div className="rounded-md border p-3 text-sm">
           {m.verified_at ? (
             <>
-              <p className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-green-700" />{t.connected}</p>
+              <p className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-ok" />{t.connected}</p>
               <dl className="mt-2 grid grid-cols-[7em_minmax(0,1fr)] gap-x-3 gap-y-1">
                 <dt className="text-muted-foreground">{t.kAccount}</dt><dd className="min-w-0 break-words">{m.account_name ?? m.account_id}</dd>
                 <dt className="text-muted-foreground">{t.kCountry}</dt><dd>{[m.account_country, m.account_currency?.toUpperCase()].filter(Boolean).join('・')}</dd>

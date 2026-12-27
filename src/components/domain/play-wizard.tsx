@@ -51,6 +51,8 @@ import { api, ApiError } from '@/lib/api';
 import { useCurrentUser } from '@/lib/use-current-user';
 import { friendlyError } from '@/lib/signup-admin';
 import { cn } from '@/lib/utils';
+import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 interface Machine {
   id: string;
@@ -78,7 +80,7 @@ interface Program {
 
 // ★S271: 選べない映像の理由（選べるなら null）
 const blockedReason = (p: Program): string | null =>
-  p.processing ? '準備中（30秒ほど）・終わると選べます' : p.has_media === false ? '映像が入っていません（流せません）' : null;
+  p.processing ? tr('準備中（30秒ほど）・終わると選べます') : p.has_media === false ? tr('映像が入っていません（流せません）') : null;
 interface Group {
   id: string;
   customer_id?: string;
@@ -95,31 +97,31 @@ type Line = { key: string; label: string; state: 'pending' | 'ok' | 'sent' | 'er
 const asList = <T,>(r: { items?: T[] } | T[]): T[] => (Array.isArray(r) ? r : (r.items ?? []));
 
 const STEP_LABEL: Record<StepKey, string> = {
-  customer: '顧客',
-  mode: '流し方',
-  machines: 'マシン',
-  sync: 'タイミング',
-  program: '映像',
-  wall: '並べ方',
-  confirm: '確認',
+  get customer() { return tr('顧客'); },
+  get mode() { return tr('流し方'); },
+  get machines() { return tr('マシン'); },
+  get sync() { return tr('タイミング'); },
+  get program() { return tr('映像'); },
+  get wall() { return tr('並べ方'); },
+  get confirm() { return tr('確認'); },
 };
 
 const MODES: { key: Mode; title: string; desc: string }[] = [
-  { key: 'each', title: 'マシンごとに別々の映像を流す', desc: '1台ずつ、流す映像を選びます。' },
-  { key: 'same', title: '選んだマシンで同じ映像を流す', desc: '何台でも、同じ映像を流します。タイミングをそろえることもできます。' },
-  { key: 'wall', title: '選んだマシンをつなげて、1つの大きな映像として流す（ビデオウォール）', desc: '並べたマシンの画面をつなげて、1本の映像を分けて映します。' },
+  { key: 'each', get title() { return tr('マシンごとに別々の映像を流す'); }, get desc() { return tr('1台ずつ、流す映像を選びます。'); } },
+  { key: 'same', get title() { return tr('選んだマシンで同じ映像を流す'); }, get desc() { return tr('何台でも、同じ映像を流します。タイミングをそろえることもできます。'); } },
+  { key: 'wall', get title() { return tr('選んだマシンをつなげて、1つの大きな映像として流す（ビデオウォール）'); }, get desc() { return tr('並べたマシンの画面をつなげて、1本の映像を分けて映します。'); } },
   // ★S269: 「映像を止める」は撤去（計画配信が無いマシンでは何も流れない「待機中」になり、戻らないため）。
 ];
 
 function sendError(e: unknown): string {
   if (e instanceof ApiError) {
     const raw = `${e.problem?.detail ?? ''}`.toLowerCase();
-    if (e.status === 422 && raw.includes('online')) return 'オンラインのマシンがありませんでした。';
-    if (e.status === 403) return 'この操作をする権限がありません。';
-    if (e.status === 404) return '映像かマシンが見つかりませんでした。';
-    return 'うまく送れませんでした。時間をおいてもう一度お試しください。';
+    if (e.status === 422 && raw.includes('online')) return tr('オンラインのマシンがありませんでした。');
+    if (e.status === 403) return tr('この操作をする権限がありません。');
+    if (e.status === 404) return tr('映像かマシンが見つかりませんでした。');
+    return tr('うまく送れませんでした。時間をおいてもう一度お試しください。');
   }
-  return '通信できませんでした。インターネットにつながっているかを確かめてください。';
+  return tr('通信できませんでした。インターネットにつながっているかを確かめてください。');
 }
 
 export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: string; onClose?: () => void } = {}) {
@@ -229,14 +231,15 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
   const custName = useCallback(
     (id: string | null) => {
       if (!id) return '';
-      if (isStaff && id === ownId) return '弊社';
+      if (isStaff && id === ownId) return tr('弊社');
       return customers.find((c) => c.id === id)?.name ?? machines.find((m) => m.customer_id === id)?.customer_name ?? user?.customer_name ?? '';
     },
     [customers, machines, isStaff, ownId, user],
   );
   const isOwnTenant = customerId !== null && customerId === ownId;
   // S262s: GET /customers とマシン自身の顧客情報の両方から作る（片方が欠けても空にならない）
-  const customerOptions = useMemo(() => buildCustomerOptions(customers, machines, ownId), [customers, machines, ownId]);
+  const locale = useLocale((x) => x.locale);
+  const customerOptions = useMemo(() => buildCustomerOptions(customers, machines, ownId), [customers, machines, ownId, locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const custMachines = useMemo(
     () => sortMachinesOnlineFirst(machines.filter((m) => m.customer_id === customerId)),
@@ -249,7 +252,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
   );
   const custGroups = useMemo(() => groups.filter((g) => !isStaff || g.customer_id === customerId), [groups, isStaff, customerId]);
   const pickedMachines = custMachines.filter((m) => picked.includes(m.id));
-  // S262r: 2つ以上のグループに入っているマシン（連動再生がうまく動かない原因になる）
+  // S262r: 2つ以上のグループに入っているマシン（同時の再生がうまく動かない原因になる）
   const dupGroups = useMemo(() => {
     const m = new Map<string, Group[]>();
     for (const g of custGroups) for (const mem of g.members) {
@@ -259,7 +262,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
     return new Map(Array.from(m.entries()).filter(([, gs]) => gs.length >= 2));
   }, [custGroups]);
 
-  // そろえる（連動再生）で、同じマシンの組み合わせの連動グループが既にあれば使う
+  // そろえる（連動再生）で、同じマシンの組み合わせのグループが既にあれば使う
   const sameLinked = useMemo(() => {
     const want = [...picked].sort().join(',');
     return custGroups.find((g) => g.linked && g.members.map((m) => m.device_id).sort().join(',') === want) ?? null;
@@ -344,7 +347,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
           const want = remaining.get(d.id);
           if (want && d.current_program_id === want) {
             remaining.delete(d.id);
-            setLines((ls) => ls.map((l) => (l.key === d.id ? { ...l, state: 'ok', text: '再生を確認しました' } : l)));
+            setLines((ls) => ls.map((l) => (l.key === d.id ? { ...l, state: 'ok', text: tr('再生を確認しました') } : l)));
           }
         }
       } catch {
@@ -400,14 +403,14 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
     const needGroup = (mode === 'same' && sync) || ((mode === 'each' || mode === 'same') && !sync && saveGroup) || mode === 'wall';
     if (needGroup && doKey('group')) {
       const linked = mode === 'same' && !!sync;
-      const label = linked ? '連動再生のグループ' : 'グループ';
-      setLine({ key: 'group', label, state: 'pending', text: '準備しています…' });
+      const label = linked ? tr('同時に再生するグループ') : tr('グループ');
+      setLine({ key: 'group', label, state: 'pending', text: tr('準備しています…') });
       try {
         const g = await ensureGroup(linked, linked ? groupName.trim() || `${custName(customerId)} 連動` : saveName.trim() || `${custName(customerId)} ${picked.length}台`);
         setMadeGroup(g);
-        setLine({ key: 'group', label: `${label}「${g.name}」`, state: 'ok', text: g.reused ? '同じ組み合わせの既存グループを使いました' : '作りました' });
+        setLine({ key: 'group', label: `${label}「${g.name}」`, state: 'ok', text: g.reused ? tr('同じ組み合わせの既存グループを使いました') : tr('作りました') });
       } catch (e) {
-        setLine({ key: 'group', label, state: 'error', text: `作れませんでした：${sendError(e)}` });
+        setLine({ key: 'group', label, state: 'error', text: tr('作れませんでした：{0}', sendError(e)) });
         if (linked) {
           // 連動の準備ができなければ映像は送らない（ばらばらに始まるのを防ぐ）
           setRunning(false);
@@ -419,44 +422,44 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
 
     if (mode === 'stop') {
       if (doKey('stop')) {
-        setLine({ key: 'stop', label: `${picked.length}台`, state: 'pending', text: '止めています…' });
+        setLine({ key: 'stop', label: tr('{0}台', picked.length), state: 'pending', text: tr('止めています…') });
         try {
           const r = await api.post<{ accepted_count?: number }>('/devices/bulk', {
             device_ids: picked,
             command: { type: 'stop', payload: {} },
           });
           const n = r?.accepted_count ?? picked.length;
-          setLine({ key: 'stop', label: `${picked.length}台`, state: 'ok', text: `${n}台に「止める」を送りました（いつもの流し方に戻ります）` });
+          setLine({ key: 'stop', label: tr('{0}台', picked.length), state: 'ok', text: tr('{0}台に「止める」を送りました（いつもの流し方に戻ります）', n) });
         } catch (e) {
-          setLine({ key: 'stop', label: `${picked.length}台`, state: 'error', text: `送れませんでした：${sendError(e)}` });
+          setLine({ key: 'stop', label: tr('{0}台', picked.length), state: 'error', text: tr('送れませんでした：{0}', sendError(e)) });
         }
       }
     } else if (mode === 'each') {
       for (const id of picked) {
         if (!doKey(id)) continue;
         const pid = perMachine[id];
-        setLine({ key: id, label: nameOf(id), state: 'pending', text: '送っています…' });
+        setLine({ key: id, label: nameOf(id), state: 'pending', text: tr('送っています…') });
         try {
           await playOne([id], pid);
-          setLine({ key: id, label: nameOf(id), state: 'sent', text: `「${progName(pid)}」を送りました（再生を確かめています）` });
+          setLine({ key: id, label: nameOf(id), state: 'sent', text: tr('「{0}」を送りました（再生を確かめています）', progName(pid)) });
           verifyPairs.push({ id, pid });
         } catch (e) {
-          setLine({ key: id, label: nameOf(id), state: 'error', text: `送れませんでした：${sendError(e)}` });
+          setLine({ key: id, label: nameOf(id), state: 'error', text: tr('送れませんでした：{0}', sendError(e)) });
         }
       }
     } else if (mode === 'same') {
       const targets = onlyKeys ? picked.filter((id) => onlyKeys.includes(id)) : picked;
       if (targets.length > 0) {
-        targets.forEach((id) => setLine({ key: id, label: nameOf(id), state: 'pending', text: '送っています…' }));
+        targets.forEach((id) => setLine({ key: id, label: nameOf(id), state: 'pending', text: tr('送っています…') }));
         try {
           await playOne(targets, programId);
           targets.forEach((id) => {
-            setLine({ key: id, label: nameOf(id), state: 'sent', text: `「${progName(programId)}」を送りました（再生を確かめています）` });
+            setLine({ key: id, label: nameOf(id), state: 'sent', text: tr('「{0}」を送りました（再生を確かめています）', progName(programId)) });
             verifyPairs.push({ id, pid: programId });
           });
         } catch (e) {
           const msg = sendError(e);
-          targets.forEach((id) => setLine({ key: id, label: nameOf(id), state: 'error', text: `送れませんでした：${msg}` }));
+          targets.forEach((id) => setLine({ key: id, label: nameOf(id), state: 'error', text: tr('送れませんでした：{0}', msg) }));
         }
       }
     }
@@ -464,7 +467,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
     setDone(true);
     if (verifyPairs.length > 0) {
       await verify(verifyPairs);
-      setLines((ls) => ls.map((l) => (l.state === 'sent' ? { ...l, text: l.text.replace('（再生を確かめています）', '（まだ再生を確認できていません。少し待ってマシンの画面で確かめてください）') } : l)));
+      setLines((ls) => ls.map((l) => (l.state === 'sent' ? { ...l, text: l.text.replace(tr('（再生を確かめています）'), tr('（まだ再生を確認できていません。少し待ってマシンの画面で確かめてください）')) } : l)));
     }
   };
 
@@ -516,10 +519,10 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                         <span className="break-words text-base font-bold">{m.name}</span>
                         <span className="break-words text-[13px] text-muted-foreground">
                           {STATUS_TEXT[m.status] ?? ''}
-                          {m.current_program_name ? `・いま：${m.current_program_name}` : ''}
-                          {!online && '・選べません'}
+                          {m.current_program_name ? tr('・いま：{0}', m.current_program_name) : ''}
+                          {!online && tr('・選べません')}
                         </span>
-                        {dupGroups.has(m.id) && <span className="text-[12px] font-bold text-warn">複数のグループ</span>}
+                        {dupGroups.has(m.id) && <span className="text-[12px] font-bold text-warn">{tr('複数のグループ')}</span>}
                       </span>
                     </button>
                   );
@@ -530,7 +533,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
     return (
       <div className="flex flex-col items-start gap-3">
         <ErrorBox>{loadError}</ErrorBox>
-        <Button variant="outline" onClick={load}>もう一度読み込む</Button>
+        <Button variant="outline" onClick={load}>{tr('もう一度読み込む')}</Button>
       </div>
     );
   }
@@ -538,9 +541,9 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
   const offlinePicked = pickedMachines.filter((m) => m.status !== 'online');
   const programOptions = (
     <>
-      <option value="">映像を選んでください</option>
+      <option value="">{tr('映像を選んでください')}</option>
       {custPrograms.map((p) => (
-        <option key={p.id} value={p.id} disabled={!!blockedReason(p)}>{p.processing ? `${p.name}（準備中・30秒ほど）` : p.has_media === false ? `${p.name}（映像が入っていません）` : p.name}</option>
+        <option key={p.id} value={p.id} disabled={!!blockedReason(p)}>{p.processing ? tr('{0}（準備中・30秒ほど）', p.name) : p.has_media === false ? tr('{0}（映像が入っていません）', p.name) : p.name}</option>
       ))}
     </>
   );
@@ -552,28 +555,28 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
       <WizardCard>
         {step === 'customer' && (
           <>
-            <StepTitle title="どの顧客のマシンですか？" lead="弊社（在庫・自社）のマシンも選べます。" />
+            <StepTitle title={tr('どの顧客のマシンですか？')} lead={tr('弊社（在庫・自社）のマシンも選べます。')} />
             {customerOptions.length === 0 ? (
-              <EmptyBox>マシンが見つかりませんでした。マシンの一覧を確かめてください。</EmptyBox>
+              <EmptyBox>{tr('マシンが見つかりませんでした。マシンの一覧を確かめてください。')}</EmptyBox>
             ) : (
               <CustomerSelect
                 id="play-customer"
-                label="顧客"
+                label={tr('顧客')}
                 value={customerId ?? ''}
                 onChange={(v) => { if (v) chooseCustomer(v); else setCustomerId(null); }}
                 options={customerOptions}
               />
             )}
-            <WizardFooter onNext={next} nextLabel="次へ" nextDisabled={!customerId} />
+            <WizardFooter onNext={next} nextLabel={tr('次へ')} nextDisabled={!customerId} />
           </>
         )}
 
         {step === 'mode' && (
           <>
             <p className="text-[15px] font-bold">
-              {isStaff ? `${custName(customerId)}の` : 'この会社の'}マシン：{custMachines.length}台（オンライン {onlineIds.length}台）
+              {tr('{0}マシン：{1}台（オンライン {2}台）', isStaff ? tr('{0}の', custName(customerId)) : tr('この会社の'), custMachines.length, onlineIds.length)}
             </p>
-            <StepTitle title="どう流しますか？" />
+            <StepTitle title={tr('どう流しますか？')} />
             <div className="grid gap-3 sm:grid-cols-2">
               {MODES.map((m) => (
                 <button
@@ -591,39 +594,39 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                 </button>
               ))}
             </div>
-            <WizardFooter onBack={isStaff ? back : undefined} onNext={next} nextLabel="次へ" nextDisabled={!mode} />
+            <WizardFooter onBack={isStaff ? back : undefined} onNext={next} nextLabel={tr('次へ')} nextDisabled={!mode} />
           </>
         )}
 
         {step === 'machines' && (
           <>
             <StepTitle
-              title={mode === 'stop' ? 'どのマシンの映像を止めますか？' : 'どのマシンで流しますか？'}
-              lead="はじめは、オンラインのマシンをすべて選んでいます。オフラインのマシンには送れないので選べません（オンラインになってから、もう一度操作してください）。"
+              title={mode === 'stop' ? tr('どのマシンの映像を止めますか？') : tr('どのマシンで流しますか？')}
+              lead={tr('はじめは、オンラインのマシンをすべて選んでいます。オフラインのマシンには送れないので選べません（オンラインになってから、もう一度操作してください）。')}
             />
             {dupGroups.size > 0 && (
               <div role="alert" className="flex flex-col gap-2 rounded-[10px] border border-warn/50 bg-warn/5 px-4 py-3.5 text-sm">
-                <span className="font-bold leading-relaxed">同じマシンが複数のグループに入っています。連動再生がうまく動かない原因になります。</span>
+                <span className="font-bold leading-relaxed">{tr('同じマシンが複数のグループに入っています。同時の再生がうまく動かない原因になります。')}</span>
                 <ul className="flex flex-col gap-0.5">
                   {Array.from(dupGroups.entries()).map(([did, gs]) => (
                     <li key={did}>{nameOf(did)}：{gs.map((g) => g.name).join('／')}</li>
                   ))}
                 </ul>
-                <Link href="/device-groups" className="self-start font-bold underline underline-offset-4 hover:text-primary">グループの画面で直す →</Link>
+                <Link href="/device-groups" className="self-start font-bold underline underline-offset-4 hover:text-primary">{tr('グループの画面で直す →')}</Link>
               </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-[15px] font-bold" aria-live="polite">{picked.length}台を選択中</span>
+              <span className="text-[15px] font-bold" aria-live="polite">{tr('{0}台を選択中', picked.length)}</span>
               <Button variant="outline" onClick={() => setPicked(picked.length === onlineIds.length ? [] : onlineIds)}>
-                {picked.length === onlineIds.length ? '選択を外す' : 'オンラインのマシンをすべて選ぶ'}
+                {picked.length === onlineIds.length ? tr('選択を外す') : tr('オンラインのマシンをすべて選ぶ')}
               </Button>
             </div>
             {custMachines.length === 0 ? (
-              <EmptyBox>この顧客のマシンはまだありません。</EmptyBox>
+              <EmptyBox>{tr('この顧客のマシンはまだありません。')}</EmptyBox>
             ) : (
               <>
                 {onlineMachines.length === 0 ? (
-                  <EmptyBox>いまオンラインのマシンはありません。</EmptyBox>
+                  <EmptyBox>{tr('いまオンラインのマシンはありません。')}</EmptyBox>
                 ) : (
                   <ListScroll>{onlineMachines.map(renderMachine)}</ListScroll>
                 )}
@@ -636,18 +639,18 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                       className="flex min-h-[44px] items-center gap-2 self-start rounded-[10px] px-1 text-sm font-bold text-muted-foreground hover:text-foreground"
                     >
                       <ChevronDown className={cn('h-4 w-4 transition-transform', showOffline && 'rotate-180')} aria-hidden="true" />
-                      オフラインのマシン（{otherMachines.length}台・選べません）
+                      {tr('オフラインのマシン（{0}台・選べません）', otherMachines.length)}
                     </button>
                     {showOffline && <div className="flex flex-col gap-2">{otherMachines.map(renderMachine)}</div>}
                   </div>
                 )}
               </>
             )}
-            {mode === 'wall' && picked.length > 0 && picked.length < 2 && <ErrorBox>ビデオウォールには2台以上を選んでください。</ErrorBox>}
+            {mode === 'wall' && picked.length > 0 && picked.length < 2 && <ErrorBox>{tr('ビデオウォールには2台以上を選んでください。')}</ErrorBox>}
             <WizardFooter
               onBack={back}
               onNext={goNextFromMachines}
-              nextLabel={picked.length > 0 ? `${picked.length}台を選んで次へ` : 'マシンを選んでください'}
+              nextLabel={picked.length > 0 ? tr('{0}台を選んで次へ', picked.length) : tr('マシンを選んでください')}
               nextDisabled={picked.length === 0 || offlinePicked.length > 0 || (mode === 'wall' && picked.length < 2)}
             />
           </>
@@ -655,50 +658,50 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
 
         {step === 'sync' && (
           <>
-            <StepTitle title="タイミングをそろえますか？" />
+            <StepTitle title={tr('タイミングをそろえますか？')} />
             <div className="flex flex-col gap-2">
               <ChoiceRow
                 selected={sync === true}
                 onClick={() => setSync(true)}
-                title="そろえる（連動再生：同じ映像を同時に再生。1台を基準にします）"
+                title={tr('そろえる（同じ映像を同時に再生。1台を基準にします）')}
                 sub={
                   sameLinked
-                    ? `同じマシンの組み合わせの連動グループ「${sameLinked.name}」があるので、それを使います。`
+                    ? tr('同じマシンの組み合わせのグループ「{0}」があるので、それを使います。', sameLinked.name)
                     : !canCreateGroup
-                      ? 'この顧客の連動グループを新しく作るときは、顧客一覧の「この顧客として操作する」から行ってください。'
-                      : '連動再生のグループを作って流します。'
+                      ? tr('この顧客のグループを新しく作るときは、顧客一覧の「この顧客として操作する」から行ってください。')
+                      : tr('同時に再生するグループを作って流します。')
                 }
               />
-              <ChoiceRow selected={sync === false} onClick={() => setSync(false)} title="そろえない（それぞれで再生）" />
+              <ChoiceRow selected={sync === false} onClick={() => setSync(false)} title={tr('そろえない（それぞれで再生）')} />
             </div>
             {sync === true && !sameLinked && !canCreateGroup && (
               <ErrorBox>
-                この画面では、弊社以外の顧客の連動グループを新しく作れません。顧客一覧で「この顧客として操作する」を押してから、もう一度この手順を進めてください。
+                {tr('この画面では、弊社以外の顧客のグループを新しく作れません。顧客一覧で「この顧客として操作する」を押してから、もう一度この手順を進めてください。')}
               </ErrorBox>
             )}
             {sync === true && (sameLinked || canCreateGroup) && (
               <div className="flex flex-col gap-4 rounded-xl border p-[18px]">
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="p-master" className="text-sm font-bold">基準のマシン</label>
+                  <label htmlFor="p-master" className="text-sm font-bold">{tr('基準のマシン')}</label>
                   <select id="p-master" value={masterId} onChange={(e) => setMasterId(e.target.value)} className={selectCls}>
                     {pickedMachines.map((m) => (
                       <option key={m.id} value={m.id}>{m.name}</option>
                     ))}
                   </select>
-                  <span className="text-[13px] text-muted-foreground">ほかのマシンは、このマシンに合わせて再生します。</span>
+                  <span className="text-[13px] text-muted-foreground">{tr('ほかのマシンは、このマシンに合わせて再生します。')}</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="p-rest" className="text-sm font-bold">つなぎの映像（任意）</label>
+                  <label htmlFor="p-rest" className="text-sm font-bold">{tr('つなぎの映像（任意）')}</label>
                   <select id="p-rest" value={restId} onChange={(e) => setRestId(e.target.value)} className={selectCls}>
-                    <option value="">使わない（いつものつなぎの映像）</option>
+                    <option value="">{tr('使わない（いつものつなぎの映像）')}</option>
                     {custPrograms.map((p) => (
-                      <option key={p.id} value={p.id} disabled={!!blockedReason(p)}>{p.processing ? `${p.name}（準備中・30秒ほど）` : p.has_media === false ? `${p.name}（映像が入っていません）` : p.name}</option>
+                      <option key={p.id} value={p.id} disabled={!!blockedReason(p)}>{p.processing ? tr('{0}（準備中・30秒ほど）', p.name) : p.has_media === false ? tr('{0}（映像が入っていません）', p.name) : p.name}</option>
                     ))}
                   </select>
                 </div>
                 {!sameLinked && (
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="p-gname" className="text-sm font-bold">グループの名前</label>
+                    <label htmlFor="p-gname" className="text-sm font-bold">{tr('グループの名前')}</label>
                     <Input id="p-gname" value={groupName} onChange={(e) => setGroupName(e.target.value)} className="h-12 text-base" />
                   </div>
                 )}
@@ -707,7 +710,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
             <WizardFooter
               onBack={back}
               onNext={next}
-              nextLabel="次へ"
+              nextLabel={tr('次へ')}
               nextDisabled={sync === null || (sync === true && !sameLinked && (!canCreateGroup || !groupName.trim() || !masterId))}
             />
           </>
@@ -715,10 +718,10 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
 
         {step === 'program' && (
           <>
-            <StepTitle title="どの映像を流しますか？" lead="マシンで流せる映像だけを選べます。" />
+            <StepTitle title={tr('どの映像を流しますか？')} lead={tr('マシンで流せる映像だけを選べます。')} />
             {custPrograms.length === 0 ? (
               <EmptyBox>
-                流せる映像がまだありません。<Link href="/programs" className="font-bold underline-offset-4 hover:underline">映像の画面</Link>で映像を作ってください。
+                {tr('流せる映像がまだありません。')}<Link href="/programs" className="font-bold underline-offset-4 hover:underline">{tr('映像の画面')}</Link>{tr('で映像を作ってください。')}
               </EmptyBox>
             ) : mode === 'each' ? (
               <div className="flex flex-col gap-3">
@@ -764,13 +767,13 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                   onChange={(e) => setSaveGroup(e.target.checked)}
                 />
                 <span className="flex flex-col gap-1.5">
-                  <span className="font-bold">このマシンの組み合わせをグループとして保存する</span>
+                  <span className="font-bold">{tr('このマシンの組み合わせをグループとして保存する')}</span>
                   {!canCreateGroup ? (
-                    <span className="text-muted-foreground">弊社以外の顧客のグループは、「この顧客として操作する」から作れます。</span>
+                    <span className="text-muted-foreground">{tr('弊社以外の顧客のグループは、「この顧客として操作する」から作れます。')}</span>
                   ) : sameAny ? (
-                    <span className="text-muted-foreground">同じ組み合わせのグループ「{sameAny.name}」がすでにあります（新しくは作りません）。</span>
+                    <span className="text-muted-foreground">{tr('同じ組み合わせのグループ「{0}」がすでにあります（新しくは作りません）。', sameAny.name)}</span>
                   ) : (
-                    saveGroup && <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} aria-label="グループの名前" className="h-11" />
+                    saveGroup && <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} aria-label={tr('グループの名前')} className="h-11" />
                   )}
                 </span>
               </label>
@@ -778,7 +781,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
             <WizardFooter
               onBack={back}
               onNext={next}
-              nextLabel="次へ"
+              nextLabel={tr('次へ')}
               nextDisabled={mode === 'each' ? pickedMachines.some((m) => !perMachine[m.id]) : !programId}
             />
           </>
@@ -787,70 +790,70 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
         {step === 'wall' && (
           <>
             <StepTitle
-              title="マシンをどう並べますか？"
-              lead="ビデオウォールの分割と反映は、グループの画面にある「ビデオウォール分割」で行います。ここでは、そのためのグループを用意します。"
+              title={tr('マシンをどう並べますか？')}
+              lead={tr('ビデオウォールの分割と反映は、グループの画面にある「ビデオウォール分割」で行います。ここでは、そのためのグループを用意します。')}
             />
             <div className="grid max-w-[360px] grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="w-rows" className="text-sm font-bold">行（たて）</label>
+                <label htmlFor="w-rows" className="text-sm font-bold">{tr('行（たて）')}</label>
                 <Input id="w-rows" type="number" min={1} max={20} value={rows} onChange={(e) => setRows(Math.max(1, Number(e.target.value) || 1))} className="h-12 text-base" />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="w-cols" className="text-sm font-bold">列（よこ）</label>
+                <label htmlFor="w-cols" className="text-sm font-bold">{tr('列（よこ）')}</label>
                 <Input id="w-cols" type="number" min={1} max={20} value={cols} onChange={(e) => setCols(Math.max(1, Number(e.target.value) || 1))} className="h-12 text-base" />
               </div>
             </div>
             {rows * cols !== picked.length && (
-              <ErrorBox>行 × 列（{rows * cols}）を、選んだマシンの台数（{picked.length}台）と同じにしてください。</ErrorBox>
+              <ErrorBox>{tr('行 × 列（{0}）を、選んだマシンの台数（{1}台）と同じにしてください。', rows * cols, picked.length)}</ErrorBox>
             )}
             <div className="flex flex-col gap-1.5">
-              <div className="text-sm font-bold">並び順（左上から右へ）</div>
+              <div className="text-sm font-bold">{tr('並び順（左上から右へ）')}</div>
               <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(cols, 6)}, minmax(0, 1fr))` }}>
                 {pickedMachines.map((m, i) => (
                   <div key={m.id} className="rounded-[10px] border bg-secondary px-3 py-2.5 text-sm">
-                    <div className="text-[12px] text-muted-foreground">{Math.floor(i / cols) + 1}行{(i % cols) + 1}列</div>
+                    <div className="text-[12px] text-muted-foreground">{tr('{0}行{1}列', Math.floor(i / cols) + 1, (i % cols) + 1)}</div>
                     <div className="truncate font-bold">{m.name}</div>
                   </div>
                 ))}
               </div>
-              <span className="text-[13px] text-muted-foreground">実際の割り当ては、分割したあとに「ビデオウォール分割」の画面で1枚ずつ選べます。</span>
+              <span className="text-[13px] text-muted-foreground">{tr('実際の割り当ては、分割したあとに「ビデオウォール分割」の画面で1枚ずつ選べます。')}</span>
             </div>
             {!canCreateGroup && !sameAny && (
-              <ErrorBox>弊社以外の顧客のグループは、この画面では作れません。顧客一覧の「この顧客として操作する」から進めてください。</ErrorBox>
+              <ErrorBox>{tr('弊社以外の顧客のグループは、この画面では作れません。顧客一覧の「この顧客として操作する」から進めてください。')}</ErrorBox>
             )}
-            {sameAny && <EmptyBox>同じ組み合わせのグループ「{sameAny.name}」があるので、それを使います。</EmptyBox>}
+            {sameAny && <EmptyBox>{tr('同じ組み合わせのグループ「{0}」があるので、それを使います。', sameAny.name)}</EmptyBox>}
             {!sameAny && canCreateGroup && (
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="w-name" className="text-sm font-bold">グループの名前</label>
+                <label htmlFor="w-name" className="text-sm font-bold">{tr('グループの名前')}</label>
                 <Input id="w-name" value={saveName} onChange={(e) => setSaveName(e.target.value)} className="h-12 text-base" />
               </div>
             )}
-            <WizardFooter onBack={back} onNext={next} nextLabel="次へ" nextDisabled={rows * cols !== picked.length || (!canCreateGroup && !sameAny)} />
+            <WizardFooter onBack={back} onNext={next} nextLabel={tr('次へ')} nextDisabled={rows * cols !== picked.length || (!canCreateGroup && !sameAny)} />
           </>
         )}
 
         {step === 'confirm' && !done && !running && (
           <>
-            <StepTitle title={mode === 'stop' ? 'この内容で映像を止めます' : 'この内容で進めます'} lead="よければ下のボタンを押してください。" />
+            <StepTitle title={mode === 'stop' ? tr('この内容で映像を止めます') : tr('この内容で進めます')} lead={tr('よければ下のボタンを押してください。')} />
             <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-xl border p-[18px] text-[15px] sm:grid-cols-[160px_minmax(0,1fr)]">
-              {isStaff && (<><dt className="text-muted-foreground">顧客</dt><dd className="font-bold">{custName(customerId)}</dd></>)}
-              <dt className="text-muted-foreground">流し方</dt>
+              {isStaff && (<><dt className="text-muted-foreground">{tr('顧客')}</dt><dd className="font-bold">{custName(customerId)}</dd></>)}
+              <dt className="text-muted-foreground">{tr('流し方')}</dt>
               <dd className="font-bold">{MODES.find((m) => m.key === mode)?.title}</dd>
-              <dt className="text-muted-foreground">マシン</dt>
-              <dd className="font-bold">{picked.length}台（{pickedMachines.map((m) => m.name).join('、')}）</dd>
+              <dt className="text-muted-foreground">{tr('マシン')}</dt>
+              <dd className="font-bold">{tr('{0}台（{1}）', picked.length, pickedMachines.map((m) => m.name).join('、'))}</dd>
               {mode === 'same' && (
                 <>
-                  <dt className="text-muted-foreground">映像</dt>
+                  <dt className="text-muted-foreground">{tr('映像')}</dt>
                   <dd className="font-bold">{progName(programId)}</dd>
-                  <dt className="text-muted-foreground">タイミング</dt>
+                  <dt className="text-muted-foreground">{tr('タイミング')}</dt>
                   <dd className="font-bold">
-                    {sync ? `そろえる（基準のマシン：${nameOf(masterId)}）` : 'そろえない'}
+                    {sync ? tr('そろえる（基準のマシン：{0}）', nameOf(masterId)) : tr('そろえない')}
                   </dd>
                 </>
               )}
               {mode === 'each' && (
                 <>
-                  <dt className="text-muted-foreground">映像</dt>
+                  <dt className="text-muted-foreground">{tr('映像')}</dt>
                   <dd className="flex flex-col gap-0.5 font-bold">
                     {pickedMachines.map((m) => (
                       <span key={m.id}>{m.name} → {progName(perMachine[m.id])}</span>
@@ -860,24 +863,23 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
               )}
               {mode === 'wall' && (
                 <>
-                  <dt className="text-muted-foreground">並べ方</dt>
-                  <dd className="font-bold">{rows}行 × {cols}列</dd>
+                  <dt className="text-muted-foreground">{tr('並べ方')}</dt>
+                  <dd className="font-bold">{tr('{0}行 × {1}列', rows, cols)}</dd>
                 </>
               )}
             </dl>
             {mode === 'stop' && (
-              <EmptyBox>手動で流している映像を止めて、いつもの流し方（計画配信）に戻します。</EmptyBox>
+              <EmptyBox>{tr('手動で流している映像を止めて、いつもの流し方（計画配信）に戻します。')}</EmptyBox>
             )}
             {mode === 'wall' && (
               <EmptyBox>
-                {sameAny ? `グループ「${sameAny.name}」を使います。` : `グループ「${saveName}」を作ります。`}
-                そのあと、グループの画面で分割と反映を行います（次の画面で手順を案内します）。
+                {tr('{0}そのあと、グループの画面で分割と反映を行います（次の画面で手順を案内します）。', sameAny ? tr('グループ「{0}」を使います。', sameAny.name) : tr('グループ「{0}」を作ります。', saveName))}
               </EmptyBox>
             )}
             <WizardFooter
               onBack={back}
               onNext={() => run()}
-              nextLabel={mode === 'stop' ? '映像を止める' : mode === 'wall' ? 'グループを用意する' : '映像を流す'}
+              nextLabel={mode === 'stop' ? tr('映像を止める') : mode === 'wall' ? tr('グループを用意する') : tr('映像を流す')}
             />
           </>
         )}
@@ -887,15 +889,15 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
             {running ? (
               <div className="flex items-center gap-3 rounded-[10px] bg-secondary px-[18px] py-4 text-[15px] font-bold" aria-live="polite">
                 <Loader2 className="h-5 w-5 animate-spin" />
-                送っています…（この画面を閉じないでください）
+                {tr('送っています…（この画面を閉じないでください）')}
               </div>
             ) : (
               <div className="flex flex-col items-start gap-2">
                 {failedKeys.length === 0 && <DoneMark />}
                 <h2 className="text-[22px] font-bold">
                   {failedKeys.length === 0
-                    ? mode === 'stop' ? '映像を止めました' : mode === 'wall' ? 'グループを用意しました' : '映像を送りました'
-                    : 'うまくいかなかったものがあります'}
+                    ? mode === 'stop' ? tr('映像を止めました') : mode === 'wall' ? tr('グループを用意しました') : tr('映像を送りました')
+                    : tr('うまくいかなかったものがあります')}
                 </h2>
               </div>
             )}
@@ -916,12 +918,12 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
             </ul>
             {done && mode === 'wall' && madeGroup && (
               <div className="flex flex-col gap-2 rounded-xl border p-[18px] text-[15px] leading-relaxed">
-                <div className="font-bold">このあとの手順</div>
+                <div className="font-bold">{tr('このあとの手順')}</div>
                 <ol className="list-decimal pl-5">
-                  <li>下の「グループを開く」を押す</li>
-                  <li>グループ「{madeGroup.name}」の「編集」を押す</li>
-                  <li>「ビデオウォール分割」にチェックを入れ、元の映像を選び、行に {rows}、列に {cols} を入れて「作成」</li>
-                  <li>「分割実行」が終わったら、1枚ずつマシンを選んで「実機に反映」</li>
+                  <li>{tr('下の「グループを開く」を押す')}</li>
+                  <li>{tr('グループ「{0}」の「編集」を押す', madeGroup.name)}</li>
+                  <li>{tr('「ビデオウォール分割」にチェックを入れ、元の映像を選び、行に {0}、列に {1} を入れて「作成」', rows, cols)}</li>
+                  <li>{tr('「分割実行」が終わったら、1枚ずつマシンを選んで「実機に反映」')}</li>
                 </ol>
               </div>
             )}
@@ -929,33 +931,33 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
               <div className="flex flex-wrap gap-2.5">
                 {failedKeys.length > 0 && (
                   <Button className="h-12 px-6 text-[15px]" onClick={() => run(failedKeys.includes('group') ? undefined : failedKeys)}>
-                    うまくいかなかったものだけもう一度試す
+                    {tr('うまくいかなかったものだけもう一度試す')}
                   </Button>
                 )}
                 {mode === 'wall' ? (
                   <Button asChild className="h-12 px-6 text-[15px]">
-                    <Link href="/device-groups">グループを開く</Link>
+                    <Link href="/device-groups">{tr('グループを開く')}</Link>
                   </Button>
                 ) : (
                   <Button asChild variant="outline" className="h-12 px-6 text-[15px]">
-                    <Link href={picked.length === 1 ? `/devices/${encodeURIComponent(picked[0])}` : '/devices'}>マシンの画面を開く</Link>
+                    <Link href={picked.length === 1 ? `/devices/${encodeURIComponent(picked[0])}` : '/devices'}>{tr('マシンの画面を開く')}</Link>
                   </Button>
                 )}
                 {mode !== 'wall' && madeGroup && (
                   <Button asChild variant="outline" className="h-12 px-6 text-[15px]">
-                    <Link href="/device-groups">グループを開く</Link>
+                    <Link href="/device-groups">{tr('グループを開く')}</Link>
                   </Button>
                 )}
                 <Button variant="outline" className="h-12 px-6 text-[15px]" onClick={restart}>
-                  続けて別の操作をする
+                  {tr('続けて別の操作をする')}
                 </Button>
                 {onClose ? (
                   <Button variant="outline" className="h-12 px-6 text-[15px]" onClick={onClose}>
-                    閉じる
+                    {tr('閉じる')}
                   </Button>
                 ) : (
                   <Button asChild variant="outline" className="h-12 px-6 text-[15px]">
-                    <Link href="/">ホームに戻る</Link>
+                    <Link href="/">{tr('ホームに戻る')}</Link>
                   </Button>
                 )}
               </div>
@@ -971,16 +973,16 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
 /** ★S272: 画面の上に開く「マシンで流す」（映像の画面・映像の詳細画面で共通） */
 export function PlayDialog({ programId, onClose }: { programId?: string; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="マシンで流す">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={tr('マシンで流す')}>
       <div className="relative my-auto w-full max-w-[1000px] rounded-card bg-background p-4 shadow-xl sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-[19px] font-bold">マシンで流す</h2>
+          <h2 className="text-[19px] font-bold">{tr('マシンで流す')}</h2>
           <button
             type="button"
             onClick={onClose}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-sm font-bold text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            <X className="h-4 w-4" />閉じる
+            <X className="h-4 w-4" />{tr('閉じる')}
           </button>
         </div>
         <PlayWizard key={programId || 'none'} initialProgramId={programId || undefined} onClose={onClose} />

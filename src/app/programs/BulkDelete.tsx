@@ -7,13 +7,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { failText } from './delete-text';
+import { tr } from '@/i18n/tr';
 
 export type DeleteKind = 'program' | 'asset';
 export type DeleteItem = { id: string; name: string; thumb: string | null; owner: string | null };
 type Kept = { id: string; name: string; reason: string };
 
-const UNIT = { program: '本', asset: '件' } as const;
-const WORD = { program: '映像', asset: '映像ファイル' } as const;
+const UNIT = { get program() { return tr('本'); }, get asset() { return tr('件'); } } as const;
+const WORD = { get program() { return tr('映像'); }, get asset() { return tr('映像ファイル'); } } as const;
 const count = (n: number, kind: DeleteKind) => `${n.toLocaleString('ja-JP')}${UNIT[kind]}`;
 
 export function PickMark({ on, className }: { on: boolean; className?: string }) {
@@ -36,11 +37,11 @@ export function PickBar({ kind, picked, total, onAll, onDelete, onClose }: {
   useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, []);
   return (
     <div ref={ref} className="scroll-mb-3 sticky bottom-3 max-sm:bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border bg-card px-4 py-3 shadow-[0_12px_32px_-10px_rgba(15,16,32,.35)] sm:px-5">
-      <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{count(picked, kind)}を選択中</span>
+      <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{tr('{0}を選択中', count(picked, kind))}</span>
       <span className="flex flex-wrap items-center gap-1 sm:gap-2">
-        <Button variant="ghost" className="px-3" onClick={onAll}>{picked === total && total > 0 ? '選択を外す' : 'すべて選ぶ'}</Button>
-        <Button variant="ghost" className="px-3" onClick={onClose}>やめる</Button>
-        <Button onClick={onDelete} disabled={picked === 0}><Trash2 />削除する</Button>
+        <Button variant="ghost" className="px-3" onClick={onAll}>{picked === total && total > 0 ? tr('選択を外す') : tr('すべて選ぶ')}</Button>
+        <Button variant="ghost" className="px-3" onClick={onClose}>{tr('やめる')}</Button>
+        <Button onClick={onDelete} disabled={picked === 0}><Trash2 />{tr('削除する')}</Button>
       </span>
     </div>
   );
@@ -99,12 +100,12 @@ export function BulkDeleteDialog({ kind, items, onClose, onDeleted }: {
       <DialogContent className="flex max-h-[88dvh] max-w-[520px] flex-col">
         <DialogHeader>
           <DialogTitle className="pr-8">
-            {!done ? `${count(items.length, kind)}の${WORD[kind]}を削除` : done.deleted > 0 ? `${count(done.deleted, kind)}を削除しました` : done.kept.length > 0 ? '削除できませんでした' : 'すでに削除されています'}
+            {!done ? tr('{0}の{1}を削除', count(items.length, kind), WORD[kind]) : done.deleted > 0 ? tr('{0}を削除しました', count(done.deleted, kind)) : done.kept.length > 0 ? tr('削除できませんでした') : tr('すでに削除されています')}
           </DialogTitle>
           <DialogDescription className={done && done.kept.length === 0 ? 'sr-only' : 'text-[15px] leading-relaxed text-foreground'}>
             {!done
-              ? items.some((x) => x.owner) ? '顧客の画面からも消えます。元に戻せません。' : '元に戻せません。'
-              : done.kept.length > 0 ? `${count(done.kept.length, kind)}は使っているため残しました。` : '終わりました。'}
+              ? items.some((x) => x.owner) ? tr('顧客の画面からも消えます。元に戻せません。') : tr('元に戻せません。')
+              : done.kept.length > 0 ? tr('{0}は使っているため残しました。', count(done.kept.length, kind)) : tr('終わりました。')}
           </DialogDescription>
         </DialogHeader>
         {!done
@@ -113,11 +114,11 @@ export function BulkDeleteDialog({ kind, items, onClose, onDeleted }: {
         {error && <p role="alert" className="rounded-[10px] bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive">{error}</p>}
         <DialogFooter className="flex-row justify-end">
           {done ? (
-            <Button onClick={onClose}>閉じる</Button>
+            <Button onClick={onClose}>{tr('閉じる')}</Button>
           ) : (
             <>
-              <Button variant="ghost" onClick={onClose} disabled={busy}>やめる</Button>
-              <Button onClick={run} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}削除する</Button>
+              <Button variant="ghost" onClick={onClose} disabled={busy}>{tr('やめる')}</Button>
+              <Button onClick={run} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}{tr('削除する')}</Button>
             </>
           )}
         </DialogFooter>

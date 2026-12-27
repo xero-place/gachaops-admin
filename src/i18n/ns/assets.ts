@@ -1,10 +1,10 @@
 export const assetsDict = {
   ja: {
     deleteCustomerMsg: (who: string, name: string) =>
-      `⚠️ 顧客「${who}」の素材を削除します\n\n「${name}」を完全に削除しますか?\nこれは顧客のアカウントからも消え、動画ファイル・サムネイル・DBレコードがすべて削除されます。\nこの操作は取り消せません。`,
+      `顧客「${who}」の素材を削除します\n\n「${name}」を完全に削除しますか?\nこれは顧客のアカウントからも消え、動画ファイル・サムネイル・DBレコードがすべて削除されます。\nこの操作は取り消せません。`,
     deleteSelfMsg: (name: string) =>
       `「${name}」を完全に削除しますか?\n動画ファイル + サムネイル + DB レコードがすべて削除されます。\nこの操作は取り消せません。`,
-    usageWarn: (n: number) => `\n\n⚠️ この素材は ${n} 個のプログラムで使用中です。削除するとその表示が壊れます。`,
+    usageWarn: (n: number) => `\n\nこの素材は ${n} 個のプログラムで使用中です。削除するとその表示が壊れます。`,
     inUse: "この素材は使用中です。",
     forceDeleteConfirm: (detail: string) => `${detail}\n\n使用中プログラムの表示が壊れることを承知で強制削除しますか?`,
     deleteFailedHttp: (status: number) => `削除失敗 (HTTP ${status})`,
@@ -14,8 +14,8 @@ export const assetsDict = {
     parseFailed: "レスポンス解析失敗",
     networkError: "ネットワークエラー",
     timeout: "タイムアウト",
-    uploadDone: (name: string, mb: string) => `✅ アップロード完了\n\nファイル: ${name}\nサイズ: ${mb} MB`,
-    uploadFailed: (msg: string) => `❌ アップロード失敗\n\n${msg}`,
+    uploadDone: (name: string, mb: string) => `アップロード完了\n\nファイル: ${name}\nサイズ: ${mb} MB`,
+    uploadFailed: (msg: string) => `アップロード失敗\n\n${msg}`,
     unknownError: "不明なエラー",
     title: "素材",
     home: "ホーム",
@@ -31,7 +31,7 @@ export const assetsDict = {
     countSize: (n: number, size: string) => `${n} 件 / ${size}`,
     uploading: (p: number) => `アップロード中 ${p}%`,
     upload: "アップロード",
-    clickToEnlarge: "クリックで拡大表示",
+    clickToEnlarge: "拡大する",
     delete: "削除",
     usedIn: (n: number) => `使用中: ${n} プログラム`,
     noAssets: "該当する素材がありません",
@@ -49,10 +49,10 @@ export const assetsDict = {
   },
   en: {
     deleteCustomerMsg: (who: string, name: string) =>
-      `⚠️ Deleting an asset of customer "${who}"\n\nPermanently delete "${name}"?\nIt will also disappear from the customer's account, and the video file, thumbnail, and DB record will all be deleted.\nThis action cannot be undone.`,
+      `Deleting an asset of customer "${who}"\n\nPermanently delete "${name}"?\nIt will also disappear from the customer's account, and the video file, thumbnail, and DB record will all be deleted.\nThis action cannot be undone.`,
     deleteSelfMsg: (name: string) =>
       `Permanently delete "${name}"?\nThe video file, thumbnail, and DB record will all be deleted.\nThis action cannot be undone.`,
-    usageWarn: (n: number) => `\n\n⚠️ This asset is used in ${n} programs. Deleting it will break their display.`,
+    usageWarn: (n: number) => `\n\nThis asset is used in ${n} programs. Deleting it will break their display.`,
     inUse: "This asset is in use.",
     forceDeleteConfirm: (detail: string) => `${detail}\n\nForce-delete, accepting that in-use programs' display will break?`,
     deleteFailedHttp: (status: number) => `Delete failed (HTTP ${status})`,
@@ -62,8 +62,8 @@ export const assetsDict = {
     parseFailed: "Failed to parse response",
     networkError: "Network error",
     timeout: "Timeout",
-    uploadDone: (name: string, mb: string) => `✅ Upload complete\n\nFile: ${name}\nSize: ${mb} MB`,
-    uploadFailed: (msg: string) => `❌ Upload failed\n\n${msg}`,
+    uploadDone: (name: string, mb: string) => `Upload complete\n\nFile: ${name}\nSize: ${mb} MB`,
+    uploadFailed: (msg: string) => `Upload failed\n\n${msg}`,
     unknownError: "Unknown error",
     title: "Assets",
     home: "Home",

@@ -3,6 +3,7 @@
  * lib/api.ts のトークン付与・自動更新は使わない（未ログインのため）。
  */
 import { ApiError } from '@/lib/api';
+import { tr } from '@/i18n/tr';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.com/v1';
 
@@ -113,24 +114,24 @@ export function apiErrorCode(e: unknown): { status: number; code: string } {
 
 /** 登録リンク（招待リンク）の状態に関するメッセージ。 */
 export function linkErrorMessage(status: number, code: string, kind: 'join' | 'member'): string {
-  const who = kind === 'join' ? '弊社担当者' : 'メンバーに追加してくれた方';
-  if (status === 0) return NETWORK_MESSAGE;
+  const who = kind === 'join' ? tr('弊社担当者') : tr('メンバーに追加してくれた方');
+  if (status === 0) return tr(NETWORK_MESSAGE);
   if (code === 'expired' || (status === 410 && !code)) {
-    return `このリンクは有効期限（7日間）が過ぎています。お手数ですが、${who}に新しいリンクをご依頼ください。`;
+    return tr('このリンクは有効期限（7日間）が過ぎています。お手数ですが、{0}に新しいリンクをご依頼ください。', who);
   }
   if (code === 'used') {
     return kind === 'join'
-      ? 'このリンクはすでに使われています。登録がお済みの場合は、弊社からのご連絡をお待ちください。'
-      : 'このリンクはすでに使われています。登録がお済みの場合は、ログイン画面からログインしてください。';
+      ? tr('このリンクはすでに使われています。登録がお済みの場合は、弊社からのご連絡をお待ちください。')
+      : tr('このリンクはすでに使われています。登録がお済みの場合は、ログイン画面からログインしてください。');
   }
   if (code === 'revoked') {
-    return `このリンクは取り消されています。お手数ですが、${who}にお問い合わせください。`;
+    return tr('このリンクは取り消されています。お手数ですが、{0}にお問い合わせください。', who);
   }
   if (status === 404 || code === 'invalid') {
-    return 'このリンクは正しくありません。届いたリンクを最後までそのまま開いているか、ご確認ください。';
+    return tr('このリンクは正しくありません。届いたリンクを最後までそのまま開いているか、ご確認ください。');
   }
-  if (status === 429) return TOO_MANY_REQUESTS_MESSAGE;
-  return SERVER_MESSAGE;
+  if (status === 429) return tr(TOO_MANY_REQUESTS_MESSAGE);
+  return tr(SERVER_MESSAGE);
 }
 
 export const NETWORK_MESSAGE =

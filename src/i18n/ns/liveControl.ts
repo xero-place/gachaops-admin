@@ -6,11 +6,11 @@ export const liveControlDict = {
     kpiOnline: "オンライン",
     kpiOnlineSub: (total: number) => `/ 全${total}台`,
     kpiManual: "手動再生中",
-    kpiManualSubReady: "計画配信へ復帰可能",
+    kpiManualSubReady: "予定の映像に戻せます",
     kpiZeroDevices: "0台",
-    kpiPlan: "計画配信中",
-    kpiPlanSub: "計画配信で自動再生",
-    kpiReserved: "計画配信予約中",
+    kpiPlan: "予定の映像を再生中",
+    kpiPlanSub: "予定どおりに再生",
+    kpiReserved: "予定あり",
     kpiReservedSubHas: "配信予定あり",
     kpiIdle: "待機/停止",
     kpiIdleSub: "再生中映像なし",
@@ -20,7 +20,7 @@ export const liveControlDict = {
     allSwitchTitle: "全マシン一斉切替",
     allSwitchDesc: (n: number) => `オンラインの ${n} 台に同時送信`,
     allSwitchLabel: (n: number) => `全マシン一斉送信 (オンライン ${n}台)`,
-    pickIndividually: "端末一覧から個別選択",
+    pickIndividually: "マシン一覧から個別選択",
     pickIndividuallySub: "複数台ピックアップして切替",
     // Scope picker
     chooseTarget: "対象を選んで切替",
@@ -33,42 +33,42 @@ export const liveControlDict = {
     onBadge: (n: number) => `オン ${n}`,
     otherBadge: (n: number) => `他 ${n}`,
     manualBadge: (n: number) => `手動 ${n}`,
-    linkedPlay: "連動再生",
+    linkedPlay: "同時に再生",
     // Now playing
-    nowPlayingTitle: "端末で再生中の映像",
-    nowPlayingSub: "同じ映像を再生している端末をまとめて把握",
-    noPlaying: "現在、再生中の端末はありません",
+    nowPlayingTitle: "マシンで再生中の映像",
+    nowPlayingSub: "同じ映像を再生しているマシンをまとめて把握",
+    noPlaying: "現在、再生中のマシンはありません",
     deviceUnit: "台",
     // Manual overrides
-    manualOverridesTitle: "手動切替中の端末",
-    noManualOverrides: "現在、手動切替中の端末はありません",
+    manualOverridesTitle: "手動切替中のマシン",
+    noManualOverrides: "現在、手動切替中のマシンはありません",
     switchedAt: (rel: string) => `${rel}に切替`,
     releaseAt: (rel: string) => `${rel}に解除`,
     // Action history
     actionHistory: "操作履歴",
     noActionHistory: "まだ操作履歴がありません",
     switchMsg: (scope: string, program: string) => `${scope} に ${program} を配信`,
-    restoreMsg: (scope: string) => `${scope} を計画モードへ復帰`,
+    restoreMsg: (scope: string) => `${scope} を予定の映像へ復帰`,
     hasExpiry: "期限あり",
 
-    restoreAllTitle: "全端末を計画モードへ",
+    restoreAllTitle: "すべてのマシンを予定の映像へ",
     restoreAllDesc: (n: number) => `${n} 台の手動切替を解除`,
-    restoreAllNone: "手動切替中の端末はありません",
+    restoreAllNone: "手動切替中のマシンはありません",
     restoreAllScope: (n: number) => `全手動切替を解除 (${n}台)`,
     emergencyTitle: "緊急操作",
     emergencySub: "想定外の事態に全マシンを即停止 (画面は「準備中」表示)",
-    emergencyBtn: "🚨 全マシン緊急停止",
+    emergencyBtn: "全マシン緊急停止",
     emergencyBusy: "停止中...",
     emergencyConfirm:
-      "🚨 全マシン緊急停止を実行しますか?\n\n" +
+      "全マシン緊急停止を実行しますか?\n\n" +
       "この操作は:\n" +
       "・自社の全 online デバイスに停止コマンドを送信\n" +
       "・全画面が「準備中」表示 (真っ黒画面ではない)\n" +
       "・取り消しは「全マシン一斉切替」で個別動画を再送信\n\n" +
-      "⚠️ 緊急時のみ使用してください",
+      "緊急時のみ使用してください",
     emergencyDone: (target: number, sent: number) =>
-      `✅ 緊急停止完了\n\n対象: ${target}台\n送信: ${sent}台`,
-    emergencyFailed: (msg: string) => `❌ 失敗: ${msg}`,
+      `緊急停止完了\n\n対象: ${target}台\n送信: ${sent}台`,
+    emergencyFailed: (msg: string) => `失敗: ${msg}`,
     unknownError: "不明なエラー",
   },
   en: {
@@ -88,10 +88,10 @@ export const liveControlDict = {
     quickOps: "Quick actions",
     quickOpsSub: "Common actions in one click",
     allSwitchTitle: "Switch all machines",
-    allSwitchDesc: (n: number) => `Send to ${n} online devices at once`,
+    allSwitchDesc: (n: number) => `Send to ${n} online machines at once`,
     allSwitchLabel: (n: number) => `Switch all machines (${n} online)`,
-    pickIndividually: "Pick from device list",
-    pickIndividuallySub: "Select multiple devices to switch",
+    pickIndividually: "Pick from machine list",
+    pickIndividuallySub: "Select multiple machines to switch",
     chooseTarget: "Choose a target to switch",
     byStore: "By store",
     byGroup: "By group",
@@ -103,12 +103,12 @@ export const liveControlDict = {
     otherBadge: (n: number) => `Other ${n}`,
     manualBadge: (n: number) => `Manual ${n}`,
     linkedPlay: "Linked play",
-    nowPlayingTitle: "Now playing on devices",
-    nowPlayingSub: "See at a glance which devices play the same video",
-    noPlaying: "No devices are currently playing",
+    nowPlayingTitle: "Now playing on machines",
+    nowPlayingSub: "See at a glance which machines play the same video",
+    noPlaying: "No machines are currently playing",
     deviceUnit: "",
-    manualOverridesTitle: "Manually switched devices",
-    noManualOverrides: "No devices are currently switched manually",
+    manualOverridesTitle: "Manually switched machines",
+    noManualOverrides: "No machines are currently switched manually",
     switchedAt: (rel: string) => `switched ${rel}`,
     releaseAt: (rel: string) => `releases ${rel}`,
     actionHistory: "Action history",
@@ -117,24 +117,24 @@ export const liveControlDict = {
     restoreMsg: (scope: string) => `Restored ${scope} to plan mode`,
     hasExpiry: "Has expiry",
 
-    restoreAllTitle: "Restore all devices to plan mode",
-    restoreAllDesc: (n: number) => `Release manual override on ${n} device(s)`,
-    restoreAllNone: "No devices are on manual override",
-    restoreAllScope: (n: number) => `Release all manual overrides (${n} devices)`,
+    restoreAllTitle: "Restore all machines to plan mode",
+    restoreAllDesc: (n: number) => `Release manual override on ${n} machine(s)`,
+    restoreAllNone: "No machines are on manual override",
+    restoreAllScope: (n: number) => `Release all manual overrides (${n} machines)`,
     emergencyTitle: "Emergency actions",
     emergencySub: 'Immediately stop every machine in an unexpected situation (screens show "Preparing")',
-    emergencyBtn: "🚨 Emergency stop all machines",
+    emergencyBtn: "Emergency stop all machines",
     emergencyBusy: "Stopping...",
     emergencyConfirm:
-      "🚨 Run an emergency stop on all machines?\n\n" +
+      "Run an emergency stop on all machines?\n\n" +
       "This action will:\n" +
-      "- Send a stop command to every online device you own\n" +
+      "- Send a stop command to every online machine you own\n" +
       '- Show "Preparing" on every screen (not a black screen)\n' +
       '- To undo, re-send individual videos via "Switch all machines"\n\n' +
-      "⚠️ Use only in an emergency",
+      "Use only in an emergency",
     emergencyDone: (target: number, sent: number) =>
-      `✅ Emergency stop complete\n\nTargets: ${target}\nSent: ${sent}`,
-    emergencyFailed: (msg: string) => `❌ Failed: ${msg}`,
+      `Emergency stop complete\n\nTargets: ${target}\nSent: ${sent}`,
+    emergencyFailed: (msg: string) => `Failed: ${msg}`,
     unknownError: "Unknown error",
   },
 } as const;

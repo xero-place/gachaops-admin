@@ -170,7 +170,7 @@ export default function SettingsPage() {
           {/* Theme */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2"><Sun className="h-3.5 w-3.5" />{t.theme}</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Sun className="h-3.5 w-3.5" />{t.theme}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-3 gap-3">
@@ -185,21 +185,18 @@ export default function SettingsPage() {
                     >
                       <Icon className="h-5 w-5 mb-2" />
                       <div className="text-sm font-medium">{opt.label}</div>
-                      <div className="text-[11px] text-muted-foreground">{opt.desc}</div>
+                      <div className="text-xs text-muted-foreground">{opt.desc}</div>
                     </button>
                   );
                 })}
               </div>
-              <p className="text-[11px] text-muted-foreground mt-3">
-                {t.themeNote}
-              </p>
             </CardContent>
           </Card>
 
           {/* Notifications */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2"><Bell className="h-3.5 w-3.5" />{t.notifications}</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Bell className="h-3.5 w-3.5" />{t.notifications}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <ToggleRow
@@ -264,19 +261,16 @@ export default function SettingsPage() {
           {isStaff && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2"><Globe className="h-3.5 w-3.5" />{t.apiEndpoint}</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Globe className="h-3.5 w-3.5" />{t.apiEndpoint}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="rounded-md bg-accent border border-border p-3 flex items-start gap-2">
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <div className="font-medium">{t.connectedProd}</div>
-                  <div className="text-muted-foreground mt-1 font-mono break-all">{API_BASE}</div>
+                  <div className="text-muted-foreground mt-1 break-all">{API_BASE}</div>
                 </div>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                {t.apiNote}
-              </p>
               <div className="flex items-center gap-3">
                 <Button variant="outline" size="sm" onClick={handleTest} disabled={testState === 'loading'}>
                   {testState === 'loading' ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : null}
@@ -297,7 +291,7 @@ export default function SettingsPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm flex items-center gap-2"><Key className="h-3.5 w-3.5" />{t.session}</CardTitle>
+              <CardTitle className="flex items-center gap-2"><Key className="h-3.5 w-3.5" />{t.session}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <KV label={t.kvUser} value={user?.name ?? '—'} />
@@ -309,17 +303,6 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
-          {isStaff && (
-          <Card>
-            <CardHeader><CardTitle className="text-sm">{t.buildInfo}</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-xs font-mono text-muted-foreground">
-              <div>UI v0.1.0</div>
-              <div>OpenAPI v0.1</div>
-              <div>WS Protocol v2.0</div>
-              <div>Next.js 14.2 / React 18</div>
-            </CardContent>
-          </Card>
-          )}
         </div>
       </div>
     </AppShell>
@@ -331,7 +314,7 @@ function ToggleRow({ title, description, checked, onChange, disabled }: { title:
     <div className="flex items-start justify-between gap-3">
       <div>
         <div className="text-sm font-medium">{title}</div>
-        <div className="text-[11px] text-muted-foreground mt-0.5">{description}</div>
+        <div className="text-xs text-muted-foreground mt-0.5">{description}</div>
       </div>
       <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
     </div>

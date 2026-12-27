@@ -248,7 +248,7 @@ function LoginForm() {
 
         {/* Footer */}
         <footer className="relative py-6 text-center">
-          <p className="text-[11px] text-muted-foreground/60">
+          <p className="text-xs text-muted-foreground/60">
             {t.footer}
           </p>
         </footer>

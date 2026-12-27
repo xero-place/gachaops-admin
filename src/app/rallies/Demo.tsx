@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { jpDate, num, type Dict, type Mission, type Rally } from './shared';
 import s from './Demo.module.css';
+import { tr } from '@/i18n/tr';
 
 const INK = '#1f1d2b';
 const RED = '#e60012';
@@ -39,13 +40,13 @@ const SAMPLE_BOOTHS = [
 function toSample(rally: Rally | null, missions: Mission[] | null): Sample {
   if (!rally || rally.devices.length === 0) {
     return {
-      name: 'スタンプラリー', until: '', need: SAMPLE_BOOTHS.length,
-      booths: SAMPLE_BOOTHS.map(([label, title, button]) => ({ id: label, label, title, note: '', button, stamp: zeromaru() })),
+      name: tr('スタンプラリー'), until: '', need: SAMPLE_BOOTHS.length,
+      booths: SAMPLE_BOOTHS.map(([label, title, button]) => ({ id: label, label: tr(label), title: tr(title), note: '', button: tr(button), stamp: zeromaru() })),
     };
   }
   return {
     name: rally.name,
-    until: `${jpDate(rally.ends_on)}まで`,
+    until: tr('{0}まで', jpDate(rally.ends_on)),
     need: Math.min(rally.need ?? rally.devices.length, rally.devices.length),
     booths: rally.devices.map((d) => {
       const m = missions?.find((x) => x.device_id === d.device_id);
@@ -53,9 +54,9 @@ function toSample(rally: Rally | null, missions: Mission[] | null): Sample {
       return {
         id: d.device_id,
         label: d.label,
-        title: set ? m.title || 'ミッション' : SAMPLE_BOOTHS[0][1],
+        title: set ? m.title || tr('ミッション') : tr(SAMPLE_BOOTHS[0][1]),
         note: set ? m.note ?? '' : '',
-        button: set ? (m.button_url ? m.button_label || '開く' : '') : SAMPLE_BOOTHS[0][2],
+        button: set ? (m.button_url ? m.button_label || tr('開く') : '') : tr(SAMPLE_BOOTHS[0][2]),
         stamp: m?.stamp_url || zeromaru(),
       };
     }),
@@ -194,8 +195,8 @@ function Book({ data, booth, filled, fresh }: { data: Sample; booth: Booth; fill
   return (
     <>
       <div className={s.h}>{data.name}</div>
-      <div className={s.eye}>{all ? `${num(total)}${total < 10 ? 'つ' : '個'}すべてそろいました` : data.until}</div>
-      {filled < data.need && <div className={s.count}><small>あと</small>{num(data.need - filled)}<small>{data.need - filled < 10 ? 'つ' : '個'}で景品と交換</small></div>}
+      <div className={s.eye}>{all ? tr('{0}{1}すべてそろいました', num(total), total < 10 ? tr('つ') : tr('個')) : data.until}</div>
+      {filled < data.need && <div className={s.count}><small>{tr('あと')}</small>{num(data.need - filled)}<small>{tr('{0}で景品と交換', data.need - filled < 10 ? tr('つ') : tr('個'))}</small></div>}
       <div className={s.grid}>
         {shown.map((x, i) => (
           <div key={x.id} className={cn(s.cell, on.has(x) && s.on, fresh && x === booth && s.fresh)}>
@@ -223,16 +224,16 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
       return (
         <Phone caption={t.demoGuest}>
           <div className={s.eye}>{booth.label}</div>
-          <div className={s.h}>ミッションをしてガチャを1回</div>
+          <div className={s.h}>{tr('ミッションをしてガチャを1回')}</div>
           <div className={s.box}>
             <div className={s.line}><b>1</b><span>{booth.title}</span></div>
             {booth.note && <div className={s.note}>{booth.note}</div>}
             {booth.button && <div className={cn(s.go, s.tap)}>{booth.button}</div>}
             <div className={s.gap} />
-            <div className={s.line}><b>2</b><span>QRをスタッフに見せる</span></div>
-            <div className={s.main}>スタッフに見せるQRを出す</div>
+            <div className={s.line}><b>2</b><span>{tr('QRをスタッフに見せる')}</span></div>
+            <div className={s.main}>{tr('スタッフに見せるQRを出す')}</div>
             <div className={s.gap} />
-            <div className={s.line}><b>3</b><span>ハンドルを回す</span></div>
+            <div className={s.line}><b>3</b><span>{tr('ハンドルを回す')}</span></div>
           </div>
         </Phone>
       );
@@ -241,17 +242,17 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
         <>
           <Phone caption={t.demoGuest}>
             <div className={s.eye}>{booth.label}</div>
-            <div className={s.h}>スタッフに見せてください</div>
-            <div className={s.mid}><div className={s.qr}><Qr /></div><div className={s.left}>あと 9:42</div></div>
+            <div className={s.h}>{tr('スタッフに見せてください')}</div>
+            <div className={s.mid}><div className={s.qr}><Qr /></div><div className={s.left}>{tr('あと 9:42')}</div></div>
           </Phone>
           <Phone caption={t.demoStaff}>
-            <div className={s.eye}>スタッフ</div>
+            <div className={s.eye}>{tr('スタッフ')}</div>
             <div className={s.h}>{booth.label}</div>
             <div className={cn(s.mid, s.pop)}>
               <div className={s.okMark}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
               </div>
-              <div className={s.okText}>回せます</div>
+              <div className={s.okText}>{tr('回せます')}</div>
             </div>
           </Phone>
         </>
@@ -259,8 +260,8 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
     case 'pay':
       return (
         <Phone caption={t.demoGuest}>
-          <div className={s.mid}><div className={s.left}>お支払い</div><div className={s.price}>¥300</div></div>
-          <div className={cn(s.main, s.tap)}>支払う</div>
+          <div className={s.mid}><div className={s.left}>{tr('お支払い')}</div><div className={s.price}>¥300</div></div>
+          <div className={cn(s.main, s.tap)}>{tr('支払う')}</div>
         </Phone>
       );
     case 'turn':
@@ -278,7 +279,7 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
     case 'gift':
       return (
         <Phone caption={t.demoGuest}>
-          <div className={cn(s.gift, s.pop)}>受付でこの画面を見せてください<b>K7P-4XR</b><span>景品を渡した</span></div>
+          <div className={cn(s.gift, s.pop)}>{tr('受付でこの画面を見せてください')}<b>K7P-4XR</b><span>{tr('景品を渡した')}</span></div>
           <Book data={data} booth={booth} filled={Math.max(1, data.need)} />
         </Phone>
       );

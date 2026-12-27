@@ -40,6 +40,7 @@ import { useCurrentUser } from '@/lib/use-current-user';
 // /devices のレスポンス形（このファイル内ローカル定義）
 interface DeviceListResp { items?: Device[]; data?: Device[]; total?: number }
 import type { Program } from '@/types/domain';
+import { tr } from '@/i18n/tr';
 
 export interface LiveControlScope {
   /** Device IDs that will receive the command */
@@ -281,7 +282,7 @@ export function LiveControlSheet({
               )}
             </div>
 
-            <div className="rounded-md bg-muted/40 border p-2 text-[11px] text-muted-foreground">
+            <div className="rounded-md bg-muted/40 border p-2 text-xs text-muted-foreground">
               {t.draftNotice}
             </div>
           </div>
@@ -296,11 +297,11 @@ export function LiveControlSheet({
               )}
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">{selected.name}</div>
-                <div className="text-[11px] text-muted-foreground mt-0.5">
+                <div className="text-xs text-muted-foreground mt-0.5">
                   {selected.scene_count} {t.sceneUnit} · {fmtDuration(getProgramTotalSec((selected as Program & { scene_previews?: Array<{ asset_type: string | null; duration_sec: number; asset_duration_ms?: number | null }> }).scene_previews, selected.total_duration_sec) * 1000)}
                 </div>
               </div>
-              <Button variant="ghost" size="sm" className="h-7 text-xs shrink-0" onClick={() => setStep('pick')}>
+              <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setStep('pick')}>
                 {t.change}
               </Button>
             </div>
@@ -353,7 +354,7 @@ export function LiveControlSheet({
                       ))}
                     </div>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {t.endsAt}<span className="font-mono">
                       {new Date(Date.now() + (parseInt(duration) || 0) * 60 * 1000).toLocaleString(t.dateLocale, { hour: '2-digit', minute: '2-digit', month: '2-digit', day: '2-digit' })}
                     </span>
@@ -393,7 +394,7 @@ export function LiveControlSheet({
                         <><AlertTriangle className="h-4 w-4 text-warn" />{t.switchPartial(ids.length, okCount, unconfirmedCount)}</>
                       )}
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       {t.deliveringCheck(selected.name)}
                     </p>
                   </div>
@@ -413,7 +414,7 @@ export function LiveControlSheet({
                           {st === 'unconfirmed' && (
                             <span className="flex items-center gap-2">
                               <span className="flex items-center gap-1 text-warn"><AlertTriangle className="h-3.5 w-3.5" />{t.statusUnconfirmed}</span>
-                              <Button variant="outline" size="sm" className="h-6 px-2 text-[11px] gap-1" onClick={() => onRetry(id)}>
+                              <Button variant="outline" size="sm" className="gap-1" onClick={() => onRetry(id)}>
                                 <RotateCw className="h-3 w-3" />{t.retry}
                               </Button>
                             </span>
@@ -488,8 +489,8 @@ function ProgramOption({
   const previews = program.scene_previews ?? [];
   const n = previews.length;
   const cfg =
-    n <= 2 ? { thumb: 'w-16 h-16', icon: 'h-5 w-5', badge: 'w-4 h-4 text-[10px]', dur: 'text-[9px]', arrow: 'h-3 w-3' }
-  : n <= 4 ? { thumb: 'w-12 h-12', icon: 'h-4 w-4', badge: 'w-3.5 h-3.5 text-[9px]', dur: 'text-[8px]', arrow: 'h-3 w-3' }
+    n <= 2 ? { thumb: 'w-16 h-16', icon: 'h-5 w-5', badge: 'w-4 h-4 text-xs', dur: 'text-xs', arrow: 'h-3 w-3' }
+  : n <= 4 ? { thumb: 'w-12 h-12', icon: 'h-4 w-4', badge: 'w-3.5 h-3.5 text-xs', dur: 'text-[8px]', arrow: 'h-3 w-3' }
   : n <= 6 ? { thumb: 'w-10 h-10', icon: 'h-3.5 w-3.5', badge: 'w-3.5 h-3.5 text-[8px]', dur: 'text-[7px]', arrow: 'h-2.5 w-2.5' }
   :          { thumb: 'w-8 h-8', icon: 'h-3 w-3', badge: 'w-3 h-3 text-[7px]', dur: 'text-[7px]', arrow: 'h-2 w-2' };
 
@@ -503,24 +504,24 @@ function ProgramOption({
     >
       <div className="min-w-0 flex-1">
         {ownerName && (
-          <Badge variant="secondary" className="mb-1 max-w-full truncate text-[10px] h-4 px-1.5 font-semibold">
+          <Badge variant="secondary" className="mb-1 max-w-full truncate text-xs h-4 px-1.5 font-semibold">
             {ownerName}
           </Badge>
         )}
         <div className="text-sm font-medium truncate">{program.name}</div>
         {program.has_media === false && (
-          <div className="text-[11px] font-bold text-destructive mt-0.5">映像が入っていません（流せません）</div>
+          <div className="text-xs font-bold text-destructive mt-0.5">{tr('映像が入っていません（流せません）')}</div>
         )}
         {program.processing && (
-          <div className="text-[11px] font-bold text-warn mt-0.5">準備中（30秒ほど）・少し待ってから開き直してください</div>
+          <div className="text-xs font-bold text-warn mt-0.5">{tr('準備中（30秒ほど）・少し待ってから開き直してください')}</div>
         )}
-        <div className="text-[10.5px] text-muted-foreground mt-0.5 flex items-center gap-2">
+        <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2">
           <span>{program.scene_count} {t.sceneUnit}</span>
           <span>·</span>
           <span>{fmtDuration(getProgramTotalSec(previews, program.total_duration_sec) * 1000)}</span>
         </div>
         {selected && (
-          <Badge variant="default" className="mt-1.5 text-[10px] h-4 px-1.5">{t.selectedBadge}</Badge>
+          <Badge variant="default" className="mt-1.5 text-xs h-4 px-1.5">{t.selectedBadge}</Badge>
         )}
       </div>
       {previews.length > 0 && (

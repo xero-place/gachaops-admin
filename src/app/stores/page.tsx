@@ -1,18 +1,10 @@
 'use client';
 
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';  // S145
 import { Loader2 } from 'lucide-react';
@@ -78,6 +70,8 @@ export default function StoresPage() {
   const [acctError, setAcctError] = useState<string | null>(null);
 
   // 削除（運営専用）
+  const [failed, setFailed] = useState(false);
+  const loadedOnce = useRef(false);  // 一度読めた後の読み直しの失敗では、画面を消さない
   const [deleteTarget, setDeleteTarget] = useState<Store | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [delError, setDelError] = useState<string | null>(null);
@@ -92,8 +86,11 @@ export default function StoresPage() {
       const dArr = Array.isArray(dRes) ? dRes : (dRes.items ?? []);
       setStores(sArr);
       setDevices(dArr);
+      loadedOnce.current = true;
+      setFailed(false);
     } catch (e) {
       console.error('[stores] fetch failed:', e);
+      if (!loadedOnce.current) setFailed(true);
     }
   }
 
@@ -235,25 +232,22 @@ export default function StoresPage() {
   const delDevCount = deleteTarget ? devices.filter((d) => d.store_id === deleteTarget.id).length : 0;
 
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-muted-foreground">{t.storeCount(stores.length)}</p>
-        <div className="flex items-center gap-2">
-          {/* S236: ログインアカウントのみ追加（店舗限定アカウントには出さない） */}
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.title]}
+      actions={(
+        <>
           {!meStoreId && (
-            <Button size="sm" variant="outline" className="gap-1.5"
-              onClick={() => { setAcctError(null); setAcctOpen(true); }}>
-              <UserPlus className="h-3.5 w-3.5" />{t.addAccount}
+            <Button variant="outline" className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => { setAcctError(null); setAcctOpen(true); }}>
+              <UserPlus /><span className="max-sm:sr-only">{t.addAccount}</span>
             </Button>
           )}
-          <Button size="sm" className="gap-1.5" onClick={() => { setAddError(null); setAddOpen(true); }}>
-            <Plus className="h-3.5 w-3.5" />{t.addStore}
-          </Button>
-        </div>
-      </div>
-
+          <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => { setAddError(null); setAddOpen(true); }}><Plus /><span className="max-sm:sr-only">{t.addStore}</span></Button>
+        </>
+      )}
+    >
       {notice && (
-        <div className="mb-4 rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-400">
+        <div className="mb-4 rounded-[10px] border bg-card px-5 py-3.5 text-[13px] font-bold text-ok">
           {notice}
         </div>
       )}
@@ -275,23 +269,23 @@ export default function StoresPage() {
                 >
                   <option value="">{t.ownTenant}</option>
                   {customers.map((c) => (
-                    <option key={c.id} value={c.id}>{t.customerOption(c.name, c.id)}</option>
+                    <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
               </div>
             )}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">{t.storeName} <span className="text-red-500">*</span></label>
+              <label className="text-xs font-medium">{t.storeName} <span className="text-destructive">*</span></label>
               <input type="text" value={fName} onChange={(e) => setFName(e.target.value)}
                 placeholder={t.storeNamePlaceholder} className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">{t.prefecture} <span className="text-red-500">*</span></label>
+              <label className="text-xs font-medium">{t.prefecture} <span className="text-destructive">*</span></label>
               <input type="text" value={fPref} onChange={(e) => setFPref(e.target.value)}
                 placeholder={t.prefPlaceholder} className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">{t.address} <span className="text-red-500">*</span></label>
+              <label className="text-xs font-medium">{t.address} <span className="text-destructive">*</span></label>
               <input type="text" value={fAddr} onChange={(e) => setFAddr(e.target.value)}
                 placeholder={t.addrPlaceholder} className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
             </div>
@@ -319,10 +313,10 @@ export default function StoresPage() {
                 <input type="password" value={fLoginPassword} onChange={(e) => setFLoginPassword(e.target.value)}
                   placeholder={t.passwordPlaceholder} className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
               </div>
-              <div className="text-[10.5px] text-muted-foreground">{t.loginNote}</div>
+              <div className="text-xs text-muted-foreground">{t.loginNote}</div>
             </div>
             {addError && (
-              <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                 {addError}
               </div>
             )}
@@ -378,22 +372,22 @@ export default function StoresPage() {
                       }}
                     />
                     <span className="flex-1 text-xs font-medium">{d.name || d.id}</span>
-                    <span className="text-[10.5px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {here ? t.assignHere : t.assignOtherStore(owner?.name ?? '—')}
                     </span>
                   </label>
                 );
               });
             })()}
-            <p className="pt-1 text-[10.5px] text-muted-foreground">{t.assignLockedNote}</p>
+            <p className="pt-1 text-xs text-muted-foreground">{t.assignLockedNote}</p>
             {assignError && (
-              <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                 {assignError}
               </div>
             )}
           </div>
           <DialogFooter>
-            <span className="mr-auto text-[11px] text-muted-foreground">
+            <span className="mr-auto text-xs text-muted-foreground">
               {(() => {
                 if (!assignTarget) return null;
                 const n = devices.filter((d) => assignPicked.has(d.id) && d.store_id !== assignTarget.id).length;
@@ -418,18 +412,18 @@ export default function StoresPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">{t.accountEmail} <span className="text-red-500">*</span></label>
+              <label className="text-xs font-medium">{t.accountEmail} <span className="text-destructive">*</span></label>
               <input type="email" value={acctEmail} onChange={(e) => setAcctEmail(e.target.value)}
                 placeholder="staff@example.jp" className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">{t.accountPassword} <span className="text-red-500">*</span></label>
+              <label className="text-xs font-medium">{t.accountPassword} <span className="text-destructive">*</span></label>
               <input type="password" value={acctPassword} onChange={(e) => setAcctPassword(e.target.value)}
                 placeholder={t.passwordPlaceholder} className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
             </div>
-            <div className="text-[10.5px] text-muted-foreground">{t.accountNote}</div>
+            <div className="text-xs text-muted-foreground">{t.accountNote}</div>
             {acctError && (
-              <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                 {acctError}
               </div>
             )}
@@ -448,17 +442,17 @@ export default function StoresPage() {
         <DialogContent className="max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t.deleteTitle}</DialogTitle>
-            <DialogDescription className="font-mono text-xs">{deleteTarget?.id}</DialogDescription>
+            <DialogDescription>{deleteTarget?.name}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400 space-y-1">
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive space-y-1">
               <div><strong>{deleteTarget?.name}</strong>{t.deletePre}</div>
               {delDevCount > 0 && (
                 <div>{t.deleteHasDevices(delDevCount)}</div>
               )}
             </div>
             {delError && (
-              <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                 {delError}
               </div>
             )}
@@ -472,60 +466,43 @@ export default function StoresPage() {
         </DialogContent>
       </Dialog>
 
+      {failed ? <LoadFailed /> : stores.length === 0 ? (
+        <p className="rounded-card border bg-card px-6 py-12 text-center text-sm text-muted-foreground">{t.empty}</p>
+      ) : (
       <Card>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t.colStoreName}</TableHead>
-              <TableHead>{t.colDevices}</TableHead>
-              <TableHead>{t.colRegistered}</TableHead>
-              <TableHead className="text-right">{t.colAction}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {stores.map((s) => {
-              const sdev = devices.filter((d) => d.store_id === s.id);
-              const online = sdev.filter((d) => d.status === 'online').length;
-              return (
-                <TableRow key={s.id}>
-                  <TableCell>
-                    <div className="text-sm font-medium">{s.name}</div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="ok">{t.on} {online}</Badge>
-                    {sdev.length - online > 0 && (
-                      <Badge variant="muted" className="ml-1">{t.off} {sdev.length - online}</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{fmtDate(s.created_at, false)}</TableCell>
-                  <TableCell className="text-right">
-                    {/* S236: この店舗に置くマシンを選ぶ */}
-                    {!meStoreId && (
-                      <Button variant="ghost" size="sm" className="h-7 text-xs"
-                        onClick={() => openAssign(s)}>
-                        <MonitorSmartphone className="h-3.5 w-3.5 mr-1" />{t.assignDevices}
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-                      <Link href={`/devices?store_id=${s.id}`}>{t.showDevices}</Link>
+        <ul className="divide-y">
+          {stores.map((s) => {
+            const sdev = devices.filter((d) => d.store_id === s.id);
+            const online = sdev.filter((d) => d.status === 'online').length;
+            const off = sdev.length - online;
+            return (
+              <li key={s.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 text-[13px] sm:px-6">
+                <div className="min-w-0 flex-[1_1_200px]">
+                  <div className="text-sm font-bold [overflow-wrap:anywhere]">{s.name}</div>
+                  <div className="text-xs text-muted-foreground">{t.colRegistered} {fmtDate(s.created_at, false)}</div>
+                </div>
+                <div className="flex gap-4 tabular-nums sm:w-[190px]">
+                  <span>{t.on} <b>{online.toLocaleString('ja-JP')}</b></span>
+                  {off > 0 && <span className="text-destructive">{t.off} <b>{off.toLocaleString('ja-JP')}</b></span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1">
+                  {/* S236: この店舗に置くマシンを選ぶ */}
+                  {!meStoreId && (
+                    <Button variant="outline" size="sm" className="max-sm:px-3" onClick={() => openAssign(s)}><MonitorSmartphone className="max-sm:!hidden" />{t.assignDevices}</Button>
+                  )}
+                  <Button variant="outline" size="sm" className="max-sm:px-3" asChild><Link href={`/devices?store_id=${s.id}`}>{t.showDevices}</Link></Button>
+                  {isSuperAdmin && (
+                    <Button variant="ghost" size="sm" className="px-2 text-muted-foreground hover:text-destructive" aria-label={`${s.name} ${t.delete}`} onClick={() => { setDelError(null); setDeleteTarget(s); }}>
+                      <Trash2 />
                     </Button>
-                    {isSuperAdmin && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-xs text-destructive hover:text-destructive ml-1"
-                        onClick={() => { setDelError(null); setDeleteTarget(s); }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 mr-1" />{t.delete}
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </Card>
+      )}
     </AppShell>
   );
 }

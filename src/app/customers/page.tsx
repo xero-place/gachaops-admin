@@ -6,22 +6,27 @@
 // device-groups/page.tsx と同じ作法（AppShell + Card + @/components/ui + tokenStore ガード）。
 
 import { AppShell } from '@/components/layout/app-shell';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LoadFailed } from '@/components/domain/load-failed';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, auth, ApiError } from '@/lib/api';
+import { fmtDay } from '@/lib/format';
 import { tokenStore } from '@/lib/token-store';
 import Link from 'next/link';
-import { Trash2, AlertTriangle, Loader2, Pencil, UserCog, CalendarX, Undo2 } from 'lucide-react';
+import { AlertTriangle, CalendarX, ChevronRight, Ellipsis, Loader2, Pencil, Search, Trash2, Undo2, UserCheck, UserPlus } from 'lucide-react';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { usePageT } from '@/i18n/usePageT';
 import { customersDict } from '@/i18n/ns/customers';
 import { PendingCustomersSection } from '@/components/domain/pending-customers';
-import { startPrepareSession } from '@/lib/signup-admin';
+import { signupAdmin, startPrepareSession } from '@/lib/signup-admin';
 import { CustomerMarketSection } from '@/components/domain/customer-market-section';
 import { CustomerRallySection } from '@/components/domain/customer-rally-section';
 
@@ -49,6 +54,14 @@ export default function CustomersPage() {
   const [endRentalTarget, setEndRentalTarget] = useState<CustomerRow | null>(null);  // S243
   const [notice, setNotice] = useState<string | null>(null);  // S243
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [failed, setFailed] = useState(false);
+  const loadedOnce = useRef(false);  // 一度読めた後の読み直しの失敗では、画面を消さない
+  const [waiting, setWaiting] = useState(0);  // 承認待ちの件数
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    signupAdmin.homeSummary().then((r) => setWaiting(r.pending_signups ?? 0)).catch(() => undefined);
+  }, [isSuperAdmin]);
   const [usIds, setUsIds] = useState<Set<string>>(new Set());  // S409: 米国の顧客
   useEffect(() => {
     if (!isSuperAdmin) return;
@@ -105,8 +118,10 @@ export default function CustomersPage() {
       const res = await api.get<{ items?: CustomerRow[] } | CustomerRow[]>('/customers?limit=200');
       const arr = Array.isArray(res) ? res : (res.items ?? []);
       setCustomers(arr);
+      loadedOnce.current = true;
+      setFailed(false);
     } catch {
-      setCustomers([]);
+      if (!loadedOnce.current) setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -129,30 +144,35 @@ export default function CustomersPage() {
     }
   }, [loadCustomers, t]);
 
+  const word = search.trim().toLowerCase();
+  const shown = customers.filter((c) => c.name.toLowerCase().includes(word));
+
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[15px] text-muted-foreground">{t.intro}</p>
-          </div>
-          {isSuperAdmin && (
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <Link href="/customers/approvals">{t.approvalsLink}</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/customers/payout">{t.payoutLink}</Link>
-              </Button>
-              <Button asChild>
-                <Link href="/customers/invite">{t.newCustomer}</Link>
-              </Button>
-            </div>
-          )}
-        </div>
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.title]}
+      actions={isSuperAdmin && (
+        <>
+          <Button asChild variant="outline" className="max-sm:hidden"><Link href="/customers/payout">{t.payoutLink}</Link></Button>
+          <Button asChild className="max-sm:h-10 max-sm:w-10 max-sm:px-0">
+            <Link href="/customers/invite"><UserPlus /><span className="max-sm:sr-only">{t.newCustomer}</span></Link>
+          </Button>
+        </>
+      )}
+    >
+      <div className="space-y-4">
+        {isSuperAdmin && (
+          <Link href="/customers/approvals" className="flex min-h-[56px] items-center gap-3 rounded-card border bg-card px-5 text-sm transition-colors hover:border-foreground/25 sm:px-6">
+            <UserCheck className={`h-[18px] w-[18px] shrink-0 ${waiting > 0 ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" />
+            <span className={waiting > 0 ? 'font-bold' : ''}>{t.approvalsLink}</span>
+            {waiting > 0 && <b className="tabular-nums text-primary">{t.countOf(waiting)}</b>}
+            <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        )}
+        {isSuperAdmin && <Button asChild variant="outline" className="w-full sm:hidden"><Link href="/customers/payout">{t.payoutLink}</Link></Button>}
 
         {notice && (
-          <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-400">
+          <div role="status" className="rounded-[10px] border bg-card px-5 py-3.5 text-[13px] font-bold text-ok">
             {notice}
           </div>
         )}
@@ -172,90 +192,65 @@ export default function CustomersPage() {
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />{t.loading}
             </CardContent>
           </Card>
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>{t.listTitle}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {customers.length === 0 ? (
-                <div className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
-                  {t.noCustomers}
-                </div>
+        ) : failed ? <LoadFailed /> : (
+          <>
+            <div className="relative w-full sm:w-[260px]">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchPh} aria-label={t.searchPh} className="pl-9" />
+            </div>
+            <Card className="overflow-hidden">
+              <div className="hidden h-11 grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] items-center gap-4 border-b px-6 text-xs font-bold text-muted-foreground md:grid">
+                <span>{t.title}</span><span>{t.machines}</span><span>{t.stores}</span><span>{t.users}</span><span />
+              </div>
+              {shown.length === 0 ? (
+                <p className="px-6 py-12 text-center text-sm text-muted-foreground">{customers.length === 0 ? t.noCustomers : t.noMatch}</p>
               ) : (
-                <div className="space-y-2">
-                  {customers.map((c) => (
-                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border p-4">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-base font-bold">{c.name}</span>
-                          {usIds.has(c.id) && <span className="text-sm text-muted-foreground">{t.usMarker}</span>}
-                          {/* S243: レンタル終了の状態 */}
-                          {c.rental_ended_on && (
-                            <span className={
-                              'text-[13px] font-bold ' +
-                              (c.login_locked
-                                ? 'text-destructive'
-                                : 'text-warn')
-                            }>
-                              {c.login_locked
-                                ? t.rentalLockedBadge
-                                : t.rentalEndedBadge(c.rental_ended_on)}
-                            </span>
-                          )}
-                          {c.rental_ended_on && !c.login_locked && c.login_locked_from && (
-                            <span className="text-[13px] text-muted-foreground">
-                              {t.rentalLockFrom(c.login_locked_from)}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 text-[13px] text-muted-foreground">
-                          {t.stores} {c.store_count}・{t.machines} {c.device_count}台・{t.users} {c.user_count}人
-                        </div>
-                      </div>
-                      <div className="grid w-full grid-cols-2 gap-2 text-sm text-muted-foreground sm:flex sm:w-auto sm:flex-wrap sm:items-center">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="col-span-2"
-                          onClick={() => onOperateAs(c.id)}
-                          disabled={impersonating === c.id}
-                        >
-                          {impersonating === c.id ? (
-                            <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                          ) : (
-                            <UserCog className="h-3.5 w-3.5 mr-1" />
-                          )}
-                          {t.operateAs}
-                        </Button>
-                        {/* S243: レンタル終了 / 取り消し */}
-                        {c.rental_ended_on ? (
-                          <Button variant="outline" size="sm" className="col-span-2" onClick={() => onReopenRental(c)}>
-                            <Undo2 className="h-3.5 w-3.5 mr-1" />{t.reopenRental}
-                          </Button>
-                        ) : (
-                          <Button variant="outline" size="sm" className="col-span-2" onClick={() => setEndRentalTarget(c)}>
-                            <CalendarX className="h-3.5 w-3.5 mr-1" />{t.endRental}
-                          </Button>
+                <ul className="divide-y">
+                  {shown.map((c) => (
+                    <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 text-[13px] md:grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] md:px-6">
+                      <div className="min-w-0 max-md:order-1">
+                        <span className="text-sm font-bold [overflow-wrap:anywhere]">{c.name}</span>
+                        {usIds.has(c.id) && <span className="ml-2 text-xs text-muted-foreground">{t.usMarker}</span>}
+                        {c.rental_ended_on && (
+                          <span className={`mt-0.5 block text-xs font-bold ${c.login_locked ? 'text-destructive' : 'text-warn'}`}>
+                            {c.login_locked ? t.rentalLockedBadge : t.rentalEndedBadge(fmtDay(c.rental_ended_on))}
+                          </span>
                         )}
-                        <Button variant="outline" size="sm" onClick={() => setEditTarget(c)}>
-                          <Pencil className="h-3.5 w-3.5 mr-1" />{t.edit}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setDeleteTarget(c)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 mr-1" />{t.delete}
-                        </Button>
+                        {c.rental_ended_on && !c.login_locked && c.login_locked_from && (
+                          <span className="block text-xs text-muted-foreground">{t.rentalLockFrom(fmtDay(c.login_locked_from))}</span>
+                        )}
                       </div>
-                    </div>
+                      <div className="flex gap-x-4 text-muted-foreground max-md:order-3 md:contents md:text-foreground">
+                        <span className="tabular-nums"><span className="mr-1 md:hidden">{t.machines}</span>{t.unitMachines(c.device_count ?? 0)}</span>
+                        <span className="tabular-nums"><span className="mr-1 md:hidden">{t.stores}</span>{t.unitStores(c.store_count ?? 0)}</span>
+                        <span className="tabular-nums"><span className="mr-1 md:hidden">{t.users}</span>{t.unitUsers(c.user_count ?? 0)}</span>
+                      </div>
+                      <div className="flex items-center justify-end gap-2 max-md:contents">
+                        <Button variant="outline" size="sm" className="max-md:order-4 max-md:col-span-2" onClick={() => onOperateAs(c.id)} disabled={impersonating === c.id}>
+                          {impersonating === c.id && <Loader2 className="animate-spin" />}{t.operateAs}
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button type="button" aria-label={`${c.name} ${t.more}`} className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-accent hover:text-foreground max-md:order-2">
+                              <Ellipsis className="h-[18px] w-[18px]" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setEditTarget(c)}><Pencil className="mr-2.5 h-4 w-4" />{t.edit}</DropdownMenuItem>
+                            {c.rental_ended_on
+                              ? <DropdownMenuItem onClick={() => onReopenRental(c)}><Undo2 className="mr-2.5 h-4 w-4" />{t.reopenRental}</DropdownMenuItem>
+                              : <DropdownMenuItem onClick={() => setEndRentalTarget(c)}><CalendarX className="mr-2.5 h-4 w-4" />{t.endRental}</DropdownMenuItem>}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem className="text-destructive" onClick={() => setDeleteTarget(c)}><Trash2 className="mr-2.5 h-4 w-4" />{t.delete}</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
-            </CardContent>
-          </Card>
+            </Card>
+          </>
         )}
       </div>
 
@@ -313,7 +308,7 @@ function EndRentalDialog({
         `/customers/${target.id}/end-rental`,
         endOn ? { end_on: endOn } : {},
       );
-      onDone(t.endRentalDone(res.returned_count ?? 0, res.login_locked_from || lockFrom));
+      onDone(t.endRentalDone(res.returned_count ?? 0, fmtDay(res.login_locked_from || lockFrom)));
     } catch (e) {
       const msg = e instanceof ApiError ? (e.problem.detail || e.problem.title) : String(e);
       setError(t.endRentalFailed(msg));
@@ -333,17 +328,16 @@ function EndRentalDialog({
           <p className="text-xs text-muted-foreground">{t.endRentalDesc}</p>
           <div className="space-y-1.5">
             <label className="text-xs font-medium">{t.endRentalDate}</label>
-            <input type="date" value={endOn} onChange={(e) => setEndOn(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-xs" />
-            <div className="text-[10.5px] text-muted-foreground">{t.endRentalDateNote}</div>
+            <Input type="date" value={endOn} onChange={(e) => setEndOn(e.target.value)} />
+            <div className="text-xs text-muted-foreground">{t.endRentalDateNote}</div>
           </div>
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 space-y-1 text-xs">
+          <div className="space-y-1.5 rounded-[10px] bg-secondary p-4 text-[13px]">
             <div>{t.endRentalReturn(target.device_count ?? 0)}</div>
-            {lockFrom && <div>{t.endRentalLock(lockFrom)}</div>}
-            <div className="text-[10.5px] text-muted-foreground">{t.endRentalLockNote}</div>
+            {lockFrom && <div>{t.endRentalLock(fmtDay(lockFrom))}</div>}
+            <div className="text-xs text-muted-foreground">{t.endRentalLockNote}</div>
           </div>
           {error && (
-            <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+            <div className="text-[13px] font-bold text-destructive">
               {error}
             </div>
           )}
@@ -400,13 +394,13 @@ function DeleteCustomerDialog({
           <DialogDescription>{target.name}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
-          <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <div className="flex items-start gap-2 rounded-[10px] bg-destructive/5 p-4 text-[13px] text-destructive">
             <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
             <div className="space-y-1">
               <div><strong>{target.name}</strong>{t.deletePre}</div>
-              <div>{t.deleteStoresUsers(target.store_count, target.user_count)}</div>
+              <div>{t.deleteStoresUsers(target.store_count ?? 0, target.user_count ?? 0)}</div>
               {hasDevices && (
-                <div>{t.deleteHasDevices(target.device_count)}</div>
+                <div>{t.deleteHasDevices(target.device_count ?? 0)}</div>
               )}
             </div>
           </div>
@@ -414,7 +408,7 @@ function DeleteCustomerDialog({
             <Input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={target.name} />
           </Field>
           {error && (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">
+            <div className="flex items-start gap-2 rounded-[10px] bg-destructive/5 p-3 text-[13px] text-destructive">
               <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
@@ -477,7 +471,7 @@ function EditCustomerDialog({
             </Button>
           </div>
           {error && (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">
+            <div className="flex items-start gap-2 rounded-[10px] bg-destructive/5 p-3 text-[13px] text-destructive">
               <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>

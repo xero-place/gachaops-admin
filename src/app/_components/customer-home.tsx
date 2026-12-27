@@ -57,7 +57,7 @@ export function CustomerHome() {
   const usCustomer = usc.ready && !usc.failed && usc.ids.size > 0;
 
   return (
-    <div className="flex w-full max-w-[1200px] flex-col gap-7">
+    <div className="flex w-full flex-col gap-7">
       <section className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <h2 className="text-[22px] font-bold leading-snug sm:text-[26px]">{t.welcome}</h2>

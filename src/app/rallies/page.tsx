@@ -107,15 +107,19 @@ function Rallies({ onRefused }: { onRefused: () => void }) {
   };
 
   return (
-    <AppShell title={t.title}>
-      <div className="mx-auto max-w-[1200px] space-y-5">
-        {!forming && (canWrite || flowOpen === false) && (
-          <div className="flex flex-wrap justify-end gap-2.5">
-            {flowOpen === false && <Button variant="outline" onClick={() => setFlowOpen(true)}>{t.flowShow}</Button>}
-            {canWrite && <Button onClick={() => { setMode('new'); toTop(); }}>{t.create}</Button>}
-          </div>
+    <AppShell
+      title={t.title}
+      actions={!forming && (
+        <>
+          {flowOpen === false && <Button variant="outline" className="max-sm:hidden" onClick={() => setFlowOpen(true)}>{t.flowShow}</Button>}
+          {canWrite && <Button className="max-sm:h-10 max-sm:px-3" onClick={() => { setMode('new'); toTop(); }}>{t.create}</Button>}
+        </>
+      )}
+    >
+      <div className="space-y-5">
+        {!forming && flowOpen === false && (
+          <Button variant="outline" className="w-full sm:hidden" onClick={() => setFlowOpen(true)}>{t.flowShow}</Button>
         )}
-
         {me.ready && flowOpen && mode === 'view' && (
           <RallyFlow t={t} onDemo={(start, auto) => setDemo({ start, auto })} onClose={() => setFlowOpen(false)} />
         )}
@@ -354,7 +358,7 @@ function RallyDetail({ rally, t, en, canWrite, customer, onEdit, onChanged }: {
         {([['players', t.players], ['completed', t.completed], ['redeemed', t.redeemed]] as const).map(([k, label]) => (
           <div key={k} className="min-w-0 rounded-[14px] border bg-card px-2.5 py-4 sm:px-5 sm:py-5">
             <div className="whitespace-nowrap text-[clamp(17px,5.2vw,22px)] font-bold leading-none tabular-nums sm:text-[30px]">{num(counts[k])}</div>
-            <div className="mt-2 text-[11px] leading-snug text-muted-foreground sm:text-sm">{label}</div>
+            <div className="mt-2 text-xs leading-snug text-muted-foreground sm:text-sm">{label}</div>
           </div>
         ))}
       </div>

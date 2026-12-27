@@ -1,11 +1,15 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { Fragment, useState, useMemo, useEffect, useCallback } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { PayoutNotice } from '@/components/domain/payout-notice';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { DayBars } from '@/app/_components/day-bars';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -18,12 +22,13 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { tokenStore } from '@/lib/token-store';
-import { Loader2, Search, Coins, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Ellipsis, FileChartColumn, FileText, Loader2, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { fmtYen, fmtDate } from '@/lib/format';
 import { fmtUsdCents, useUsCustomers } from '@/lib/market';
-import type { SalesEvent } from '@/types/domain';
+import type { SalesEvent, SalesStat } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { salesEventsDict } from '@/i18n/ns/salesEvents';
+import { tr } from '@/i18n/tr';
 
 interface CustomerLite { id: string; name: string }
 interface DeviceLite { id: string; name: string; customer_id?: string }
@@ -36,7 +41,7 @@ function dayLabel(v: string, lang: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
   if (!m) return v;
   const y = +m[1], mo = +m[2], d = +m[3];
-  return lang === 'ja' ? `${y}年${mo}月${d}日` : `${MONTHS_EN[mo - 1]} ${d}, ${y}`;
+  return lang === 'ja' ? tr('{0}年{1}月{2}日', y, mo, d) : `${MONTHS_EN[mo - 1]} ${d}, ${y}`;
 }
 
 interface SummaryBucket {
@@ -107,14 +112,14 @@ function eventAmount(e: SalesEvent): string {
 function KindBadge({ e }: { e: SalesEvent }) {
   const t = usePageT(salesEventsDict);
   if (e.is_undispensed) {
-    return <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-red-500/15 text-red-600 dark:text-red-400">{t.undispensed}</span>;
+    return <span className="font-bold text-destructive">{t.undispensed}</span>;
   }
   if (e.kind === 'qr') {
     const prov = providerLabelOf(e.payment_provider, t);  // storegroup2: 「QR決済 (PayPal)」等
-    return <Badge variant="ok">{prov ? `${t.kindQr} (${prov})` : t.kindQr}</Badge>;
+    return <span>{prov || t.kindQr}</span>;
   }
-  if (e.kind === 'cash') return <Badge variant="warn">{t.kindCash}</Badge>;
-  return <Badge variant="muted">{t.kindToken}</Badge>;
+  if (e.kind === 'cash') return <span>{t.kindCash}</span>;
+  return <span>{t.kindToken}</span>;
 }
 
 /** JSTの暦日(YYYY-MM-DD)を、その日の0:00 JST = UTC ISO文字列に変換 */
@@ -134,88 +139,31 @@ function jstDateToUtcEnd(dateStr: string): string | null {
   return d.toISOString();
 }
 
-/** 売上カード（本日 / 累計）。内訳を下にぶら下げる */
-function SalesCard({
-  label, badge, badgeClass, totalYen, cashYen, qrYen, accentClass, usdMinor = 0, usOnly = false,
-}: {
-  label: string;
-  badge: string;
-  badgeClass: string;
-  totalYen: number;
-  cashYen: number;
-  qrYen: number;
-  accentClass: string;
-  usdMinor?: number;   // S409d: ドル（セント）
-  usOnly?: boolean;    // S409d: 米国の顧客・台だけを見ているときはドルで出す
-}) {
-  const t = usePageT(salesEventsDict);
-  if (usOnly) {
-    return (
-      <Card>
-        <CardContent className="p-3">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[11px] text-muted-foreground">{label}</span>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${badgeClass}`}>{badge}</span>
-          </div>
-          <div className={`text-2xl font-bold tabular-nums ${accentClass}`}>{fmtUsdCents(usdMinor)}</div>
-          <div className="mt-2 pt-2 border-t border-border/50 space-y-0.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-muted-foreground">{t.cashlessLabel}</span>
-              <span className="tabular-nums text-emerald-400 font-medium">{fmtUsdCents(usdMinor)}</span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+/** 日本の今日（2027-01-15） */
+const todayJst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+
+function DayInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <Card>
-      <CardContent className="p-3">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-[11px] text-muted-foreground">{label}</span>
-          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${badgeClass}`}>{badge}</span>
-        </div>
-        <div className={`text-2xl font-bold tabular-nums ${accentClass}`}>{fmtYen(totalYen)}</div>
-        <div className="mt-2 pt-2 border-t border-border/50 space-y-0.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-muted-foreground">{t.cashSalesLabel}</span>
-            <span className="tabular-nums text-amber-400 font-medium">{fmtYen(cashYen)}</span>
-          </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-muted-foreground">{t.cashlessLabel}</span>
-            <span className="tabular-nums text-emerald-400 font-medium">{fmtYen(qrYen)}</span>
-          </div>
-        </div>
-        {usdMinor > 0 && (
-          <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between text-[11px]">
-            <span className="text-muted-foreground">{t.usdLine}</span>
-            <span className="tabular-nums text-sm font-semibold">{fmtUsdCents(usdMinor)}</span>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <Input type="date" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="w-[168px] max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 max-sm:px-2" />
   );
 }
 
-/** メダルカード（本日 / 累計） */
-function MedalCard({
-  label, badge, badgeClass, count,
-}: {
-  label: string; badge: string; badgeClass: string; count: number;
-}) {
-  const t = usePageT(salesEventsDict);
+function Big({ label, value, on, onClick }: { label: string; value: string; on: boolean; onClick: () => void }) {
   return (
-    <Card>
-      <CardContent className="p-3">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-[11px] text-muted-foreground">{label}</span>
-          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${badgeClass}`}>{badge}</span>
-        </div>
-        <div className="text-2xl font-bold tabular-nums text-amber-400 inline-flex items-center gap-1.5">
-          <Coins className="h-5 w-5" />{count.toLocaleString()} <span className="text-base font-medium">{t.coinsUnit}</span>
-        </div>
-      </CardContent>
-    </Card>
+    <button type="button" aria-pressed={on} onClick={onClick}
+      className={`min-w-0 border-b-[2.5px] pb-2.5 text-left transition-colors sm:shrink-0 ${on ? 'border-primary' : 'border-transparent hover:border-foreground/20'}`}>
+      <span className="block text-xs text-muted-foreground">{label}</span>
+      <span className="mt-1 block whitespace-nowrap text-[clamp(18px,5.4vw,28px)] font-bold leading-tight tabular-nums">{value}</span>
+    </button>
+  );
+}
+
+function Small({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 whitespace-nowrap text-[15px] font-bold tabular-nums">{value}</dd>
+    </div>
   );
 }
 
@@ -230,8 +178,12 @@ export default function SalesEventsPage() {
   const [groups, setGroups] = useState<GroupLite[]>([]);
   const [summary, setSummary] = useState<SummaryResp>({ today: EMPTY_BUCKET, cumulative: EMPTY_BUCKET });
   const [byDevice, setByDevice] = useState<DeviceCashRow[]>([]);  // S213: 端末別現金内訳
-  const [summaryOpen, setSummaryOpen] = useState(true);  // S224: サマリー折りたたみ
-  const [byDeviceOpen, setByDeviceOpen] = useState(false);  // S225/S229: 端末別内訳は既定で折りたたみ
+  const [view, setView] = useState<'list' | 'machines'>('list');
+  const [sumFailed, setSumFailed] = useState(false);
+  const [devFailed, setDevFailed] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  const [metric, setMetric] = useState<'yen' | 'medal'>('yen');
+  const [filterOpen, setFilterOpen] = useState(false);  // スマホの絞り込み
   const [undispensed, setUndispensed] = useState<{ count: number; yen: number; usd?: number }>({ count: 0, yen: 0 });  // ★P1: 未排出アラート
   const [onlyUndispensed, setOnlyUndispensed] = useState(false);  // ★rankSR1: 未排出のみ表示(バナークリック)
   // S262f: ホームの「排出を確認してほしい注文」から ?undispensed=1 で来たら、未排出だけを表示
@@ -334,6 +286,15 @@ export default function SalesEventsPage() {
     }
   };
 
+  const openReset = () => {
+    setResetCustomer(customerFilter !== 'all' ? customerFilter : '');
+    setResetDevice('all');
+    setResetConfirm('');
+    setResetError(null);
+    setResetResult(null);
+    setResetOpen(true);
+  };
+
   // フィルタ → クエリ文字列（summary と list で共通）
   const buildParams = useCallback((includePaging: boolean): string => {
     const p = new URLSearchParams();
@@ -404,13 +365,31 @@ export default function SalesEventsPage() {
         sp.delete('payment_method');
         const sumQs = sp.toString() ? `?${sp.toString()}` : '';
         const sum = await api.get<SummaryResp>(`/sales-events/summary${sumQs}`);
-        if (!cancelled) setSummary(sum);
+        if (!cancelled) { setSummary(sum); setSumFailed(false); }
       } catch (e) {
         console.error('[sales-events] summary fetch failed:', e);
+        if (!cancelled) setSumFailed(true);
       }
     })();
     return () => { cancelled = true; };
   }, [summaryParams]);
+
+  // 日ごとの棒。期間を決めていないときは直近30日
+  const [days, setDays] = useState<SalesStat[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const sp = new URLSearchParams(summaryParams);
+    sp.delete('payment_method'); sp.delete('date_from'); sp.delete('date_to');
+    if (dateFrom || dateTo) {
+      if (dateFrom) sp.set('from_date', dateFrom);
+      if (dateTo) sp.set('to_date', dateTo);
+      if (!dateFrom) sp.set('days', '30');
+    } else sp.set('days', '30');
+    api.get<SalesStat[]>(`/stats/sales?${sp.toString()}`)
+      .then((r) => { if (alive) setDays(Array.isArray(r) ? r : null); })
+      .catch(() => { if (alive) setDays(null); });
+    return () => { alive = false; };
+  }, [summaryParams, dateFrom, dateTo]);
 
   // S213: 端末別 現金内訳。summary と同じフィルタで再フェッチ。
   useEffect(() => {
@@ -421,10 +400,10 @@ export default function SalesEventsPage() {
         sp.delete('payment_method');
         const qs = sp.toString() ? `?${sp.toString()}` : '';
         const rows = await api.get<DeviceCashRow[]>(`/sales-events/by-device${qs}`);
-        if (!cancelled) setByDevice(Array.isArray(rows) ? rows : []);
+        if (!cancelled) { setByDevice(Array.isArray(rows) ? rows : []); setDevFailed(false); }
       } catch (e) {
         console.error('[sales-events] by-device fetch failed:', e);
-        if (!cancelled) setByDevice([]);
+        if (!cancelled) { setByDevice([]); setDevFailed(true); }
       }
     })();
     return () => { cancelled = true; };
@@ -439,6 +418,7 @@ export default function SalesEventsPage() {
         const qs = buildParams(true);
         const resp = await api.get<ListResp | SalesEvent[]>(`/sales-events?${qs}`);
         if (cancelled) return;
+        setListFailed(false);
         // ★rankUD1: 未排出(課金済み・排出なし)は運営(lv1_super)のみに表示。
         //   顧客(lv1_super以外)には is_undispensed を落とし、バナー/バッジ/対応ボタンを一切出さない(通常売上として表示)。
         const _hideUndisp = (list: SalesEvent[]) => isSuper ? list : list.map((e) => ({ ...e, is_undispensed: false }));
@@ -453,6 +433,7 @@ export default function SalesEventsPage() {
         }
       } catch (e) {
         console.error('[sales-events] list fetch failed:', e);
+        if (!cancelled) setListFailed(true);
       } finally {
         if (!cancelled) { setLoading(false); setRefreshing(false); }
       }
@@ -856,279 +837,227 @@ ${narrowBlock}
     );
   }
 
-  const badgeToday = 'bg-primary/15 text-primary';
-  const badgeCumulative = 'bg-sky-500/15 text-sky-400';
+  const period = summary.cumulative;
+  const ranged = !!(dateFrom || dateTo);
+  const jd = (v: string) => (v ? dayLabel(v, t.htmlLang) : '');
+  const periodText = !ranged ? t.allPeriod : `${jd(dateFrom) || t.rangeFirst} 〜 ${jd(dateTo) || t.rangeNow}`;
+  const money = (b: SummaryBucket) => (usOnly ? fmtUsdCents(b.qr_usd_minor ?? 0) : fmtYen(b.total_yen));
+  const medals = (n: number) => `${n.toLocaleString('ja-JP')}${t.coinsUnit}`;
+  const narrowed = [kindFilter, customerFilter, storeFilter, groupFilter, deviceFilter].filter((v) => v !== 'all').length;
+  const barValue = (d: SalesStat) => (metric === 'medal' && !usOnly ? (d.medal_count ?? 0) : usOnly ? (d.qr_revenue_usd_minor ?? 0) : d.revenue_yen);
+  // 2か月を超える期間は月ごとにまとめる
+  const byMonth = (days?.length ?? 0) > 62;
+  const bars = (days ?? []).reduce<{ date: string; value: number }[]>((acc, d) => {
+    const key = byMonth ? d.date.slice(0, 7) : d.date;
+    const last = acc[acc.length - 1];
+    if (last?.date === key) last.value += barValue(d);
+    else acc.push({ date: key, value: barValue(d) });
+    return acc;
+  }, []);
+  const fmtBar = (v: number) => (metric === 'medal' && !usOnly ? medals(v) : usOnly ? fmtUsdCents(v) : fmtYen(v));
+
+  const pdfs = (
+    <>
+      <Button variant="outline" onClick={() => void generatePayoutStatement()}><FileText />{t.payoutBtn}</Button>
+      <Button variant="outline" onClick={() => void generateReport()}><FileChartColumn />{t.reportBtn}</Button>
+    </>
+  );
 
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.title]}
+      actions={(
+        <>
+          <div className="hidden gap-2 sm:flex">{pdfs}</div>
+          {isSuper && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="w-10 px-0 max-sm:h-10" aria-label={t.more}><Ellipsis /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="text-destructive" onClick={openReset}><Trash2 className="mr-2 h-4 w-4" />{t.salesReset}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </>
+      )}
+    >
       {!isSuper && <PayoutNotice />}
       {undispensed.count > 0 && (
         <button
           type="button"
           onClick={() => {
             setOnlyUndispensed(true);
+            setView('list');
             setTimeout(() => document.getElementById('sales-events-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
           }}
-          className="mb-3 w-full text-left flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 hover:bg-red-500/15 transition-colors"
+          className="mb-4 flex w-full items-start gap-3 rounded-card border bg-card px-5 py-4 text-left transition-colors hover:border-foreground/25"
         >
-          <AlertTriangle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+          <AlertTriangle className="mt-0.5 h-[18px] w-[18px] shrink-0 text-destructive" />
           <div className="text-sm leading-relaxed">
-            <span className="font-medium text-red-600 dark:text-red-400">
+            <span className="font-medium text-destructive">
               {t.undispensedBanner(undispensed.count.toLocaleString(),
                 (undispensed.usd ?? 0) > 0
                   ? (undispensed.yen > 0 ? `${fmtYen(undispensed.yen)}${t.amountSep}${fmtUsdCents(undispensed.usd ?? 0)}` : fmtUsdCents(undispensed.usd ?? 0))
                   : fmtYen(undispensed.yen))}
-            </span>
-            <span className="ml-1 text-xs text-muted-foreground">
-              {t.undispensedHint}
             </span>
           </div>
         </button>
       )}
       {onlyUndispensed && (
         <div className="mb-3 flex items-center gap-2 text-xs">
-          <span className="inline-flex items-center rounded-full bg-red-500/15 text-red-600 dark:text-red-400 px-2.5 py-0.5 font-medium">{t.onlyUndispensed}</span>
+          <b className="text-destructive">{t.onlyUndispensed}</b>
           <button type="button" onClick={() => setOnlyUndispensed(false)} className="text-muted-foreground underline hover:text-foreground">{t.backToAll}</button>
         </div>
       )}
-      <div className="flex justify-end gap-2 mb-3">
-        <button onClick={() => void generatePayoutStatement()} className="h-9 px-4 rounded-md text-sm font-medium border border-primary text-primary hover:bg-primary/10 transition-colors">
-          {t.payoutBtn}
-        </button>
-        <button onClick={() => void generateReport()} className="h-9 px-4 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity">
-          {t.reportBtn}
-        </button>
-      </div>
-      {/* S224: サマリー折りたたみトグル */}
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm font-medium text-muted-foreground inline-flex items-center gap-2 flex-wrap">
-          {t.salesSummary}
-          {deviceScoped && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 px-2 py-0.5 text-[11px] font-medium">
-              {t.scopedNote(scopedDeviceName)}
-            </span>
-          )}
-        </span>
-        <button
-          type="button"
-          onClick={() => setSummaryOpen((o) => !o)}
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground rounded px-2 py-1 hover:bg-accent"
-        >
-          {summaryOpen ? <><ChevronUp className="h-4 w-4" />{t.close}</> : <><ChevronDown className="h-4 w-4" />{t.open}</>}
-        </button>
-      </div>
-      {summaryOpen && (
-        <>
-          {/* 本日 */}
-          <div className={`grid grid-cols-1 ${usOnly ? '' : 'sm:grid-cols-2 '}gap-3 mb-3`}>
-            <SalesCard
-              label={t.cardSales} badge={t.cardToday} badgeClass={badgeToday}
-              totalYen={summary.today.total_yen}
-              cashYen={summary.today.cash_yen}
-              qrYen={summary.today.qr_yen}
-              usdMinor={summary.today.qr_usd_minor ?? 0}
-              usOnly={usOnly}
-              accentClass="text-primary"
-            />
-            {!usOnly && (
-            <MedalCard
-              label={t.cardMedalCount} badge={t.cardToday} badgeClass={badgeToday}
-              count={summary.today.medal_count}
-            />
-            )}
-          </div>
-          {/* 累計 */}
-          <div className={`grid grid-cols-1 ${usOnly ? '' : 'sm:grid-cols-2 '}gap-3 mb-5`}>
-            <SalesCard
-              label={t.cardPeriodSales}
-              badge={(dateFrom || dateTo) ? t.periodRange(dateFrom || t.rangeFirst, dateTo || t.rangeNow) : t.allPeriod}
-              badgeClass={badgeCumulative}
-              totalYen={summary.cumulative.total_yen}
-              cashYen={summary.cumulative.cash_yen}
-              qrYen={summary.cumulative.qr_yen}
-              usdMinor={summary.cumulative.qr_usd_minor ?? 0}
-              usOnly={usOnly}
-              accentClass="text-sky-400"
-            />
-            {!usOnly && (
-            <MedalCard
-              label={t.cardMedalTotal}
-              badge={(dateFrom || dateTo) ? t.periodRange(dateFrom || t.rangeFirst, dateTo || t.rangeNow) : t.allPeriod}
-              badgeClass={badgeCumulative}
-              count={summary.cumulative.medal_count}
-            />
-            )}
-          </div>
-        </>
-      )}
-
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder={t.searchPlaceholder}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-8 text-xs"
-            />
-          </div>
-          <Select value={kindFilter} onValueChange={setKindFilter}>
-            <SelectTrigger className="w-[140px] h-8 text-xs"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {KIND_VALUES.map((k) => (
-                <SelectItem key={k} value={k}>{kindLabelOf(k)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {/* storegroup2: QRのPSP絞り込み(PayPay/クレカ/PayPal/Square) */}
-          <Select value={providerFilter} onValueChange={setProviderFilter}>
-            <SelectTrigger className="w-[150px] h-8 text-xs"><SelectValue placeholder={t.providerPh} /></SelectTrigger>
-            <SelectContent>
-              {PROVIDER_VALUES.map((pv) => (
-                <SelectItem key={pv} value={pv}>{pv === 'all' ? t.provAll : providerLabelOf(pv, t)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:hidden [&>button]:whitespace-normal [&>button]:px-3 [&>button]:leading-tight">{pdfs}</div>
+      <div className="mb-4 flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-0 flex-1 xl:w-[210px] xl:flex-none">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input placeholder={t.searchPlaceholder} aria-label={t.searchPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+        </div>
+        <Button variant="outline" className="px-3.5 xl:hidden" aria-expanded={filterOpen} aria-label={t.filter} onClick={() => setFilterOpen((v) => !v)}>
+          <SlidersHorizontal />{narrowed > 0 && <span className="text-primary">{narrowed}</span>}
+        </Button>
+        <div className={`${filterOpen ? 'grid' : 'hidden'} w-full grid-cols-1 gap-2.5 sm:grid-cols-3 xl:flex xl:w-auto xl:flex-1 xl:[&>*]:min-w-0 xl:[&>*]:max-w-[190px] xl:[&>*]:flex-1 xl:[&>*]:px-3`}>
           {isSuper && (
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger className="w-[160px] h-8 text-xs"><SelectValue placeholder={t.allCustomersPh} /></SelectTrigger>
+              <SelectTrigger aria-label={t.allCustomers}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t.allCustomers}</SelectItem>
-                {customers.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                ))}
+                {customers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
               </SelectContent>
             </Select>
           )}
           <Select value={storeFilter} onValueChange={setStoreFilter}>
-            <SelectTrigger className="w-[150px] h-8 text-xs"><SelectValue placeholder={t.allStoresPh} /></SelectTrigger>
+            <SelectTrigger aria-label={t.allStores}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allStores}</SelectItem>
-              {stores.map((st) => (
-                <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>
-              ))}
+              {stores.map((st) => <SelectItem key={st.id} value={st.id}>{st.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={groupFilter} onValueChange={setGroupFilter}>
-            <SelectTrigger className="w-[150px] h-8 text-xs"><SelectValue placeholder={t.allGroupsPh} /></SelectTrigger>
+            <SelectTrigger aria-label={t.allGroups}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allGroups}</SelectItem>
-              {groups.map((g) => (
-                <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-              ))}
+              {groups.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={deviceFilter} onValueChange={setDeviceFilter}>
-            <SelectTrigger className="w-[150px] h-8 text-xs"><SelectValue placeholder={t.allDevicesPh} /></SelectTrigger>
+            <SelectTrigger aria-label={t.allDevices}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allDevices}</SelectItem>
-              {devices.map((d) => (
-                <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+              {devices.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select
+            value={providerFilter !== 'all' ? `qr:${providerFilter}` : kindFilter}
+            onValueChange={(v) => {
+              const [k, pv] = v.split(':');
+              setKindFilter(k);
+              setProviderFilter(pv ?? 'all');
+            }}
+          >
+            <SelectTrigger aria-label={t.kindAll}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {KIND_VALUES.map((k) => (
+                <Fragment key={k}>
+                  <SelectItem value={k}>{kindLabelOf(k)}</SelectItem>
+                  {k === 'qr' && PROVIDER_VALUES.filter((pv) => pv !== 'all').map((pv) => (
+                    <SelectItem key={pv} value={`qr:${pv}`}>　{providerLabelOf(pv, t)}</SelectItem>
+                  ))}
+                </Fragment>
               ))}
             </SelectContent>
           </Select>
-          <div className="flex items-center gap-1.5">
-            <Input
-              type="date" value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-8 text-xs w-[140px]"
-            />
-            <span className="text-xs text-muted-foreground">–</span>
-            <Input
-              type="date" value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-8 text-xs w-[140px]"
-            />
-            {(dateFrom || dateTo) && (
-              <button
-                onClick={() => { setDateFrom(''); setDateTo(''); }}
-                className="text-[11px] text-muted-foreground hover:text-foreground underline"
-              >{t.clear}</button>
-            )}
-          </div>
-          {isSuper && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
-              onClick={() => {
-                setResetCustomer(customerFilter !== 'all' ? customerFilter : '');
-                setResetDevice('all');
-                setResetConfirm('');
-                setResetError(null);
-                setResetResult(null);
-                setResetOpen(true);
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5 mr-1" /> {t.salesReset}
-            </Button>
-          )}
-          <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-            {refreshing && <Loader2 className="h-3 w-3 animate-spin" />}
-            {deviceScoped
-              ? <>{t.scopedListCount(scopedDeviceName, total.toLocaleString())}</>
-              : <>{t.listCount(total.toLocaleString())}</>}
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      {byDevice.length > 0 && (
-        <Card className="mb-4">
-          <CardContent className="p-3">
-            <div className="flex items-center gap-2 mb-2">
-              <Coins className="h-4 w-4 text-amber-500" />
-              <span className="text-sm font-medium">{t.byDeviceTitle}</span>
-              {search && (
-                <span className="text-[11px] text-sky-500">{t.filteringBy(search, visibleByDevice.length)}</span>
-              )}
-              <span className="text-[11px] text-muted-foreground">{t.byDeviceNote}</span>
-              <button
-                type="button"
-                onClick={() => setByDeviceOpen((o) => !o)}
-                aria-label={byDeviceOpen ? t.closeTable : t.openTable}
-                className="ml-auto shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground rounded px-2 py-1 hover:bg-accent"
-              >
-                {byDeviceOpen ? <><ChevronUp className="h-4 w-4" />{t.close}</> : <><ChevronDown className="h-4 w-4" />{t.open}</>}
-              </button>
-            </div>
-            {byDeviceOpen && (
+      <section className="mb-7 rounded-card border bg-card p-4 sm:p-6">
+        <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <b className="mr-auto text-sm max-sm:w-full">{periodText}</b>
+          <DayInput label={t.rangeFrom} value={dateFrom} onChange={setDateFrom} />
+          <span className="text-muted-foreground">〜</span>
+          <DayInput label={t.rangeTo} value={dateTo} onChange={setDateTo} />
+          {ranged && (
+            <button type="button" onClick={() => { setDateFrom(''); setDateTo(''); }} className="min-h-[36px] text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground">{t.clear}</button>
+          )}
+        </div>
+        {sumFailed ? <LoadFailed plain /> : (
+        <>
+        <div className="grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:flex sm:flex-wrap sm:gap-6">
+          <Big label={t.cardPeriodSales} value={money(period)} on={metric === 'yen' || usOnly} onClick={() => setMetric('yen')} />
+          {!usOnly && <Big label={t.cardMedalTotal} value={medals(period.medal_count)} on={metric === 'medal'} onClick={() => setMetric('medal')} />}
+          <dl className="col-span-2 flex flex-wrap items-end gap-x-6 gap-y-2 pb-2.5 text-[13px] sm:ml-auto sm:justify-end">
+            {!usOnly && <Small label={t.cashSalesLabel} value={fmtYen(period.cash_yen)} />}
+            {!usOnly && <Small label={t.cashlessLabel} value={fmtYen(period.qr_yen)} />}
+            {!usOnly && (period.qr_usd_minor ?? 0) > 0 && <Small label={t.usdLine} value={fmtUsdCents(period.qr_usd_minor ?? 0)} />}
+            <Small label={t.cardToday} value={summary.today.medal_count > 0 ? `${money(summary.today)} ／ ${medals(summary.today.medal_count)}` : money(summary.today)} />
+          </dl>
+        </div>
+        {days && days.length > 1 && (
+          <div className="mt-6">
+            {!ranged && <div className="mb-1 text-xs text-muted-foreground"><span className="sm:hidden">{t.last7}</span><span className="max-sm:hidden">{t.last30}</span></div>}
+            <DayBars data={bars} monthly={byMonth} format={fmtBar} today={todayJst()} />
+          </div>
+        )}
+        </>
+        )}
+      </section>
+
+      <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-1">
+        {([['list', t.viewList, listFailed ? null : total], ['machines', t.byDeviceTitle, devFailed ? null : visibleByDevice.length]] as const).map(([k, label, n]) => (
+          <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+            className={`min-h-[44px] border-b-[2.5px] px-0.5 text-sm ${view === k ? 'border-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            {label}<b className="ml-1.5 tabular-nums">{n?.toLocaleString('ja-JP')}</b>
+          </button>
+        ))}
+        {refreshing && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+        {deviceScoped && <span className="text-[13px] text-muted-foreground">{t.scopedNote(scopedDeviceName)}</span>}
+      </div>
+
+      {view === 'machines' && devFailed && <LoadFailed />}
+      {view === 'machines' && !devFailed && (
+        <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="w-full min-w-[720px] text-sm [&_td:first-child]:pl-6 [&_td:last-child]:pr-6 [&_td]:py-3.5 [&_th:first-child]:pl-6 [&_th:last-child]:pr-6">
                 <thead>
-                  <tr className="text-muted-foreground border-b">
-                    <th className="text-left font-normal py-1.5 pr-3">{t.colDevice}</th>
-                    <th className="text-right font-normal py-1.5 px-3">{t.col100}</th>
-                    <th className="text-right font-normal py-1.5 px-3">{t.col500}</th>
-                    <th className="text-right font-normal py-1.5 px-3">{t.colCashTotal}</th>
-                    <th className="text-right font-normal py-1.5 px-3">{t.colCashless}</th>
-                    <th className="text-right font-normal py-1.5 pl-3">{t.colCumSales}</th>
+                  <tr className="border-b text-xs text-muted-foreground">
+                    <th className="text-left h-11 font-bold pr-3">{t.colDevice}</th>
+                    <th className="text-right h-11 font-bold px-3">{t.col100}</th>
+                    <th className="text-right h-11 font-bold px-3">{t.col500}</th>
+                    <th className="text-right h-11 font-bold px-3">{t.colCashTotal}</th>
+                    <th className="text-right h-11 font-bold px-3">{t.colCashless}</th>
+                    <th className="px-3 text-right font-bold">{t.kindToken}</th>
+                    <th className="text-right h-11 font-bold pl-3">{t.colCumSales}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleByDevice.length === 0 && (
-                    <tr><td colSpan={6} className="py-3 text-center text-muted-foreground">{t.noMatchDevice(search)}</td></tr>
+                    <tr><td colSpan={7} className="py-3 text-center text-muted-foreground">{t.noMatchDevice(search)}</td></tr>
                   )}
                   {visibleByDevice.map((r) => (
                     <tr key={r.device_id} className="border-b last:border-0">
-                      <td className="py-1.5 pr-3">{r.device_name || r.device_id}</td>
-                      <td className="text-right tabular-nums py-1.5 px-3">
+                      <td className="pr-3 font-bold">{r.device_name || r.device_id}</td>
+                      <td className="text-right tabular-nums px-3">
                         {r.yen100_count > 0
-                          ? <><span className="text-amber-600 font-medium">{r.yen100_count}{t.coinUnit}</span> <span className="text-muted-foreground">/ {fmtYen(r.yen100_sum)}</span></>
+                          ? <><span className="font-bold">{r.yen100_count.toLocaleString('ja-JP')}{t.coinUnit}</span> <span className="text-muted-foreground">/ {fmtYen(r.yen100_sum)}</span></>
                           : <span className="text-muted-foreground">—</span>}
                       </td>
-                      <td className="text-right tabular-nums py-1.5 px-3">
+                      <td className="text-right tabular-nums px-3">
                         {r.yen500_count > 0
-                          ? <>{r.yen500_count}{t.coinUnit} <span className="text-muted-foreground">/ {fmtYen(r.yen500_sum)}</span></>
+                          ? <>{r.yen500_count.toLocaleString('ja-JP')}{t.coinUnit} <span className="text-muted-foreground">/ {fmtYen(r.yen500_sum)}</span></>
                           : <span className="text-muted-foreground">—</span>}
                       </td>
-                      <td className="text-right tabular-nums py-1.5 px-3 text-amber-500">{r.cash_total > 0 ? fmtYen(r.cash_total) : '—'}</td>
-                      <td className="text-right tabular-nums py-1.5 px-3 text-emerald-500">
+                      <td className="text-right tabular-nums px-3">{r.cash_total > 0 ? fmtYen(r.cash_total) : '—'}</td>
+                      <td className="text-right tabular-nums px-3">
                         {usOnly ? ((r.qr_usd_minor ?? 0) > 0 ? fmtUsdCents(r.qr_usd_minor ?? 0) : '—') : <>
                         {(r.qr_total ?? 0) > 0 || !(r.qr_usd_minor ?? 0) ? ((r.qr_total ?? 0) > 0 ? fmtYen(r.qr_total ?? 0) : '—') : null}
                         {(r.qr_usd_minor ?? 0) > 0 && <div>{fmtUsdCents(r.qr_usd_minor ?? 0)}</div>}</>}
                       </td>
-                      <td className="text-right tabular-nums py-1.5 pl-3 font-semibold">
+                      <td className="px-3 text-right tabular-nums">{(r.medal_count ?? 0) > 0 ? medals(r.medal_count ?? 0) : '—'}</td>
+                      <td className="text-right tabular-nums pl-3 font-semibold">
                         {usOnly || ((r.qr_usd_minor ?? 0) > 0 && !(r.total_sales ?? (r.cash_total + (r.qr_total ?? 0))))
                           ? fmtUsdCents(r.qr_usd_minor ?? 0)
                           : <>{fmtYen(r.total_sales ?? (r.cash_total + (r.qr_total ?? 0)))}{(r.qr_usd_minor ?? 0) > 0 && <div>{fmtUsdCents(r.qr_usd_minor ?? 0)}</div>}</>}
@@ -1138,42 +1067,39 @@ ${narrowBlock}
                 </tbody>
               </table>
             </div>
-            )}
-          </CardContent>
         </Card>
       )}
 
-      <Card id="sales-events-list">
+      {view === 'list' && listFailed && <LoadFailed />}
+      {view === 'list' && !listFailed && (
+      <Card id="sales-events-list" className="overflow-hidden">
         <div className="md:hidden divide-y divide-border">
           {visible.map((e) => (
-            <div key={e.event_id} className={`p-3 space-y-1.5 ${e.is_undispensed ? 'bg-red-500/5' : ''}`}>
+            <div key={e.event_id} className={`space-y-1.5 px-5 py-4 ${e.is_undispensed ? 'bg-destructive/5' : ''}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="mb-1"><KindBadge e={e} /></div>
-                  <div className="text-xs">{e.customer_name}</div>
-                  {e.group_names && e.group_names.length > 0 && (
-                    <div className="text-[10px] text-muted-foreground truncate">{e.group_names.join(' / ')}</div>
-                  )}
-                  <div className="text-[10.5px] text-muted-foreground">{e.device_name}</div>
+                  <div className="text-sm font-bold">{e.device_name}</div>
+                  <div className="text-xs text-muted-foreground">{[e.customer_name, ...(e.group_names ?? [])].filter(Boolean).join(' ・ ')}</div>
+                  <div className="mt-1 text-[13px]"><KindBadge e={e} /></div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <div className="tabular-nums text-sm font-medium">
+                  <div className="tabular-nums text-sm font-bold">
                     {e.kind === 'token'
-                      ? <span className="inline-flex items-center gap-1"><Coins className="h-3 w-3 text-amber-400" />{e.token_count} {t.tokenUnit}</span>
-                      : <span className={e.is_undispensed ? 'text-red-600 dark:text-red-400' : undefined}>{eventAmount(e)}</span>}
+                      ? <span className="inline-flex items-center gap-1">{(e.token_count ?? 0).toLocaleString('ja-JP')}{t.tokenUnit}</span>
+                      : <span className={e.is_undispensed ? 'text-destructive' : undefined}>{eventAmount(e)}</span>}
                   </div>
                   <div className="mt-1 text-xs">
                     {e.is_undispensed
-                      ? <span className="text-red-600 dark:text-red-400 font-medium">{t.undispensed}</span>
+                      ? <span className="text-destructive font-medium">{t.undispensed}</span>
                       : e.kind === 'token'
                         ? <span className="text-muted-foreground">—</span>
-                        : <span className="text-muted-foreground">{t.dispensed}</span>}
+                        : <span className="whitespace-nowrap text-muted-foreground">{t.dispensed}</span>}
                   </div>
                   {e.is_undispensed && (
                     <div className="mt-1">
                       <Button
                         size="sm" variant="outline"
-                        className="h-6 px-2 text-[11px]"
+                        className="h-9 px-3 text-xs"
                         disabled={resolving === e.event_id}
                         onClick={() => handleResolve(e.event_id)}
                       >
@@ -1183,8 +1109,8 @@ ${narrowBlock}
                   )}
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span className="font-mono truncate">{e.payment_id ? e.payment_id : '-'}</span>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">{e.payment_id ?? ''}</span>
                 <span className="shrink-0">{fmtDate(e.occurred_at)}</span>
               </div>
             </div>
@@ -1197,44 +1123,44 @@ ${narrowBlock}
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t.colKind}</TableHead>
-              <TableHead>{t.colPaymentId}</TableHead>
-              <TableHead>{t.colCustomerGroup}</TableHead>
+              <TableHead>{t.colDatetime}</TableHead>
               <TableHead>{t.colDevice}</TableHead>
+              <TableHead>{t.colCustomerGroup}</TableHead>
+              <TableHead>{t.colKind}</TableHead>
               <TableHead className="text-right">{t.colAmount}</TableHead>
               <TableHead>{t.colStatus}</TableHead>
-              <TableHead>{t.colDatetime}</TableHead>
+              <TableHead>{t.colPaymentId}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.map((e) => (
-              <TableRow key={e.event_id} className={e.is_undispensed ? 'bg-red-500/5' : undefined}>
-                <TableCell><KindBadge e={e} /></TableCell>
-                <TableCell className="font-mono text-[11px] text-muted-foreground">
-                  {e.payment_id ? e.payment_id : '-'}
+              <TableRow key={e.event_id} className={e.is_undispensed ? 'bg-destructive/5' : undefined}>
+                <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                  {fmtDate(e.occurred_at)}
                 </TableCell>
-                <TableCell className="text-xs">
+                <TableCell className="font-bold">{e.device_name}</TableCell>
+                <TableCell>
                   {e.customer_name}
                   {e.group_names && e.group_names.length > 0 && (
-                    <span className="block text-[10px] text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       {e.group_names.join(' / ')}
                     </span>
                   )}
                 </TableCell>
-                <TableCell className="text-xs">{e.device_name}</TableCell>
+                <TableCell><KindBadge e={e} /></TableCell>
                 <TableCell className="text-right tabular-nums text-sm font-medium">
                   {e.kind === 'token'
-                    ? <span className="inline-flex items-center gap-1"><Coins className="h-3 w-3 text-amber-400" />{e.token_count} {t.tokenUnit}</span>
-                    : <span className={e.is_undispensed ? 'text-red-600 dark:text-red-400' : undefined}>{eventAmount(e)}</span>}
+                    ? <span className="inline-flex items-center gap-1">{(e.token_count ?? 0).toLocaleString('ja-JP')}{t.tokenUnit}</span>
+                    : <span className={e.is_undispensed ? 'text-destructive' : undefined}>{eventAmount(e)}</span>}
                 </TableCell>
                 <TableCell className="text-xs">
                   {e.is_undispensed
                     ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-red-600 dark:text-red-400 font-medium">{t.undispensed}</span>
+                        <span className="text-destructive font-medium">{t.undispensed}</span>
                         <Button
                           size="sm" variant="outline"
-                          className="h-6 px-2 text-[11px]"
+                          className="h-9 px-3 text-xs"
                           disabled={resolving === e.event_id}
                           onClick={() => handleResolve(e.event_id)}
                         >
@@ -1244,10 +1170,10 @@ ${narrowBlock}
                     )
                     : e.kind === 'token'
                       ? <span className="text-muted-foreground">—</span>
-                      : <span className="text-muted-foreground">{t.dispensed}</span>}
+                      : <span className="whitespace-nowrap text-muted-foreground">{t.dispensed}</span>}
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
-                  {fmtDate(e.occurred_at)}
+                <TableCell className="max-w-[180px] break-all text-xs text-muted-foreground">
+                  {e.payment_id ? e.payment_id : '—'}
                 </TableCell>
               </TableRow>
             ))}
@@ -1262,31 +1188,31 @@ ${narrowBlock}
         </Table>
         </div>
         {/* ページネーション */}
-        <div className="border-t p-3 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4 text-xs text-muted-foreground">
           <span>
             {total === 0 ? t.zeroCount : t.listRange(rangeStart.toLocaleString(), rangeEnd.toLocaleString(), total.toLocaleString())}
             {clientFilterActive && t.matchCount(visible.length)}
-            {deviceScoped && <span className="ml-2 text-sky-600 dark:text-sky-400">{t.playCountNote}</span>}
           </span>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded border border-border disabled:opacity-40 hover:bg-muted/50"
+              className="inline-flex min-h-10 items-center gap-0.5 rounded-[10px] border px-3 hover:bg-accent disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />{t.prev}
             </button>
-            <span className="tabular-nums">{page + 1} / {pageCount}</span>
+            <span className="tabular-nums">{(page + 1).toLocaleString()} / {pageCount.toLocaleString()}</span>
             <button
               onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
               disabled={page >= pageCount - 1}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded border border-border disabled:opacity-40 hover:bg-muted/50"
+              className="inline-flex min-h-10 items-center gap-0.5 rounded-[10px] border px-3 hover:bg-accent disabled:opacity-40"
             >
               {t.next}<ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       </Card>
+      )}
 
       {isSuper && (
         <Dialog open={resetOpen} onOpenChange={(o) => { if (!resetting) setResetOpen(o); }}>
@@ -1312,7 +1238,7 @@ ${narrowBlock}
                 <div className="space-y-2">
                   <label className="text-xs font-medium">{t.customerLabel}<span className="text-destructive"> *</span></label>
                   <Select value={resetCustomer} onValueChange={(v) => { setResetCustomer(v); setResetDevice('all'); setResetConfirm(''); }}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder={t.selectCustomer} /></SelectTrigger>
+                    <SelectTrigger className="text-sm"><SelectValue placeholder={t.selectCustomer} /></SelectTrigger>
                     <SelectContent>
                       {customers.map((c) => (<SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>))}
                     </SelectContent>
@@ -1321,7 +1247,7 @@ ${narrowBlock}
                 <div className="space-y-2">
                   <label className="text-xs font-medium">{t.machineOptional}</label>
                   <Select value={resetDevice} onValueChange={setResetDevice} disabled={!resetCustomer}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder={t.wholeCustomer} /></SelectTrigger>
+                    <SelectTrigger className="text-sm"><SelectValue placeholder={t.wholeCustomer} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">{t.wholeCustomer}</SelectItem>
                       {devices.filter((d) => !d.customer_id || d.customer_id === resetCustomer).map((d) => (
@@ -1332,7 +1258,7 @@ ${narrowBlock}
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs font-medium">
-                    {t.confirmPre}<span className="font-mono text-destructive">{resetCustomer ? resetCustomerName : 'RESET'}</span>{t.confirmPost}
+                    {t.confirmPre}<span className="text-destructive">{resetCustomer ? resetCustomerName : 'RESET'}</span>{t.confirmPost}
                   </label>
                   <Input value={resetConfirm} onChange={(e) => setResetConfirm(e.target.value)} placeholder={t.confirmPlaceholder} className="h-9" />
                 </div>

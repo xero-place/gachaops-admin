@@ -29,10 +29,12 @@ export interface HeaderProps {
   /** 互換のため受け取るが、S262 では表示しない（戻り先は back で示す） */
   breadcrumb?: string[];
   back?: { href: string; label: string };
+  /** 見出しの右に添える状態など */
+  meta?: React.ReactNode;
   actions?: React.ReactNode;
 }
 
-export function Header({ title, back, actions }: HeaderProps) {
+export function Header({ title, back, meta, actions }: HeaderProps) {
   const router = useRouter();
   const [user, setUser] = useState<StoredUser | null>(null);
   const t = usePageT(headerDict);
@@ -87,11 +89,14 @@ export function Header({ title, back, actions }: HeaderProps) {
       <MobileNav />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {back && (
-          <Link href={back.href} className="text-[13px] text-muted-foreground hover:text-primary">
+          <Link href={back.href} className="self-start whitespace-nowrap text-xs text-muted-foreground hover:text-primary">
             ← {back.label}
           </Link>
         )}
-        <h1 className="line-clamp-2 text-lg font-bold leading-snug sm:truncate sm:text-xl lg:text-[23px]">{title}</h1>
+        <div className="flex min-w-0 items-center gap-4">
+          <h1 className={cn('line-clamp-2 min-w-0 text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-xl lg:text-[21px]', meta ? 'xl:max-w-[60%] xl:shrink-0' : 'sm:truncate')}>{title}</h1>
+          {meta && <div className="hidden min-w-0 flex-1 text-xs leading-normal xl:block">{meta}</div>}
+        </div>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         {actions && <div className="flex items-center gap-2 sm:mr-2">{actions}</div>}

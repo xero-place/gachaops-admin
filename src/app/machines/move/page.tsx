@@ -32,6 +32,8 @@ import { api, ApiError } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';
 import { friendlyError, signupAdmin } from '@/lib/signup-admin';
 import { cn } from '@/lib/utils';
+import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 interface MachineRow {
   id: string;
@@ -73,13 +75,13 @@ const asList = <T,>(r: { items?: T[] } | T[]): T[] => (Array.isArray(r) ? r : (r
 /** 1台ずつの結果に出す理由（やさしい日本語） */
 function moveErrorReason(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.status === 409) return '移し先の顧客に、同じ番号のマシンがすでにあります。';
-    if (e.status === 404) return 'マシンか移し先の店舗が見つかりませんでした。画面を読み込み直してください。';
-    if (e.status === 403) return 'この操作をする権限がありません。';
-    if (e.status === 429) return '短い時間に操作が続きました。少し待ってからもう一度お試しください。';
-    return 'うまく処理できませんでした。時間をおいて、もう一度お試しください。';
+    if (e.status === 409) return tr('移し先の顧客に、同じ番号のマシンがすでにあります。');
+    if (e.status === 404) return tr('マシンか移し先の店舗が見つかりませんでした。画面を読み込み直してください。');
+    if (e.status === 403) return tr('この操作をする権限がありません。');
+    if (e.status === 429) return tr('短い時間に操作が続きました。少し待ってからもう一度お試しください。');
+    return tr('うまく処理できませんでした。時間をおいて、もう一度お試しください。');
   }
-  return '通信できませんでした。インターネットにつながっているかを確かめてください。';
+  return tr('通信できませんでした。インターネットにつながっているかを確かめてください。');
 }
 
 /** 同時に動かす数を limit に抑えて順に実行する */
@@ -97,8 +99,9 @@ async function mapLimited<T, R>(items: T[], limit: number, fn: (t: T) => Promise
 }
 
 export default function MoveMachinePage() {
+  useLocale((s) => s.locale);
   return (
-    <AppShell title="マシンを別の顧客へ移す" back={{ href: '/', label: 'ホームに戻る' }}>
+    <AppShell title={tr('マシンを別の顧客へ移す')} back={{ href: '/', label: tr('ホームに戻る') }}>
       <StaffOnly>
         <MoveWizard />
       </StaffOnly>
@@ -160,17 +163,18 @@ function MoveWizard() {
   useEffect(() => { load(); }, [load]);
 
   const custName = useCallback(
-    (id: string) => (id === ownId ? '弊社の在庫' : (customers.find((c) => c.id === id)?.name ?? machines.find((m) => m.customer_id === id)?.customer_name ?? '')),
+    (id: string) => (id === ownId ? tr('弊社の在庫') : (customers.find((c) => c.id === id)?.name ?? machines.find((m) => m.customer_id === id)?.customer_name ?? '')),
     [customers, machines, ownId],
   );
   const ownerLabel = useCallback(
-    (m: MachineRow) => (m.customer_id === ownId ? '弊社の在庫' : (m.customer_name || custName(m.customer_id))),
+    (m: MachineRow) => (m.customer_id === ownId ? tr('弊社の在庫') : (m.customer_name || custName(m.customer_id))),
     [ownId, custName],
   );
 
   // 顧客の選択肢：弊社の在庫を先頭に、マシンを持っている顧客
   // S262s: GET /customers とマシン自身の顧客情報の両方から作る（片方が欠けても空にならない）
-  const ownerOptions = useMemo(() => buildCustomerOptions(customers, machines, ownId), [customers, machines, ownId]);
+  const locale = useLocale((x) => x.locale);
+  const ownerOptions = useMemo(() => buildCustomerOptions(customers, machines, ownId), [customers, machines, ownId, locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visible = useMemo(() => {
     const q = mq.trim().toLowerCase();
@@ -187,7 +191,7 @@ function MoveWizard() {
   const changeOwner = (id: string) => {
     // 「すべての顧客から探す」に戻すだけなら選択は残す（別の顧客のマシンは選べない）
     if (selected.length > 0 && id !== '' && id !== selectedOwner) {
-      setOwnerNotice('顧客を切り替えたので、選んでいたマシンの選択を外しました。');
+      setOwnerNotice(tr('顧客を切り替えたので、選んでいたマシンの選択を外しました。'));
       setSelected([]);
     } else {
       setOwnerNotice(null);
@@ -202,7 +206,7 @@ function MoveWizard() {
     }
     if (selectedOwner && m.customer_id !== selectedOwner) {
       setOwnerNotice(
-        `一度に移せるのは、同じ顧客のマシンだけです。いま「${custName(selectedOwner)}」のマシンを選んでいます。別の顧客のマシンを移すときは、先に選択を外してください。`,
+        tr('一度に移せるのは、同じ顧客のマシンだけです。いま「{0}」のマシンを選んでいます。別の顧客のマシンを移すときは、先に選択を外してください。', custName(selectedOwner)),
       );
       return;
     }
@@ -225,8 +229,8 @@ function MoveWizard() {
     const others = customers.filter((c) => c.id !== ownId);
     const q = cq.trim().toLowerCase();
     const list = [...own, ...others];
-    return q ? list.filter((c) => (c.id === ownId ? STOCK_LABEL : c.name).toLowerCase().includes(q)) : list;
-  }, [customers, cq, ownId]);
+    return q ? list.filter((c) => (c.id === ownId ? tr(STOCK_LABEL) : c.name).toLowerCase().includes(q)) : list;
+  }, [customers, cq, ownId, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const targetStores = useMemo(() => (target ? stores.filter((s) => s.customer_id === target.id) : []), [stores, target]);
   const chooseTarget = (c: CustomerRow) => {
     setTarget(c);
@@ -235,7 +239,7 @@ function MoveWizard() {
   };
   const alreadyThere = selectedMachines.filter((m) => target && m.customer_id === target.id && m.store_id === storeId);
   const canNext2 = !!target && !!storeId && alreadyThere.length === 0;
-  const targetLabel = target ? (target.id === ownId ? '弊社の在庫' : target.name) : '';
+  const targetLabel = target ? (target.id === ownId ? tr('弊社の在庫') : target.name) : '';
   const storeName = stores.find((s) => s.id === storeId)?.name ?? '';
   const sameCustomer = !!target && selectedOwner === target.id;
   const prevOwner = selectedOwner ? custName(selectedOwner) : '';
@@ -319,29 +323,29 @@ function MoveWizard() {
 
   return (
     <div className="flex w-full max-w-[960px] flex-col gap-6">
-      <Stepper labels={STEPS} step={step} />
+      <Stepper labels={STEPS.map((x) => tr(x))} step={step} />
       <WizardCard>
         {step === 1 && (
           <>
-            <StepTitle title="どの顧客のマシンを移しますか？" lead="顧客を選ぶと、その顧客のマシンだけが表示されます。同じ顧客のマシンなら、何台でもまとめて移せます。" />
+            <StepTitle title={tr('どの顧客のマシンを移しますか？')} lead={tr('顧客を選ぶと、その顧客のマシンだけが表示されます。同じ顧客のマシンなら、何台でもまとめて移せます。')} />
             {loading ? (
               <Loading />
             ) : loadError ? (
               <div className="flex flex-col items-start gap-3">
                 <ErrorBox>{loadError}</ErrorBox>
-                <Button variant="outline" onClick={load}>もう一度読み込む</Button>
+                <Button variant="outline" onClick={load}>{tr('もう一度読み込む')}</Button>
               </div>
             ) : (
               <>
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="move-owner" className="text-sm font-bold">いまの持ち主（顧客）</label>
+                  <label htmlFor="move-owner" className="text-sm font-bold">{tr('いまの持ち主（顧客）')}</label>
                   <select
                     id="move-owner"
                     value={owner}
                     onChange={(e) => changeOwner(e.target.value)}
                     className="h-12 rounded-[10px] border border-input bg-card px-3 text-base"
                   >
-                    <option value="">すべての顧客から探す</option>
+                    <option value="">{tr('すべての顧客から探す')}</option>
                     {ownerOptions.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.label}
@@ -349,7 +353,7 @@ function MoveWizard() {
                     ))}
                   </select>
                 </div>
-                <SearchBox value={mq} onChange={setMq} placeholder="マシンの名前・番号で探す" />
+                <SearchBox value={mq} onChange={setMq} placeholder={tr('マシンの名前・番号で探す')} />
                 {ownerNotice && (
                   <div role="status" className="rounded-[10px] border border-warn/40 bg-warn/5 px-4 py-3 text-sm font-bold leading-relaxed">
                     {ownerNotice}
@@ -357,17 +361,17 @@ function MoveWizard() {
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-[15px] font-bold" aria-live="polite">
-                    {selected.length}台を選択中
-                    {selectedOwner && <span className="ml-2 text-sm font-normal text-muted-foreground">（{custName(selectedOwner)}のマシン）</span>}
+                    {tr('{0}台を選択中', selected.length)}
+                    {selectedOwner && <span className="ml-2 text-sm font-normal text-muted-foreground">{tr('（{0}のマシン）', custName(selectedOwner))}</span>}
                   </div>
                   {owner && ownerMachines.length > 0 && (
                     <Button variant="outline" onClick={toggleAll}>
-                      {allOwnerSelected ? '選択を外す' : 'この顧客のマシンをすべて選ぶ'}
+                      {allOwnerSelected ? tr('選択を外す') : tr('この顧客のマシンをすべて選ぶ')}
                     </Button>
                   )}
                 </div>
                 {visible.length === 0 ? (
-                  <EmptyBox>{mq ? `「${mq}」に当てはまるマシンはありません。` : 'この顧客のマシンはありません。'}</EmptyBox>
+                  <EmptyBox>{mq ? tr('「{0}」に当てはまるマシンはありません。', mq) : tr('この顧客のマシンはありません。')}</EmptyBox>
                 ) : (
                   <ListScroll>
                     {visible.map((m) => {
@@ -397,8 +401,7 @@ function MoveWizard() {
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="break-words text-base font-bold">{m.name}</span>
                             <span className="break-words text-[13px] text-muted-foreground">
-                              {!owner && `${ownerLabel(m)}・`}
-                              {m.store_name ? `${m.store_name}・` : ''}番号 {m.serial}
+                              {tr('{0}{1}番号 {2}', !owner && `${ownerLabel(m)}・`, m.store_name ? `${m.store_name}・` : '', m.serial)}
                             </span>
                           </span>
                           <span className="hidden shrink-0 text-[13px] text-foreground/70 sm:inline">{STATUS_TEXT[m.status] ?? ''}</span>
@@ -411,7 +414,7 @@ function MoveWizard() {
             )}
             <WizardFooter
               onNext={() => setStep(2)}
-              nextLabel={selected.length > 0 ? `${selected.length}台を選んで次へ` : 'マシンを選んでください'}
+              nextLabel={selected.length > 0 ? tr('{0}台を選んで次へ', selected.length) : tr('マシンを選んでください')}
               nextDisabled={selected.length === 0}
             />
           </>
@@ -420,34 +423,34 @@ function MoveWizard() {
         {step === 2 && (
           <>
             <StepTitle
-              title={`${selected.length}台のマシンをどこへ移しますか？`}
-              lead="移し先の顧客を選んでください。顧客に店舗がいくつかあるときは、店舗も選びます。"
+              title={tr('{0}台のマシンをどこへ移しますか？', selected.length)}
+              lead={tr('移し先の顧客を選んでください。顧客に店舗がいくつかあるときは、店舗も選びます。')}
             />
-            <SearchBox value={cq} onChange={setCq} placeholder="顧客の名前で探す" />
+            <SearchBox value={cq} onChange={setCq} placeholder={tr('顧客の名前で探す')} />
             <ListScroll>
               {targets.map((c) => (
                 <ChoiceRow
                   key={c.id}
                   selected={target?.id === c.id}
                   onClick={() => chooseTarget(c)}
-                  title={c.id === ownId ? STOCK_LABEL : c.name}
+                  title={c.id === ownId ? tr(STOCK_LABEL) : c.name}
                   sub={
                     c.id === ownId
-                      ? '顧客から外して、弊社の在庫に戻します'
+                      ? tr('顧客から外して、弊社の在庫に戻します')
                       : c.id === selectedOwner
-                        ? 'いまの持ち主です（店舗だけを変えるとき）'
+                        ? tr('いまの持ち主です（店舗だけを変えるとき）')
                         : undefined
                   }
-                  right={pendingIds.has(c.id) ? <span className="text-muted-foreground">登録待ち</span> : undefined}
+                  right={pendingIds.has(c.id) ? <span className="text-muted-foreground">{tr('登録待ち')}</span> : undefined}
                 />
               ))}
             </ListScroll>
             {target && targetStores.length === 0 && (
-              <ErrorBox>この顧客には店舗がまだありません。先に店舗を作ってから移してください。</ErrorBox>
+              <ErrorBox>{tr('この顧客には店舗がまだありません。先に店舗を作ってから移してください。')}</ErrorBox>
             )}
             {target && targetStores.length > 1 && (
               <div className="flex flex-col gap-2">
-                <div className="text-[15px] font-bold">どの店舗に置きますか？</div>
+                <div className="text-[15px] font-bold">{tr('どの店舗に置きますか？')}</div>
                 <div className="flex flex-col gap-2">
                   {targetStores.map((s) => (
                     <ChoiceRow key={s.id} selected={storeId === s.id} onClick={() => setStoreId(s.id)} title={s.name} />
@@ -457,70 +460,67 @@ function MoveWizard() {
             )}
             {alreadyThere.length > 0 && (
               <ErrorBox>
-                {alreadyThere.map((m) => m.name).join('、')} は、すでにこの店舗にあります。別の移し先を選ぶか、前の画面で選択を外してください。
+                {tr('{0} は、すでにこの店舗にあります。別の移し先を選ぶか、前の画面で選択を外してください。', alreadyThere.map((m) => m.name).join('、'))}
               </ErrorBox>
             )}
-            <WizardFooter onBack={() => setStep(1)} onNext={goConfirm} nextLabel="次へ" nextDisabled={!canNext2} />
+            <WizardFooter onBack={() => setStep(1)} onNext={goConfirm} nextLabel={tr('次へ')} nextDisabled={!canNext2} />
           </>
         )}
 
         {step === 3 && target && (
           <>
-            <StepTitle title="この内容でマシンを移します" lead="何が移って何が残るかを確かめて、よければ「マシンを移す」を押してください。" />
+            <StepTitle title={tr('この内容でマシンを移します')} lead={tr('何が移って何が残るかを確かめて、よければ「マシンを移す」を押してください。')} />
             <ConfirmTable
               rows={[
-                { k: '移すマシン', v: `${selected.length}台` },
-                { k: 'いまの持ち主', v: prevOwner || '—' },
-                { k: '移し先', v: `${targetLabel}${storeName ? `（${storeName}）` : ''}` },
+                { k: tr('移すマシン'), v: tr('{0}台', selected.length) },
+                { k: tr('いまの持ち主'), v: prevOwner || '—' },
+                { k: tr('移し先'), v: `${targetLabel}${storeName ? `（${storeName}）` : ''}` },
               ]}
             />
             <ul className="flex flex-col divide-y rounded-[10px] border">
               {selectedMachines.map((m) => (
                 <li key={m.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
                   <span className="text-[15px] font-bold">{m.name}</span>
-                  <span className="text-[13px] text-muted-foreground">番号 {m.serial}{m.store_name ? `・${m.store_name}` : ''}</span>
+                  <span className="text-[13px] text-muted-foreground">{tr('番号 {0}{1}', m.serial, m.store_name ? `・${m.store_name}` : '')}</span>
                 </li>
               ))}
             </ul>
             {previews === null ? (
-              <Loading text="移したときの影響を確かめています…" />
+              <Loading text={tr('移したときの影響を確かめています…')} />
             ) : sameCustomer ? (
               <div className="rounded-[10px] bg-secondary px-[18px] py-4 text-sm leading-relaxed text-foreground/85">
-                同じ顧客の中で、置いている店舗だけが変わります。売上の記録や設定はそのままです。
+                {tr('同じ顧客の中で、置いている店舗だけが変わります。売上の記録や設定はそのままです。')}
               </div>
             ) : (
               <div className="flex flex-col gap-3">
                 {previewFailed > 0 && (
-                  <ErrorBox>{previewFailed}台は影響を確かめられませんでした。移すことはできますが、件数はその分を含みません。</ErrorBox>
+                  <ErrorBox>{tr('{0}台は影響を確かめられませんでした。移すことはできますが、件数はその分を含みません。', previewFailed)}</ErrorBox>
                 )}
                 <div className="rounded-[10px] border px-[18px] py-4 text-sm leading-[1.9]">
-                  <div className="mb-1 text-[15px] font-bold">新しい持ち主に引き継がれるもの</div>
+                  <div className="mb-1 text-[15px] font-bold">{tr('新しい持ち主に引き継がれるもの')}</div>
                   <ul className="list-disc pl-5">
-                    <li>マシンそのものと、これからの売上</li>
-                    {sum.settings && <li>投入の受付方法（現金・メダル）の設定</li>}
-                    {sum.pool && <li>マシン専用の価格・演出の設定</li>}
+                    <li>{tr('マシンそのものと、これからの売上')}</li>
+                    {sum.settings && <li>{tr('投入の受付方法（現金・メダル）の設定')}</li>}
+                    {sum.pool && <li>{tr('マシン専用の価格・演出の設定')}</li>}
                   </ul>
                 </div>
                 <div className="rounded-[10px] border px-[18px] py-4 text-sm leading-[1.9]">
-                  <div className="mb-1 text-[15px] font-bold">前の持ち主に残るもの（新しい持ち主には見えません）</div>
+                  <div className="mb-1 text-[15px] font-bold">{tr('前の持ち主に残るもの（新しい持ち主には見えません）')}</div>
                   <ul className="list-disc pl-5">
                     <li>
-                      これまでの売上・抽選の記録
-                      {(sum.coin > 0 || sum.draws > 0) &&
-                        `（${selected.length}台の合計：投入 ${sum.coin.toLocaleString('ja-JP')}件・抽選 ${sum.draws.toLocaleString('ja-JP')}件）`}
-                      は {prevOwner || '前の持ち主'} の記録として残ります。
+                      {tr('これまでの売上・抽選の記録{0}は {1} の記録として残ります。', (sum.coin > 0 || sum.draws > 0) &&
+                        tr('（{0}台の合計：投入 {1}件・抽選 {2}件）', selected.length, sum.coin.toLocaleString('ja-JP'), sum.draws.toLocaleString('ja-JP')), prevOwner || tr('前の持ち主'))}
                     </li>
                   </ul>
                 </div>
                 {sum.groupLeavers.length > 0 && (
                   <div className="rounded-[10px] border border-warn/40 bg-warn/5 px-[18px] py-4 text-sm font-bold leading-relaxed">
-                    次のマシンは、いま入っているグループから外れます：
-                    {sum.groupLeavers.map((p) => `${p.device_name}（${p.group_membership_count}件）`).join('、')}
+                    {tr('次のマシンは、いま入っているグループから外れます：{0}', sum.groupLeavers.map((p) => tr('{0}（{1}件）', p.device_name, p.group_membership_count)).join('、'))}
                   </div>
                 )}
                 {target.id !== ownId && (
                   <div className="rounded-[10px] border border-warn/40 bg-warn/5 px-[18px] py-4 text-sm font-bold leading-relaxed">
-                    移した時点で、これ以降の売上は {targetLabel} の分になります。
+                    {tr('移した時点で、これ以降の売上は {0} の分になります。', targetLabel)}
                   </div>
                 )}
               </div>
@@ -528,7 +528,7 @@ function MoveWizard() {
             <WizardFooter
               onBack={() => setStep(2)}
               onNext={() => { setResults({}); runMoves(selected); }}
-              nextLabel={`${selected.length}台のマシンを移す`}
+              nextLabel={tr('{0}台のマシンを移す', selected.length)}
               nextDisabled={previews === null}
             />
           </>
@@ -539,18 +539,18 @@ function MoveWizard() {
             {running ? (
               <div className="flex items-center gap-3 rounded-[10px] bg-secondary px-[18px] py-4 text-[15px] font-bold" aria-live="polite">
                 <Loader2 className="h-5 w-5 animate-spin" />
-                {progress} / {queue.length} 台を移しています…（この画面を閉じないでください）
+                {tr('{0} / {1} 台を移しています…（この画面を閉じないでください）', progress, queue.length)}
               </div>
             ) : (
               <div className="flex flex-col items-start gap-2">
                 {failedIds.length === 0 && <DoneMark />}
                 <h2 className="text-[22px] font-bold">
                   {failedIds.length === 0
-                    ? `${okCount}台のマシンを移しました`
-                    : `${okCount}台を移しました。${failedIds.length}台は移せませんでした`}
+                    ? tr('{0}台のマシンを移しました', okCount)
+                    : tr('{0}台を移しました。{1}台は移せませんでした', okCount, failedIds.length)}
                 </h2>
                 <p className="text-[15px] text-foreground/80">
-                  移し先：{targetLabel}{storeName ? `（${storeName}）` : ''}
+                  {tr('移し先：{0}{1}', targetLabel, storeName ? `（${storeName}）` : '')}
                 </p>
               </div>
             )}
@@ -566,7 +566,7 @@ function MoveWizard() {
                         !r ? 'text-muted-foreground' : r.ok ? 'font-bold text-ok' : 'font-bold text-destructive',
                       )}
                     >
-                      {!r ? (queue.includes(id) ? 'まだです' : '—') : r.ok ? '移しました' : `移せませんでした：${r.reason}`}
+                      {!r ? (queue.includes(id) ? tr('まだです') : '—') : r.ok ? tr('移しました') : tr('移せませんでした：{0}', r.reason)}
                     </span>
                   </li>
                 );
@@ -576,17 +576,17 @@ function MoveWizard() {
               <div className="flex flex-wrap gap-2.5">
                 {failedIds.length > 0 && (
                   <Button className="h-12 px-6 text-[15px]" onClick={() => runMoves(failedIds)}>
-                    移せなかったマシンだけもう一度試す
+                    {tr('移せなかったマシンだけもう一度試す')}
                   </Button>
                 )}
                 <Button asChild variant={failedIds.length > 0 ? 'outline' : 'default'} className="h-12 px-6 text-[15px]">
-                  <Link href="/devices">マシンの一覧を開く</Link>
+                  <Link href="/devices">{tr('マシンの一覧を開く')}</Link>
                 </Button>
                 <Button variant="outline" className="h-12 px-6 text-[15px]" onClick={restart}>
-                  続けて別のマシンを移す
+                  {tr('続けて別のマシンを移す')}
                 </Button>
                 <Button asChild variant="outline" className="h-12 px-6 text-[15px]">
-                  <Link href="/">ホームに戻る</Link>
+                  <Link href="/">{tr('ホームに戻る')}</Link>
                 </Button>
               </div>
             )}

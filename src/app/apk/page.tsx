@@ -59,7 +59,7 @@ const DEVICE_LIST = 'max-h-[min(372px,40dvh)] overflow-y-auto divide-y';
 function DeviceListHead() {
   const t = usePageT(apkDict);
   return (
-    <div className={`sticky top-0 z-10 hidden h-9 items-center bg-muted px-3.5 text-[11px] text-muted-foreground sm:grid ${DEVICE_COLS}`}>
+    <div className={`sticky top-0 z-10 hidden h-9 items-center bg-muted px-3.5 text-xs text-muted-foreground sm:grid ${DEVICE_COLS}`}>
       <span>{t.colMachine}</span>
       <span>{t.colGroup}</span>
       <span className="whitespace-nowrap text-right">{t.colLastSent}</span>
@@ -79,19 +79,19 @@ function DeviceCells({ device: d, outdated, sentAt, twin, children }: {
     <>
       <span className="flex min-w-0 items-center gap-2">
         {children}
-        <span className={`h-2 w-2 shrink-0 rounded-full ${d.status === 'online' ? 'bg-emerald-500' : 'border-[1.5px] border-muted-foreground/60'}`} />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${d.status === 'online' ? 'bg-ok' : 'border-[1.5px] border-muted-foreground/60'}`} />
         <span className="min-w-0 text-[13px] font-semibold [overflow-wrap:anywhere]">{d.name || '-'}</span>
-        <span className={`shrink-0 text-[11px] ${outdated ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}>
+        <span className={`shrink-0 text-xs ${outdated ? 'font-semibold text-warn' : 'text-muted-foreground'}`}>
           {outdated ? t.needsUpdate : t.upToDate}
         </span>
       </span>
       <span className={`col-span-2 row-start-2 min-w-0 leading-snug [overflow-wrap:anywhere] sm:col-span-1 sm:row-start-auto sm:pl-0 ${children ? 'pl-[39px]' : 'pl-4'}`}>
         <span className={`block ${groups.length ? '' : 'text-muted-foreground/70'}`}>{groups.length ? groups.join(' / ') : t.noGroup}</span>
-        {d.customer_name && <span className="block text-[11px] text-muted-foreground">{d.customer_name}</span>}
-        {twin && d.serial && <span className="block text-[11px] text-muted-foreground">{t.serialNo(d.serial)}</span>}
+        {d.customer_name && <span className="block text-xs text-muted-foreground">{d.customer_name}</span>}
+        {twin && d.serial && <span className="block text-xs text-muted-foreground">{t.serialNo(d.serial)}</span>}
       </span>
       <span className="col-start-2 row-start-1 whitespace-nowrap text-right sm:col-start-auto sm:row-start-auto">
-        {sentAt && <><span className="mr-1.5 text-[11px] text-muted-foreground sm:hidden">{t.sentShort}</span>{t.sentOn(sentAt)}</>}
+        {sentAt && <><span className="mr-1.5 text-xs text-muted-foreground sm:hidden">{t.sentShort}</span>{t.sentOn(sentAt)}</>}
       </span>
     </>
   );
@@ -273,14 +273,13 @@ export default function ApkPage() {
   }
 
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.apkBc]}>
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-sm text-muted-foreground">{releasesFailed ? '' : t.releaseCount(apkReleases.length)}</p>
-        <Button size="sm" className="gap-1.5" onClick={() => { setUploadError(null); setUploadOpen(true); }}>
-          <Upload className="h-3.5 w-3.5" />{t.newUpload}
-        </Button>
-      </div>
-
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.apkBc]}
+      actions={(
+        <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => { setUploadError(null); setUploadOpen(true); }}><Upload /><span className="max-sm:sr-only">{t.newUpload}</span></Button>
+      )}
+    >
       {releasesFailed && <LoadFailed />}
 
       <div className="space-y-4">
@@ -303,7 +302,7 @@ export default function ApkPage() {
                         </span>
                       )}
                       {apk.signed && (
-                        <Badge variant="ok" className="gap-1 text-[10px]">
+                        <Badge variant="ok" className="gap-1 text-xs">
                           <CheckCircle2 className="h-2.5 w-2.5" />{t.signedBadge}
                         </Badge>
                       )}
@@ -332,19 +331,19 @@ export default function ApkPage() {
                     const targets = apk.delivery_targets ?? [];
                     const done = targets.filter((tg) => tg.status === 'completed').length;
                     const stMap: Record<string, { label: string; cls: string }> = {
-                      completed: { label: t.stCompleted, cls: 'text-emerald-700 dark:text-emerald-400' },
-                      installing: { label: t.stInstalling, cls: 'text-blue-700 dark:text-blue-400' },
-                      pending: { label: t.stPending, cls: 'text-amber-700 dark:text-amber-400' },
-                      failed: { label: t.stFailed, cls: 'text-red-700 dark:text-red-400' },
+                      completed: { label: t.stCompleted, cls: 'text-ok' },
+                      installing: { label: t.stInstalling, cls: 'text-foreground' },
+                      pending: { label: t.stPending, cls: 'text-warn' },
+                      failed: { label: t.stFailed, cls: 'text-destructive' },
                     };
                     return (
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-muted-foreground">{t.deliveryTargets}</span>
                           {targets.length > 0 ? (
-                            <span className="text-[10.5px] font-medium tabular-nums text-muted-foreground">{t.doneCount(done, targets.length)}</span>
+                            <span className="text-xs font-medium tabular-nums text-muted-foreground">{t.doneCount(done, targets.length)}</span>
                           ) : (
-                            <span className="text-[10.5px] text-muted-foreground">{t.notDistributed}</span>
+                            <span className="text-xs text-muted-foreground">{t.notDistributed}</span>
                           )}
                         </div>
                         {targets.length > 0 && (
@@ -355,9 +354,9 @@ export default function ApkPage() {
                                 <div key={tg.device_id} className="flex items-center gap-1.5 px-2 py-1.5">
                                   <span className="font-medium truncate">{tg.device_name || '-'}</span>
                                   {/* S230: customer_id(cust_demo等)は不要なので非表示 */}
-                                  <span className={`ml-auto shrink-0 text-[11px] font-semibold ${st.cls}`}>{st.label}</span>
+                                  <span className={`ml-auto shrink-0 text-xs font-semibold ${st.cls}`}>{st.label}</span>
                                   {tg.status === 'failed' && tg.error_message && (
-                                    <span className="shrink-0 font-mono text-[9px] text-red-400/90 truncate max-w-[160px]" title={tg.error_message}>{tg.error_message}</span>
+                                    <span className="shrink-0 text-xs text-destructive truncate max-w-[160px]" title={tg.error_message}>{tg.error_message}</span>
                                   )}
                                 </div>
                               );
@@ -371,7 +370,7 @@ export default function ApkPage() {
                     <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{t.uploadLabel}</span>
                     <span>{fmtRelative(apk.uploaded_at)}</span>
                   </div>
-                  <div className="text-[10.5px] text-muted-foreground">
+                  <div className="text-xs text-muted-foreground">
                     {t.uploadedOn(apk.uploaded_at)}
                   </div>
                 </div>
@@ -411,11 +410,11 @@ export default function ApkPage() {
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     <label className="text-xs font-medium">{t.selectDevices}</label>
                     <div className="flex gap-2">
-                      <button type="button" className="whitespace-nowrap text-[10.5px] text-primary hover:underline"
+                      <button type="button" className="whitespace-nowrap text-xs text-primary hover:underline"
                         onClick={() => setSelectedDeviceIds(apkDevices.map((d) => d.id))}>{t.selectAll}</button>
-                      <button type="button" className="whitespace-nowrap text-[10.5px] text-primary hover:underline"
+                      <button type="button" className="whitespace-nowrap text-xs text-primary hover:underline"
                         onClick={() => setSelectedDeviceIds(apkDevices.filter((d) => d.status === 'online').map((d) => d.id))}>{t.onlineOnly}</button>
-                      <button type="button" className="whitespace-nowrap text-[10.5px] text-muted-foreground hover:underline"
+                      <button type="button" className="whitespace-nowrap text-xs text-muted-foreground hover:underline"
                         onClick={() => setSelectedDeviceIds([])}>{t.deselect}</button>
                     </div>
                   </div>
@@ -423,7 +422,7 @@ export default function ApkPage() {
                     <div className={DEVICE_LIST}>
                       <DeviceListHead />
                       {apkDevices.length === 0 && (
-                        <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noDevices}</div>
+                        <div className="px-3 py-2 text-xs text-muted-foreground">{t.noDevices}</div>
                       )}
                       {[...apkDevices].sort((a, b) => (a.status === 'online' ? 0 : 1) - (b.status === 'online' ? 0 : 1)).map((d) => {
                         const vc = apkVcOf(d.app_version);
@@ -439,7 +438,7 @@ export default function ApkPage() {
                       })}
                     </div>
                   </div>
-                  <p className="text-[10.5px] text-muted-foreground">{t.selectedCount(selectedDeviceIds.length)}</p>
+                  <p className="text-xs text-muted-foreground">{t.selectedCount(selectedDeviceIds.length)}</p>
                 </div>
               )}
 
@@ -454,7 +453,7 @@ export default function ApkPage() {
                       <div className={DEVICE_LIST}>
                         <DeviceListHead />
                         {targets.length === 0 && (
-                          <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noOnlineOutdatedInline}</div>
+                          <div className="px-3 py-2 text-xs text-muted-foreground">{t.noOnlineOutdatedInline}</div>
                         )}
                         {targets.map((d) => (
                           <div key={d.id} className={DEVICE_ROW}>
@@ -463,7 +462,7 @@ export default function ApkPage() {
                         ))}
                       </div>
                     </div>
-                    <p className="text-[10.5px] text-muted-foreground">{t.willDistributeOnline(targets.length)}</p>
+                    <p className="text-xs text-muted-foreground">{t.willDistributeOnline(targets.length)}</p>
                   </div>
                 );
               })()}
@@ -473,7 +472,7 @@ export default function ApkPage() {
                   <label className="text-xs font-medium">{t.selectGroup}</label>
                   <div className="max-h-52 overflow-y-auto rounded-md border divide-y">
                     {apkGroups.length === 0 && (
-                      <div className="px-3 py-2 text-[10.5px] text-muted-foreground">{t.noGroups}</div>
+                      <div className="px-3 py-2 text-xs text-muted-foreground">{t.noGroups}</div>
                     )}
                     {apkGroups.map((g) => {
                       const sel = groupIdInput === g.id;
@@ -485,26 +484,26 @@ export default function ApkPage() {
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             <span className="block font-medium">{g.name}</span>
                             {customerNames.get(g.customer_id ?? '') && (
-                              <span className="block text-[11px] text-muted-foreground">{customerNames.get(g.customer_id ?? '')}</span>
+                              <span className="block text-xs text-muted-foreground">{customerNames.get(g.customer_id ?? '')}</span>
                             )}
                           </span>
-                          <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{t.memberCount(memberCount)}</span>
+                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{t.memberCount(memberCount)}</span>
                         </label>
                       );
                     })}
                   </div>
-                  <p className="text-[10.5px] text-muted-foreground">{t.groupDistributeNote}</p>
+                  <p className="text-xs text-muted-foreground">{t.groupDistributeNote}</p>
                 </div>
               )}
 
               {distributeMode === 'all' && (
-                <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                   {t.allWarning}
                 </div>
               )}
 
               {distributeError && (
-                <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                   {distributeError}
                 </div>
               )}
@@ -538,7 +537,7 @@ export default function ApkPage() {
                 className="w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:text-primary-foreground"
               />
               {upFile && (
-                <p className="text-[10.5px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {upFile.name} · {fmtBytes(upFile.size)}
                 </p>
               )}
@@ -592,7 +591,7 @@ export default function ApkPage() {
               {t.markSigned}
             </label>
             {uploadError && (
-              <div className="rounded-md border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-400">
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
                 {uploadError}
               </div>
             )}

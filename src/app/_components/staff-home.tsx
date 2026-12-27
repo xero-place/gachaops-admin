@@ -15,20 +15,21 @@ import { useCurrentUser } from '@/lib/use-current-user';
 import { cn } from '@/lib/utils';
 import type { Device, SalesStat } from '@/types/domain';
 import { DayBars, type DayValue } from './day-bars';
+import { tr } from '@/i18n/tr';
 
 interface Bucket { cash_yen: number; qr_yen: number; total_yen: number; medal_count: number; qr_usd_minor?: number }
 interface Stock { device_id: string; remaining_balls: number; is_low: boolean; free_mode?: boolean }
 
 // 「|」は、狭い画面で行を分けてよい所
 const TASKS: { href: string; icon: LucideIcon; label: string }[] = [
-  { href: '/customers/invite', icon: UserPlus, label: '新しい顧客を|登録する' },
-  { href: '/play', icon: Play, label: '映像を|流す・止める' },
-  { href: '/customers/assign-machines', icon: MonitorSmartphone, label: '顧客にマシンを|追加する' },
-  { href: '/machines/move', icon: ArrowLeftRight, label: 'マシンを別の|顧客へ移す' },
-  { href: '/customers', icon: UserCog, label: '顧客の画面を|操作する' },
-  { href: '/machines/qr', icon: QrCode, label: 'QR決済を|入れる・切る' },
-  { href: '/device-groups', icon: Sparkles, label: '演出を|変える' },
-  { href: '/sales-events', icon: ChartColumn, label: '売上を|見る' },
+  { href: '/customers/invite', icon: UserPlus, get label() { return tr('新しい顧客を|登録する'); } },
+  { href: '/play', icon: Play, get label() { return tr('映像を|流す・止める'); } },
+  { href: '/customers/assign-machines', icon: MonitorSmartphone, get label() { return tr('顧客にマシンを|追加する'); } },
+  { href: '/machines/move', icon: ArrowLeftRight, get label() { return tr('マシンを別の|顧客へ移す'); } },
+  { href: '/customers', icon: UserCog, get label() { return tr('顧客の画面を|操作する'); } },
+  { href: '/machines/qr', icon: QrCode, get label() { return tr('QR決済を|入れる・切る'); } },
+  { href: '/device-groups', icon: Sparkles, get label() { return tr('演出を|変える'); } },
+  { href: '/sales-events', icon: ChartColumn, get label() { return tr('売上を|見る'); } },
 ];
 
 const num = (n: number) => n.toLocaleString('ja-JP');
@@ -87,33 +88,33 @@ export function StaffHome() {
   return (
     <div className="flex w-full max-w-[1320px] flex-col gap-5 lg:gap-7">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-[18px]">
-        <section aria-label="今日の売上" className="flex min-w-0 flex-col rounded-card border bg-card p-4 sm:p-6">
+        <section aria-label={tr('今日の売上')} className="flex min-w-0 flex-col rounded-card border bg-card p-4 sm:p-6">
           <div className="grid grid-cols-2 gap-3">
-            <Figure label="今日の売上" value={today && yen(today.total_yen)} digits={digits} on={show === 'yen'} onClick={() => setShow('yen')} />
-            <Figure label="今日のメダル" value={today && num(today.medal_count)} unit="枚" digits={digits} on={show === 'medal'} onClick={() => setShow('medal')} />
+            <Figure label={tr('今日の売上')} value={today && yen(today.total_yen)} digits={digits} on={show === 'yen'} onClick={() => setShow('yen')} />
+            <Figure label={tr('今日のメダル')} value={today && num(today.medal_count)} unit={tr('枚')} digits={digits} on={show === 'medal'} onClick={() => setShow('medal')} />
           </div>
           <dl className="mt-4 flex flex-wrap gap-x-7 gap-y-1 px-1 text-sm">
-            <Part label="現金" value={today && yen(today.cash_yen)} />
-            <Part label="キャッシュレス" value={today && yen(today.qr_yen)} />
-            {!!today?.qr_usd_minor && <Part label="ドル" value={fmtUsdCents(today.qr_usd_minor)} />}
+            <Part label={tr('現金')} value={today && yen(today.cash_yen)} />
+            <Part label={tr('キャッシュレス')} value={today && yen(today.qr_yen)} />
+            {!!today?.qr_usd_minor && <Part label={tr('ドル')} value={fmtUsdCents(today.qr_usd_minor)} />}
           </dl>
           <div className="mt-6 flex min-h-[190px] flex-1 flex-col justify-end">
-            {bars && <DayBars data={bars} format={(v) => (show === 'yen' ? yen(v) : `${num(v)}枚`)} />}
+            {bars && <DayBars data={bars} today={bars[bars.length - 1].date} format={(v) => (show === 'yen' ? yen(v) : tr('{0}枚', num(v)))} />}
           </div>
         </section>
 
         <section className="flex min-w-0 flex-col overflow-hidden rounded-card border bg-card">
-          <h2 className="px-5 pb-3.5 pt-5 text-[15px] font-bold">確認が必要なこと</h2>
-          <MachineRow label="売り切れ" list={lists?.soldOut} ownId={ownId} href="/devices?soldout=1" />
-          <MachineRow label="もうすぐ売り切れ" list={lists?.low} ownId={ownId} href="/devices?low=1" />
-          <MachineRow label="オフライン" list={lists?.offline} ownId={ownId} href="/devices?status=offline&from=home" />
-          <Row label="排出の確認" value={summary?.unconfirmed_dispense_7d} unit="件" alert href="/sales-events?undispensed=1" />
-          <Row label="承認待ちの顧客" value={summary?.pending_signups} unit="件" href="/customers/approvals" />
+          <h2 className="px-5 pb-3.5 pt-5 text-[15px] font-bold">{tr('確認が必要なこと')}</h2>
+          <MachineRow label={tr('売り切れ')} list={lists?.soldOut} ownId={ownId} href="/devices?soldout=1" />
+          <MachineRow label={tr('もうすぐ売り切れ')} list={lists?.low} ownId={ownId} href="/devices?low=1" />
+          <MachineRow label={tr('オフライン')} list={lists?.offline} ownId={ownId} href="/devices?status=offline&from=home" />
+          <Row label={tr('排出の確認')} value={summary?.unconfirmed_dispense_7d} unit={tr('件')} alert href="/sales-events?undispensed=1" />
+          <Row label={tr('承認待ちの顧客')} value={summary?.pending_signups} unit={tr('件')} href="/customers/approvals" />
         </section>
       </div>
 
       <section>
-        <h2 className="mb-3 text-[15px] font-bold">よく使う作業</h2>
+        <h2 className="mb-3 text-[15px] font-bold">{tr('よく使う作業')}</h2>
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
           {TASKS.map((x) => (
             <Link
@@ -180,10 +181,10 @@ function MachineRow({ label, list, ownId, href }: {
   const names = theirs.slice(0, NAMES).map((d) => d.name).join('・');
   const rest = theirs.length - NAMES;
   const sub = [
-    names && (rest > 0 ? `${names} ほか${num(rest)}台` : names),
-    own > 0 && `弊社のマシン ${num(own)}台`,
+    names && (rest > 0 ? tr('{0} ほか{1}台', names, num(rest)) : names),
+    own > 0 && tr('弊社のマシン {0}台', num(own)),
   ].filter(Boolean).join(' ／ ');
-  return <Row label={label} sub={sub} value={list?.length} unit="台" alert={theirs.length > 0} href={href} />;
+  return <Row label={label} sub={sub} value={list?.length} unit={tr('台')} alert={theirs.length > 0} href={href} />;
 }
 
 function Row({ label, sub, value, unit, alert = false, href }: {

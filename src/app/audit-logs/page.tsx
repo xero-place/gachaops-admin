@@ -3,7 +3,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { tokenStore } from '@/lib/token-store';
 import { AppShell } from '@/components/layout/app-shell';
-import { Card, CardContent } from '@/components/ui/card';
+import { LoadFailed } from '@/components/domain/load-failed';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -47,6 +48,7 @@ type User = {
   name: string;
   email: string;
 };
+import { fetchAllDevices } from '@/lib/all-devices';
 import { fmtDate } from '@/lib/format';
 import { Search, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -71,6 +73,11 @@ export default function AuditLogsPage() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [devNames, setDevNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    fetchAllDevices().then((ds) => setDevNames(Object.fromEntries(ds.map((d) => [d.id, d.name])))).catch(() => undefined);
+  }, []);
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState<string>('all');
   const [userFilter, setUserFilter] = useState<string>('all');
@@ -96,6 +103,8 @@ export default function AuditLogsPage() {
         const s = search.toLowerCase();
         if (
           !log.resource_type.toLowerCase().includes(s) &&
+          !(t.resources[log.resource_type as keyof typeof t.resources] ?? '').toLowerCase().includes(s) &&
+          !(devNames[log.resource_id ?? ''] ?? '').toLowerCase().includes(s) &&
           !(log.resource_id ?? '').toLowerCase().includes(s) &&
           !(log.user_email ?? '').toLowerCase().includes(s)
         )
@@ -103,7 +112,7 @@ export default function AuditLogsPage() {
       }
       return true;
     });
-  }, [auditLogs, search, actionFilter, userFilter, dateFrom, dateTo, customerFilter]);
+  }, [auditLogs, search, actionFilter, userFilter, dateFrom, dateTo, customerFilter, devNames, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,6 +153,7 @@ export default function AuditLogsPage() {
         }
       } catch (e) {
         console.error('[audit-logs] fetch failed:', e);
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -161,21 +171,22 @@ export default function AuditLogsPage() {
     );
   }
 
+  if (failed) return <AppShell title={t.title}><LoadFailed /></AppShell>;
+
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder={t.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-8 text-xs"
+              className="pl-8"
             />
           </div>
           <Select value={actionFilter} onValueChange={setActionFilter}>
-            <SelectTrigger className="w-[140px] h-8 text-xs">
+            <SelectTrigger className="w-[140px]">
               <SelectValue placeholder={t.actionPlaceholder} />
             </SelectTrigger>
             <SelectContent>
@@ -186,7 +197,7 @@ export default function AuditLogsPage() {
             </SelectContent>
           </Select>
           <Select value={userFilter} onValueChange={setUserFilter}>
-            <SelectTrigger className="w-[180px] h-8 text-xs">
+            <SelectTrigger className="w-[180px]">
               <SelectValue placeholder={t.userPlaceholder} />
             </SelectTrigger>
             <SelectContent>
@@ -198,26 +209,26 @@ export default function AuditLogsPage() {
           </Select>
           {isSuperAdmin && (
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
-              <SelectTrigger className="w-[180px] h-8 text-xs">
+              <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder={t.customerPlaceholder} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t.allCustomers}</SelectItem>
                 {customers.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{t.customerOption(c.name, c.id)}</SelectItem>
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
           <div className="flex items-center gap-1">
             <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
-              className="h-8 rounded-md border bg-background px-2 text-xs" title={t.startDate} />
+              className="h-10 min-w-0 rounded-[10px] border border-input bg-card px-3 text-sm max-sm:flex-1" title={t.startDate} />
             <span className="text-xs text-muted-foreground">〜</span>
             <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
-              className="h-8 rounded-md border bg-background px-2 text-xs" title={t.endDate} />
+              className="h-10 min-w-0 rounded-[10px] border border-input bg-card px-3 text-sm max-sm:flex-1" title={t.endDate} />
             {(dateFrom || dateTo) && (
               <button type="button" onClick={() => { setDateFrom(''); setDateTo(''); }}
-                className="text-[10.5px] text-muted-foreground hover:underline ml-1">{t.clear}</button>
+                className="text-xs text-muted-foreground hover:underline ml-1">{t.clear}</button>
             )}
           </div>
           <div className="ml-auto text-xs text-muted-foreground">
@@ -226,8 +237,7 @@ export default function AuditLogsPage() {
           <Button variant="outline" size="sm" className="gap-1.5">
             <Download className="h-3.5 w-3.5" />CSV
           </Button>
-        </CardContent>
-      </Card>
+</div>
 
       <Card>
         <Table>
@@ -251,17 +261,15 @@ export default function AuditLogsPage() {
                 <TableCell className="text-xs">{log.user_email}</TableCell>
                 <TableCell className="text-xs">
                   {log.customer_id
-                    ? <span className="font-mono text-[10.5px] text-amber-500/90">{log.customer_id}</span>
+                    ? <span className="whitespace-nowrap">{customers.find((c) => c.id === log.customer_id)?.name ?? '—'}</span>
                     : <span className="text-muted-foreground">—</span>}
                 </TableCell>
-                <TableCell><Badge variant={ACTION_VARIANT[log.action]}>{ACTION_LABEL[log.action]}</Badge></TableCell>
+                <TableCell className="whitespace-nowrap"><Badge variant={ACTION_VARIANT[log.action]}>{ACTION_LABEL[log.action]}</Badge></TableCell>
                 <TableCell className="text-xs">
-                  <div className="font-medium">{log.resource_type}</div>
-                  {log.resource_id && (
-                    <div className="font-mono text-[10.5px] text-muted-foreground">{log.resource_id}</div>
-                  )}
+                  <div className="font-medium">{t.resources[log.resource_type as keyof typeof t.resources] ?? log.resource_type}</div>
+                  {devNames[log.resource_id ?? ''] && <div className="whitespace-nowrap text-muted-foreground">{devNames[log.resource_id ?? '']}</div>}
                 </TableCell>
-                <TableCell className="text-xs font-mono text-muted-foreground">{log.ip_address}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{log.ip_address}</TableCell>
                 <TableCell className="text-xs text-muted-foreground max-w-[260px] truncate">
                   {log.action === 'update' && log.before && log.after
                     ? `${JSON.stringify(log.before)} → ${JSON.stringify(log.after)}`

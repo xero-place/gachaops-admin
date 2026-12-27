@@ -30,7 +30,7 @@ export default function PayoutListPage() {
 }
 
 const DOT: Record<PayoutListItem['state'], string> = {
-  pending: 'bg-amber-600', rejected: 'bg-red-600', shared: 'bg-green-700', none: 'bg-gray-400', active: 'bg-green-700',
+  pending: 'bg-warn', rejected: 'bg-destructive', shared: 'bg-ok', none: 'bg-muted-foreground/40', active: 'bg-ok',
 };
 
 function PayoutList() {
@@ -72,7 +72,7 @@ function PayoutList() {
           {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
         </Button>
       </div>
-      {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[720px] text-sm">
@@ -144,7 +144,7 @@ function Detail({ item, onClose, onChanged }: { item: PayoutListItem; onClose: (
         <DialogHeader>
           <DialogTitle>{mode === 'record' ? t.recordTitle(item.customer_name) : t.detailTitle(item.customer_name)}</DialogTitle>
           {mode === 'record' && <DialogDescription>{t.recordLead}</DialogDescription>}
-          {mode === 'record' && item.pending && <p className="text-xs text-amber-800 dark:text-amber-300">{t.recordOverPending}</p>}
+          {mode === 'record' && item.pending && <p className="text-xs text-warn">{t.recordOverPending}</p>}
           {mode === 'confirm' && <DialogDescription>{t.confirmLead}</DialogDescription>}
           {mode === 'reject' && <DialogDescription>{t.rejectLead}</DialogDescription>}
         </DialogHeader>
@@ -208,7 +208,7 @@ function Detail({ item, onClose, onChanged }: { item: PayoutListItem; onClose: (
               </div>
             )}
             {mode === 'reject' && <p className="rounded-md border p-3 font-medium">{t.rejectTitle}</p>}
-            {error && <p className="text-xs text-red-700 dark:text-red-400">{error}</p>}
+            {error && <p className="text-xs text-destructive">{error}</p>}
           </div>
         )}
 
@@ -282,15 +282,15 @@ function Block({ title, a, sub }: { title: string; a: PayoutAccount; sub?: strin
           </div>
         ))}
       </dl>
-      {!a.name_checked && <p className="text-xs text-amber-800 dark:text-amber-300">{t.nameUnchecked}</p>}
+      {!a.name_checked && <p className="text-xs text-warn">{t.nameUnchecked}</p>}
       {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => (full ? setFull(null) : void reveal())} disabled={busy} className="text-xs font-medium text-[#b4472c] hover:underline">
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : full ? t.hide : t.reveal}
         </button>
-        <span className="text-[11px] text-muted-foreground">{t.revealNote}</span>
+        <span className="text-xs text-muted-foreground">{t.revealNote}</span>
       </div>
-      {err && <p className="text-xs text-red-700 dark:text-red-400">{err}</p>}
+      {err && <p className="text-xs text-destructive">{err}</p>}
     </div>
   );
 }

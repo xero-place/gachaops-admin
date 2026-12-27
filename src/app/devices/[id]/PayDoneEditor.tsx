@@ -180,7 +180,7 @@ export function PayDoneEditor({
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">{t.title}</CardTitle>
+          <CardTitle>{t.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
           {saved === null ? (

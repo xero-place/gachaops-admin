@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -178,19 +178,18 @@ export default function InventoriesPage() {
         <KpiCell label={t.kpiEmpty} value={stats.empty.toString()} accent="destructive" icon={<Package className="h-4 w-4" />} />
       </div>
 
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[240px] max-w-md">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               placeholder={t.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-8 text-xs"
+              className="pl-8"
             />
           </div>
           <Select value={storeFilter} onValueChange={setStoreFilter}>
-            <SelectTrigger className="w-[200px] h-8 text-xs">
+            <SelectTrigger className="w-[200px]">
               <SelectValue placeholder={t.storePlaceholder} />
             </SelectTrigger>
             <SelectContent>
@@ -205,8 +204,7 @@ export default function InventoriesPage() {
             <Label htmlFor="low-only" className="text-xs cursor-pointer">{t.lowOnly}</Label>
           </div>
           <div className="ml-auto text-xs text-muted-foreground">{t.itemCount(filtered.length)}</div>
-        </CardContent>
-      </Card>
+</div>
 
       <Card>
         <Table>
@@ -229,7 +227,7 @@ export default function InventoriesPage() {
                 <TableRow key={inv.id}>
                   <TableCell className="text-sm">{inv.device_name}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">{inv.store_name}</TableCell>
-                  <TableCell className="text-xs font-mono">#{inv.slot_index + 1}</TableCell>
+                  <TableCell className="text-xs">#{inv.slot_index + 1}</TableCell>
                   <TableCell className="text-sm">{inv.product_name}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2 min-w-[180px]">
@@ -251,7 +249,7 @@ export default function InventoriesPage() {
                     <Button
                       variant={low ? 'default' : 'outline'}
                       size="sm"
-                      className="h-7 text-xs"
+                     
                       onClick={() => {
                         setReplenishTarget(inv);
                         setReplenishCount(inv.capacity - inv.current_count);
@@ -375,7 +373,7 @@ export default function InventoriesPage() {
                   value={replenishCount}
                   onChange={(e) => setReplenishCount(parseInt(e.target.value) || 0)}
                 />
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {t.refillHint(replenishTarget.capacity - replenishTarget.current_count, Math.min(replenishTarget.current_count + replenishCount, replenishTarget.capacity))}
                 </p>
               </div>
@@ -397,7 +395,7 @@ function SortHead({ label, active, dir, onClick, className }: { label: string; a
       <button onClick={onClick} className="inline-flex items-center gap-1 hover:text-foreground">
         {label}
         <ArrowUpDown className={`h-3 w-3 ${active ? 'text-foreground' : 'text-muted-foreground/50'}`} />
-        {active && <span className="text-[10px]">{dir === 'asc' ? '▲' : '▼'}</span>}
+        {active && <span className="text-xs">{dir === 'asc' ? '▲' : '▼'}</span>}
       </button>
     </TableHead>
   );

@@ -6,12 +6,13 @@ import { Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { tr } from '@/i18n/tr';
 
 const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4', 5: 'sm:grid-cols-5', 6: 'sm:grid-cols-6' };
 
 export function Stepper({ labels, step }: { labels: string[]; step: number }) {
   return (
-    <ol aria-label="手順" className={cn('grid grid-cols-2 gap-2', COLS[labels.length] ?? 'sm:grid-cols-4')}>
+    <ol aria-label={tr('手順')} className={cn('grid grid-cols-2 gap-2', COLS[labels.length] ?? 'sm:grid-cols-4')}>
       {labels.map((label, i) => {
         const n = i + 1;
         return (
@@ -42,7 +43,7 @@ export function StepTitle({ title, lead }: { title: string; lead?: React.ReactNo
 
 export function WizardFooter({
   onBack,
-  backLabel = '戻る',
+  backLabel = tr('戻る'),
   onNext,
   nextLabel,
   nextDisabled,
@@ -138,7 +139,7 @@ export function ListScroll({ children }: { children: React.ReactNode }) {
   return <div className="flex max-h-[460px] flex-col gap-2 overflow-y-auto pr-1">{children}</div>;
 }
 
-export function Loading({ text = '読み込んでいます…' }: { text?: string }) {
+export function Loading({ text = tr('読み込んでいます…') }: { text?: string }) {
   return (
     <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" />
@@ -174,10 +175,10 @@ export function ConfirmTable({ rows }: { rows: { k: string; v: React.ReactNode }
 }
 
 export const STATUS_TEXT: Record<string, string> = {
-  online: 'オンライン',
-  offline: 'オフライン',
-  maintenance: 'メンテナンス中',
-  never_connected: '未接続',
+  get online() { return tr('オンライン'); },
+  get offline() { return tr('オフライン'); },
+  get maintenance() { return tr('メンテナンス中'); },
+  get never_connected() { return tr('未接続'); },
 };
 
 /** S262s: 顧客を選ぶプルダウンの選択肢。
@@ -200,7 +201,7 @@ export function buildCustomerOptions(
   const { includeOwn = true, onlyWithMachines = true, suffix } = opts;
   const names = new Map<string, string>();
   for (const c of customers) if (c.id) names.set(c.id, c.name);
-  for (const m of machines) if (m.customer_id && !names.has(m.customer_id)) names.set(m.customer_id, m.customer_name || '（名前不明の顧客）');
+  for (const m of machines) if (m.customer_id && !names.has(m.customer_id)) names.set(m.customer_id, m.customer_name || tr('（名前不明の顧客）'));
   const out: CustomerOption[] = [];
   for (const [id, name] of Array.from(names.entries())) {
     if (!includeOwn && id === ownId) continue;
@@ -209,8 +210,8 @@ export function buildCustomerOptions(
     const on = ms.filter((m) => m.status === 'online').length;
     const label =
       id === ownId
-        ? `弊社（在庫・自社）— マシン ${ms.length}台`
-        : `${name} — マシン ${ms.length}台（オンライン ${on}台）${suffix ? suffix(id) : ''}`;
+        ? tr('弊社（在庫・自社）— マシン {0}台', ms.length)
+        : tr('{0} — マシン {1}台（オンライン {2}台）{3}', name, ms.length, on, suffix ? suffix(id) : '');
     out.push({ id, label, name, machineCount: ms.length, onlineCount: on });
   }
   return out.sort((a, b) => (a.id === ownId ? -1 : b.id === ownId ? 1 : a.name.localeCompare(b.name, 'ja')));
@@ -222,7 +223,7 @@ export function CustomerSelect({
   value,
   onChange,
   options,
-  placeholder = '顧客を選んでください',
+  placeholder = tr('顧客を選んでください'),
 }: {
   id: string;
   label: string;
