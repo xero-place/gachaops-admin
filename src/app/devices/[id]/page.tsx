@@ -334,7 +334,7 @@ export default function DeviceDetailPage() {
       setReDone(true);
       setTimeout(() => window.location.reload(), 800);
     } catch (e) {
-      setReErr(e instanceof ApiError ? e.message : tp.reassignFailed);
+      setReErr(e instanceof ApiError ? (e.problem.detail?.includes('支払い') ? e.problem.detail : e.message) : tp.reassignFailed);
     } finally {
       setReBusy(false);
     }
@@ -1037,7 +1037,7 @@ export default function DeviceDetailPage() {
                             <div>{tp.deletedDraws}<span className="tabular-nums">{rePreview.gacha_draw_count}</span>{tp.countUnit}</div>
                             <div>{tp.deletedCoins}<span className="tabular-nums">{rePreview.coin_insertion_event_count}</span>{tp.countUnit}</div>
                             <div>{tp.removedGroups}<span className="tabular-nums">{rePreview.group_membership_count}</span>{tp.countUnit}</div>
-                            <div>{tp.inheritedPricing}<span className="tabular-nums">{rePreview.coin_setting_count}</span>{tp.countUnit}{rePreview.has_dedicated_pool ? tp.hasDedicatedPool : ''}</div>
+                            {reCustomerId !== tokenStore.getUser()?.customer_id && <div>{tp.inheritedPricing}<span className="tabular-nums">{rePreview.coin_setting_count}</span>{tp.countUnit}{rePreview.has_dedicated_pool ? tp.hasDedicatedPool : ''}</div>}
                           </div>
                         )}
 

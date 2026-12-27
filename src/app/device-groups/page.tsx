@@ -3,6 +3,7 @@
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -301,7 +302,7 @@ export default function DeviceGroupsPage() {
           <div className="rounded-card border bg-card px-6 py-10 text-center text-sm text-muted-foreground">{t.noMatch}</div>
         )}
         {shownRoots.length > 0 && (
-          <ul className="divide-y overflow-hidden rounded-card border bg-card">
+          <ul className="flex flex-col gap-3">
             {shownRoots.map((root) => (
                 <GroupNode
                   key={root.id}
@@ -440,17 +441,17 @@ function GroupNode({
   const cardOnCount = screenOn ? screenIds.filter((id) => screenOn[id]?.card).length : null;
 
   return (
-    <li>
-      <div className="relative flex items-center gap-3 px-4 py-4 transition-colors hover:bg-accent/50 sm:gap-5 sm:px-6">
+    <li className={cn(depth === 0 && 'overflow-hidden rounded-card border bg-card', depth === 0 && open && 'border-foreground/50 shadow-md')}>
+      <div className={cn('relative flex items-center gap-3 px-4 py-4 transition-colors sm:gap-5 sm:px-6', open ? 'bg-secondary' : 'hover:bg-accent/50')}>
         <button type="button" aria-expanded={open} aria-label={group.name} onClick={() => setOpen((v) => !v)} className="absolute inset-0 focus-visible:outline-offset-[-2px]" />
-        <div className="grid min-w-0 flex-1 items-center gap-x-5 gap-y-1.5 lg:grid-cols-[minmax(0,1.5fr)_90px_100px_110px_minmax(0,1fr)]">
+        <div className="grid min-w-0 flex-1 items-center gap-x-5 gap-y-1.5 xl:grid-cols-[minmax(0,1.5fr)_90px_100px_110px_minmax(0,1fr)]">
           <div className="min-w-0">
             <h3 className="text-[15px] font-bold leading-snug [overflow-wrap:anywhere]">{group.name}</h3>
             {(custName || childrenList.length > 0) && (
               <p className="text-xs text-muted-foreground">{[custName, childrenList.length > 0 ? t.subGroups(childrenList.length) : null].filter(Boolean).join(' ・ ')}</p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] lg:contents">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] xl:contents">
             <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
               <span className={`h-2 w-2 shrink-0 rounded-full ${memberDevices.length === 0 ? 'bg-muted-foreground/40' : offlineCount === 0 ? 'bg-ok' : 'border-2 border-destructive'}`} aria-hidden="true" />
               <span><b className={offlineCount > 0 ? 'text-destructive' : ''}>{onlineCount.toLocaleString('ja-JP')}</b> / {t.unitCount(memberDevices.length)}</span>

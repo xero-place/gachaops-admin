@@ -64,10 +64,19 @@ interface Preview {
   coin_setting_count: number;
   group_membership_count: number;
   has_dedicated_pool: boolean;
+  clears?: (keyof typeof CLEARS)[];
 }
 type MoveResult = { id: string; ok: boolean; reason?: string };
 
 const STEPS = ['移すマシンを選ぶ', '移し先を選ぶ', '確認', '移す'];
+const CLEARS = {
+  program: '流している映像',
+  live: '流しているライブ',
+  power_schedules: '電源の予定',
+  effects: '排出の演出と景品名',
+  pay_done: '支払い後の画面の画像とボタン',
+  screen_extras: '台の画面のQRと残りの数',
+};
 const STOCK_LABEL = '弊社の在庫に戻す';
 
 const asList = <T,>(r: { items?: T[] } | T[]): T[] => (Array.isArray(r) ? r : (r.items ?? []));
@@ -75,6 +84,8 @@ const asList = <T,>(r: { items?: T[] } | T[]): T[] => (Array.isArray(r) ? r : (r
 /** 1台ずつの結果に出す理由（やさしい日本語） */
 function moveErrorReason(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.status === 409 && e.problem.detail?.includes('重なった')) return tr('支払いか投入と重なりました。少し待ってから、もう一度移してください。');
+    if (e.status === 409 && e.problem.detail?.includes('手続き中')) return tr('支払いの手続き中です。5分ほど待ってから、もう一度移してください。');
     if (e.status === 409) return tr('移し先の顧客に、同じ番号のマシンがすでにあります。');
     if (e.status === 404) return tr('マシンか移し先の店舗が見つかりませんでした。画面を読み込み直してください。');
     if (e.status === 403) return tr('この操作をする権限がありません。');
@@ -242,6 +253,7 @@ function MoveWizard() {
   const targetLabel = target ? (target.id === ownId ? tr('弊社の在庫') : target.name) : '';
   const storeName = stores.find((s) => s.id === storeId)?.name ?? '';
   const sameCustomer = !!target && selectedOwner === target.id;
+  const toStock = !!target && target.id === ownId && !sameCustomer;
   const prevOwner = selectedOwner ? custName(selectedOwner) : '';
 
   const goConfirm = async () => {
@@ -266,9 +278,10 @@ function MoveWizard() {
       draws: ok.reduce((a, p) => a + p.gacha_draw_count, 0),
       settings: ok.some((p) => p.coin_setting_count > 0),
       pool: ok.some((p) => p.has_dedicated_pool),
+      clears: (Object.keys(CLEARS) as (keyof typeof CLEARS)[]).filter((k) => ok.some((p) => p.clears?.includes(k)) || (previewFailed > 0 && selectedOwner !== ownId)),
       groupLeavers: ok.filter((p) => p.group_membership_count > 0),
     };
-  }, [previews]);
+  }, [previews, previewFailed, selectedOwner, ownId]);
 
   const runMoves = async (ids: string[]) => {
     if (!storeId) return;
@@ -500,8 +513,8 @@ function MoveWizard() {
                   <div className="mb-1 text-[15px] font-bold">{tr('新しい持ち主に引き継がれるもの')}</div>
                   <ul className="list-disc pl-5">
                     <li>{tr('マシンそのものと、これからの売上')}</li>
-                    {sum.settings && <li>{tr('投入の受付方法（現金・メダル）の設定')}</li>}
-                    {sum.pool && <li>{tr('マシン専用の価格・演出の設定')}</li>}
+                    {sum.settings && !toStock && <li>{tr('投入の受付方法（現金・メダル）の設定')}</li>}
+                    {sum.pool && !toStock && <li>{tr('料金・在庫・音量の設定')}</li>}
                   </ul>
                 </div>
                 <div className="rounded-[10px] border px-[18px] py-4 text-sm leading-[1.9]">
@@ -513,6 +526,15 @@ function MoveWizard() {
                     </li>
                   </ul>
                 </div>
+                {(sum.clears.length > 0 || toStock) && (
+                  <div className="rounded-[10px] border px-[18px] py-4 text-sm leading-[1.9]">
+                    <div className="mb-1 text-[15px] font-bold">{tr('移すと消えるもの')}</div>
+                    <ul className="list-disc pl-5">
+                      {sum.clears.map((k) => <li key={k}>{tr(CLEARS[k])}</li>)}
+                      {toStock && <li>{tr('料金・受付方法・在庫・音量などの設定すべて')}</li>}
+                    </ul>
+                  </div>
+                )}
                 {sum.groupLeavers.length > 0 && (
                   <div className="rounded-[10px] border border-warn/40 bg-warn/5 px-[18px] py-4 text-sm font-bold leading-relaxed">
                     {tr('次のマシンは、いま入っているグループから外れます：{0}', sum.groupLeavers.map((p) => tr('{0}（{1}件）', p.device_name, p.group_membership_count)).join('、'))}

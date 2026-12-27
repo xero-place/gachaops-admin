@@ -199,7 +199,7 @@ export default function CustomersPage() {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchPh} aria-label={t.searchPh} className="pl-9" />
             </div>
             <Card className="overflow-hidden">
-              <div className="hidden h-11 grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] items-center gap-4 border-b px-6 text-xs font-bold text-muted-foreground md:grid">
+              <div className="hidden h-11 grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] items-center gap-4 border-b px-6 text-xs font-bold text-muted-foreground xl:grid">
                 <span>{t.title}</span><span>{t.machines}</span><span>{t.stores}</span><span>{t.users}</span><span />
               </div>
               {shown.length === 0 ? (
@@ -207,8 +207,8 @@ export default function CustomersPage() {
               ) : (
                 <ul className="divide-y">
                   {shown.map((c) => (
-                    <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 text-[13px] md:grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] md:px-6">
-                      <div className="min-w-0 max-md:order-1">
+                    <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 text-[13px] xl:grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] xl:px-6">
+                      <div className="min-w-0 max-xl:order-1">
                         <span className="text-sm font-bold [overflow-wrap:anywhere]">{c.name}</span>
                         {usIds.has(c.id) && <span className="ml-2 text-xs text-muted-foreground">{t.usMarker}</span>}
                         {c.rental_ended_on && (
@@ -220,18 +220,18 @@ export default function CustomersPage() {
                           <span className="block text-xs text-muted-foreground">{t.rentalLockFrom(fmtDay(c.login_locked_from))}</span>
                         )}
                       </div>
-                      <div className="flex gap-x-4 text-muted-foreground max-md:order-3 md:contents md:text-foreground">
-                        <span className="tabular-nums"><span className="mr-1 md:hidden">{t.machines}</span>{t.unitMachines(c.device_count ?? 0)}</span>
-                        <span className="tabular-nums"><span className="mr-1 md:hidden">{t.stores}</span>{t.unitStores(c.store_count ?? 0)}</span>
-                        <span className="tabular-nums"><span className="mr-1 md:hidden">{t.users}</span>{t.unitUsers(c.user_count ?? 0)}</span>
+                      <div className="flex gap-x-4 text-muted-foreground max-xl:order-3 xl:contents xl:text-foreground">
+                        <span className="tabular-nums"><span className="mr-1 xl:hidden">{t.machines}</span>{t.unitMachines(c.device_count ?? 0)}</span>
+                        <span className="tabular-nums"><span className="mr-1 xl:hidden">{t.stores}</span>{t.unitStores(c.store_count ?? 0)}</span>
+                        <span className="tabular-nums"><span className="mr-1 xl:hidden">{t.users}</span>{t.unitUsers(c.user_count ?? 0)}</span>
                       </div>
-                      <div className="flex items-center justify-end gap-2 max-md:contents">
-                        <Button variant="outline" size="sm" className="max-md:order-4 max-md:col-span-2" onClick={() => onOperateAs(c.id)} disabled={impersonating === c.id}>
+                      <div className="flex items-center justify-end gap-2 max-xl:contents">
+                        <Button variant="outline" size="sm" className="max-xl:order-4 max-xl:col-span-2" onClick={() => onOperateAs(c.id)} disabled={impersonating === c.id}>
                           {impersonating === c.id && <Loader2 className="animate-spin" />}{t.operateAs}
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={`${c.name} ${t.more}`} className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-accent hover:text-foreground max-md:order-2">
+                            <button type="button" aria-label={`${c.name} ${t.more}`} className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-accent hover:text-foreground max-xl:order-2">
                               <Ellipsis className="h-[18px] w-[18px]" />
                             </button>
                           </DropdownMenuTrigger>

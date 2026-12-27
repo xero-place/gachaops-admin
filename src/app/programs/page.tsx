@@ -349,7 +349,7 @@ export default function VideosPage() {
                 {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
                 {uploading ? tr('追加しています… {0}%', uploadProgress) : tr('ファイルを選んで追加する')}
               </Button>
-              <Button asChild variant="outline" className="h-auto min-h-[44px] max-w-full whitespace-normal py-2 text-left">
+              <Button asChild variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left sm:min-h-10">
                 <Link href="/programs/new"><Layers />{tr('複数の映像をつなげて1本にする')}</Link>
               </Button>
               <Button variant="outline" onClick={() => setPlayFor('')}>
@@ -427,12 +427,13 @@ export default function VideosPage() {
               {programs.length === 0 ? tr('まだ映像がありません。上の「ファイルを選んで追加する」から始めてください。') : tr('「{0}」に当てはまる映像はありません。', search)}
             </div>
           ) : (
-            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {fp.map((p) => {
                 const owner = ownerLabel(p.customer_id, p.customer_name);
                 const thumbs = p.scene_previews ?? [];
                 const on = picked.has(p.id);
-                const files = [...new Set(thumbs.map((s) => s.asset_name).filter(Boolean))];
+                // ファイル名は、映像の名前と違う時だけ出す
+                const files = [...new Set(thumbs.map((s) => s.asset_name).filter(Boolean))].filter((f) => f?.replace(/\.[a-z0-9]+$/i, '') !== p.name);
                 return (
                   <li key={p.id} className={cn('relative flex flex-col overflow-hidden rounded-card border bg-card', picking === 'program' && on && 'border-primary ring-2 ring-primary')}>
                     {picking === 'program' && (
@@ -461,10 +462,10 @@ export default function VideosPage() {
                         <div className="absolute inset-0 flex items-center justify-center text-xs text-white/60">{tr('映像がまだ入っていません')}</div>
                       )}
                     </Link>
-                    <div className="flex flex-1 flex-col gap-1.5 p-4">
-                      <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-[15px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline">{p.name}</Link>
-                      {owner && <span className="text-[13px] text-muted-foreground">{owner}</span>}
-                      <span className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                    <div className="flex flex-1 flex-col gap-1 p-3">
+                      <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} title={p.name} className="line-clamp-2 text-[13px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline">{p.name}</Link>
+                      {owner && <span className="truncate text-xs text-muted-foreground">{owner}</span>}
+                      <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         {fmtDuration(getProgramTotalSec(p.scene_previews, p.total_duration_sec) * 1000)}
                         {(p.scene_count ?? 0) > 1 && tr('・{0}本をつなげた映像', p.scene_count)}
                         {files.length > 0 && (p.scene_count ?? 0) <= 1 && `・${files.join('、')}`}
@@ -477,7 +478,7 @@ export default function VideosPage() {
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />{tr('準備中（30秒ほど）')}
                           </span>
                         ) : p.published ? (
-                          <Button size="sm" className={picking === 'program' ? 'invisible' : undefined} onClick={() => setPlayFor(p.id)}><Play />{tr('マシンで流す')}</Button>
+                          <Button variant="outline" size="sm" className={cn('w-full px-2 max-sm:gap-1 max-sm:px-1 max-sm:text-[13px]', picking === 'program' && 'invisible')} onClick={() => setPlayFor(p.id)}><Play />{tr('マシンで流す')}</Button>
                         ) : (
                           <span className="text-[13px] text-muted-foreground">{tr('作成中（まだ流せません）')}</span>
                         )}

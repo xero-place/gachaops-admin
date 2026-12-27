@@ -162,7 +162,7 @@ function Small({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 whitespace-nowrap text-[15px] font-bold tabular-nums">{value}</dd>
+      <dd className="mt-0.5 text-[15px] font-bold tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -993,7 +993,7 @@ ${narrowBlock}
             {!usOnly && <Small label={t.cashSalesLabel} value={fmtYen(period.cash_yen)} />}
             {!usOnly && <Small label={t.cashlessLabel} value={fmtYen(period.qr_yen)} />}
             {!usOnly && (period.qr_usd_minor ?? 0) > 0 && <Small label={t.usdLine} value={fmtUsdCents(period.qr_usd_minor ?? 0)} />}
-            <Small label={t.cardToday} value={summary.today.medal_count > 0 ? `${money(summary.today)} ／ ${medals(summary.today.medal_count)}` : money(summary.today)} />
+            <Small label={t.cardToday} value={[money(summary.today), !usOnly && (summary.today.qr_usd_minor ?? 0) > 0 && fmtUsdCents(summary.today.qr_usd_minor ?? 0), summary.today.medal_count > 0 && medals(summary.today.medal_count)].filter(Boolean).join(' ／ ')} />
           </dl>
         </div>
         {days && days.length > 1 && (

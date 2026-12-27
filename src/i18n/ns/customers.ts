@@ -45,7 +45,7 @@ export const customersDict = {
     // ★S243 レンタル終了
     endRental: "レンタル終了",
     endRentalTitle: "レンタル終了",
-    endRentalDesc: "この顧客に貸し出しているマシンを弊社へ戻します。売上・明細（マシン番号・台数・金額）はこの顧客に残り続けます。履歴は一切削除しません。",
+    endRentalDesc: "この顧客に貸し出しているマシンを弊社へ戻します。売上・明細（マシン番号・台数・金額）はこの顧客に残り続けます。履歴は一切削除しません。流している映像・電源の予定・料金などの設定は、すべて消えます。",
     endRentalDate: "レンタル終了日",
     endRentalDateNote: "未入力なら本日になります。",
     endRentalReturn: (n: number) => `返却されるマシン: ${n.toLocaleString('ja-JP')}台`,
@@ -71,7 +71,7 @@ export const customersDict = {
     unitUsers: (n: number) => n.toLocaleString('ja-JP'),
     endRental: "End rental",
     endRentalTitle: "End rental",
-    endRentalDesc: "Returns the machines rented to this customer back to the operator account. Sales and statements (machine numbers, counts, amounts) stay with this customer. No history is deleted.",
+    endRentalDesc: "Returns the machines rented to this customer back to the operator account. Sales and statements (machine numbers, counts, amounts) stay with this customer. No history is deleted. Videos, power schedules, prices and all other machine settings are cleared.",
     endRentalDate: "Rental end date",
     endRentalDateNote: "Defaults to today if left blank.",
     endRentalReturn: (n: number) => `Machines to be returned: ${n}`,

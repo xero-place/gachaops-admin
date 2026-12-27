@@ -50,7 +50,7 @@ export const ja = {
       },
       token: {
         label: "メダル",
-        description: "トークンメダルを枚数として記録します（売上には含めません）。",
+        description: "メダルを枚数として記録します（売上には含めません）。",
       },
       none: {
         label: "受け付けない",
@@ -139,7 +139,7 @@ export const en: Dictionary = {
       },
       token: {
         label: "Medal",
-        description: "Records token medals as a count (not included in sales).",
+        description: "Records medals as a count (not included in sales).",
       },
       none: {
         label: "None",

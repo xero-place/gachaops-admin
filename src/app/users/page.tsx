@@ -111,7 +111,7 @@ export default function UsersPage() {
           <TableBody>
             {users.map((u) => (
               <TableRow key={u.id}>
-                <TableCell>
+                <TableCell className="min-w-[170px] !whitespace-normal [overflow-wrap:anywhere]">
                   <div className="flex items-center gap-3">
                     <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/40 flex items-center justify-center text-xs font-bold text-primary-foreground">
                       {(u.customer_name || u.name).charAt(0)}
@@ -121,7 +121,7 @@ export default function UsersPage() {
                     </div>
                   </div>
                 </TableCell>
-                <TableCell className="text-xs">{u.email}</TableCell>
+                <TableCell className="min-w-[130px] !whitespace-normal text-xs [overflow-wrap:anywhere]">{u.email}</TableCell>
                 <TableCell><Badge variant={ROLE_VARIANT[u.role]}>{t.roleLabels[u.role] ?? u.role}</Badge></TableCell>
                 <TableCell>
                   {u.two_factor_enabled ? (

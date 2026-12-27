@@ -32,7 +32,7 @@ export const inventoriesDict = {
     kindAdjust: "調整",
     payCash: "現金",
     payQr: "QR決済",
-    payToken: "トークン",
+    payToken: "メダル",
     payMission: "ミッション",  // S438
     noHistory: "変動履歴がありません",
     dialogTitle: "在庫補充の記録",
@@ -79,7 +79,7 @@ export const inventoriesDict = {
     kindAdjust: "Adjust",
     payCash: "Cash",
     payQr: "QR payment",
-    payToken: "Token",
+    payToken: "Medal",
     payMission: "Mission",  // S438
     noHistory: "No change history",
     dialogTitle: "Record stock refill",
