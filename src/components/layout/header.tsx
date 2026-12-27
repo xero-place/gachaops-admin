@@ -1,6 +1,6 @@
 'use client';
 
-// S262: 白いヘッダー。左にページ名（必要なら「← 戻る」リンク）、右に利用者名とメニュー。
+// 画面の上の見出し。左にページ名（必要なら「← 戻る」リンク）、右に利用者名とメニュー。
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 import { tokenStore, type StoredUser } from '@/lib/token-store';
 import { auth } from '@/lib/api';
 import { MobileNav } from '@/components/layout/mobile-nav';
@@ -28,14 +29,24 @@ export interface HeaderProps {
   /** 互換のため受け取るが、S262 では表示しない（戻り先は back で示す） */
   breadcrumb?: string[];
   back?: { href: string; label: string };
+  actions?: React.ReactNode;
 }
 
-export function Header({ title, back }: HeaderProps) {
+export function Header({ title, back, actions }: HeaderProps) {
   const router = useRouter();
   const [user, setUser] = useState<StoredUser | null>(null);
   const t = usePageT(headerDict);
   const locale = useLocale((s) => s.locale);
   const setLocale = useLocale((s) => s.setLocale);
+
+  // 下へ送ったときだけ、見出しの下に線を出す
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const u = tokenStore.getUser();
@@ -67,7 +78,12 @@ export function Header({ title, back }: HeaderProps) {
       : personName;
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-[64px] items-center gap-3 border-b bg-card px-4 py-2.5 lg:min-h-[68px] lg:px-8 lg:py-3">
+    <header
+      className={cn(
+        'sticky top-0 z-30 flex min-h-[56px] items-center gap-3 border-b bg-card px-4 py-1.5 transition-colors sm:min-h-[72px] sm:bg-background sm:py-3 lg:px-8',
+        !scrolled && 'sm:border-transparent',
+      )}
+    >
       <MobileNav />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {back && (
@@ -75,9 +91,10 @@ export function Header({ title, back }: HeaderProps) {
             ← {back.label}
           </Link>
         )}
-        <h1 className="line-clamp-2 text-base font-bold leading-snug sm:truncate sm:text-lg lg:text-xl">{title}</h1>
+        <h1 className="line-clamp-2 text-lg font-bold leading-snug sm:truncate sm:text-xl lg:text-[23px]">{title}</h1>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        {actions && <div className="flex items-center gap-2 sm:mr-2">{actions}</div>}
         <LocaleBootstrap userId={user?.id ?? null} />
         <div className="hidden sm:block">
           <LanguageSwitcher />

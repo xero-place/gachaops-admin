@@ -16,7 +16,7 @@ export const salesEventsDict = {
     providerPh: "PSP絞り込み",
     undispensed: "未排出",
     // page
-    title: "売上管理",
+    title: "売上",
     home: "ホーム",
     // undispensed banner
     undispensedBanner: (count: string, yen: string) => `未排出（課金済み・排出なし）が ${count} 件（${yen}）あります。`,

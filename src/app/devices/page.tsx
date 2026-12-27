@@ -12,7 +12,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { AppShell } from '@/components/layout/app-shell';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -30,16 +30,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { PaySummaryText, usePaySummary } from '@/components/domain/pay-summary';
+import { PayLines, usePaySummary } from '@/components/domain/pay-summary';
 import { useUsCustomerIds } from '@/lib/market';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Volume2, Search, Zap, X, Loader2, Plus, ExternalLink, CalendarClock, Pencil } from 'lucide-react';
-import {
-  DeviceStatusBadge,
-} from '@/components/domain/status-badges';
+import { Search, Zap, X, Loader2, Plus, ExternalLink, CalendarClock, Pencil, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { LiveControlSheet } from '@/components/domain/live-control-sheet';
 import { DeviceCreateDialog } from '@/components/domain/device-create-dialog';
 import { api, ApiError } from '@/lib/api';
+import { fetchAllDevices, isOffline } from '@/lib/all-devices';
 import { tokenStore } from '@/lib/token-store';  // S145: lv1_super判定
 import type { Device, Store } from '@/types/domain';
 import { useLiveStore, applyOverridesToDevices } from '@/stores/live-control-store';
@@ -47,10 +45,10 @@ import { fmtRelative } from '@/lib/format';
 import { getUpcomingReservation, fmtReservation, type PlanScheduleLite } from '@/lib/plan-reservation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { DeviceStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { devicesDict } from '@/i18n/ns/devices';
 
+interface ProgramThumb { id: string; scene_previews?: { thumbnail_url: string | null }[] }
 interface ListResponse<T> { items?: T[]; data?: T[]; total?: number }
 
 export default function DevicesPage() {
@@ -81,17 +79,16 @@ export default function DevicesPage() {
     (async () => {
       try {
         const [devR, strR, planR, machR, apkR] = await Promise.all([
-          api.get<ListResponse<Device> | Device[]>('/devices?limit=200'),
+          fetchAllDevices(),
           api.get<ListResponse<Store> | Store[]>('/stores?limit=200'),
           api.get<ListResponse<PlanScheduleLite> | PlanScheduleLite[]>('/plan-schedules?limit=100'),
           api.get<{ device_id: string; remaining_balls: number; total_balls: number; low_stock_threshold: number; is_low: boolean; free_mode?: boolean }[]>('/gacha/machines').catch(() => []),
           api.get<{ items?: { version_code: number; uploaded_at: string }[] } | { version_code: number; uploaded_at: string }[]>('/apk/releases?limit=100').catch(() => []),
         ]);
         if (cancelled) return;
-        const dArr = Array.isArray(devR) ? devR : (devR.items ?? devR.data ?? []);
         const sArr = Array.isArray(strR) ? strR : (strR.items ?? strR.data ?? []);
         const pArr = Array.isArray(planR) ? planR : (planR.items ?? planR.data ?? []);
-        setDevices(dArr);
+        setDevices(devR);
         setStores(sArr);
         setPlanSchedules(pArr);
         const mArr = Array.isArray(machR) ? machR : [];
@@ -111,6 +108,24 @@ export default function DevicesPage() {
       }
     })();
     return () => { cancelled = true; };
+  }, []);
+
+  // 流している映像の絵。一覧より後から読み、読めなくても一覧はそのまま使える
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    api.get<ListResponse<ProgramThumb> | ProgramThumb[]>('/programs?limit=500')
+      .then((r) => {
+        if (!alive) return;
+        const m: Record<string, string> = {};
+        for (const p of Array.isArray(r) ? r : (r.items ?? r.data ?? [])) {
+          const url = p.scene_previews?.find((x) => x.thumbnail_url)?.thumbnail_url;
+          if (url) m[p.id] = url;
+        }
+        setThumbs(m);
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
   }, []);
 
   async function handleRename() {
@@ -135,11 +150,15 @@ export default function DevicesPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [storeFilter, setStoreFilter] = useState<string>('all');
   const [groupFilter, setGroupFilter] = useState<string>('all');  // S209: group filter
+  const [customerFilter, setCustomerFilter] = useState<string>('all');
+  const [filterOpen, setFilterOpen] = useState(false);  // スマホの絞り込み
+  const [picking, setPicking] = useState(false);        // スマホ・iPad で選ぶ印を出す
   // S200: remember list filters across navigation (device detail → back).
   // Restore after mount (hydration-safe); skip the first persist so the saved
   // value is never overwritten by the initial defaults.
   // S262c: ホームの「売り切れのマシン」から ?soldout=1 で来たときだけ、在庫0のマシンに絞る（表示だけの絞り込み）
   const [soldOutOnly, setSoldOutOnly] = useState(false);
+  const [lowOnly, setLowOnly] = useState(false);
   // S262f: ホームの数字から来たときは、ホームの台数と同じく「顧客のマシン」だけに絞る（弊社の在庫を除く）
   const [customersOnly, setCustomersOnly] = useState(false);
   const [fromHomeOffline, setFromHomeOffline] = useState(false);
@@ -148,11 +167,12 @@ export default function DevicesPage() {
     try {
       const raw = sessionStorage.getItem('gachaops_devices_filter');
       if (raw) {
-        const f = JSON.parse(raw) as { search?: string; statusFilter?: string; storeFilter?: string; groupFilter?: string };
+        const f = JSON.parse(raw) as { search?: string; statusFilter?: string; storeFilter?: string; groupFilter?: string; customerFilter?: string };
         if (typeof f.search === 'string') setSearch(f.search);
         if (typeof f.statusFilter === 'string') setStatusFilter(f.statusFilter);
         if (typeof f.storeFilter === 'string') setStoreFilter(f.storeFilter);
         if (typeof f.groupFilter === 'string') setGroupFilter(f.groupFilter);
+        if (typeof f.customerFilter === 'string') setCustomerFilter(f.customerFilter);
       }
     } catch {
       // ignore corrupt / unavailable storage
@@ -165,19 +185,23 @@ export default function DevicesPage() {
       // S262c: ホームの「つながっていないマシン」「売り切れのマシン」から来たときの絞り込み
       const usp = new URLSearchParams(window.location.search);
       const st = usp.get('status');
+      // ホームから来たときの絞り込みは、次に開いたときまで残さない
+      const once = st === 'offline' && (usp.get('from') === 'home' || usp.get('scope') === 'customers');
       if (st && ['online', 'offline', 'maintenance', 'never_connected'].includes(st)) {
-        setStatusFilter(st);
+        setStatusFilter(once ? 'all' : st);
         setStoreFilter('all');
         setGroupFilter('all');
+        setCustomerFilter('all');
         setSearch('');
       }
       if (usp.get('scope') === 'customers') setCustomersOnly(true);
-      if (st === 'offline' && usp.get('scope') === 'customers') { setFromHomeOffline(true); setStatusFilter('all'); }
-      if (usp.get('soldout') === '1') {
-        setSoldOutOnly(true);
+      if (once) setFromHomeOffline(true);
+      if (usp.get('soldout') === '1' || usp.get('low') === '1') {
+        if (usp.get('soldout') === '1') setSoldOutOnly(true); else setLowOnly(true);
         setStatusFilter('all');
         setStoreFilter('all');
         setGroupFilter('all');
+        setCustomerFilter('all');
         setSearch('');
       }
       const sid = new URLSearchParams(window.location.search).get('store_id');
@@ -185,6 +209,7 @@ export default function DevicesPage() {
         setStoreFilter(sid);
         setStatusFilter('all');
         setGroupFilter('all');
+        setCustomerFilter('all');
         setSearch('');
       }
     } catch {
@@ -199,12 +224,12 @@ export default function DevicesPage() {
     try {
       sessionStorage.setItem(
         'gachaops_devices_filter',
-        JSON.stringify({ search, statusFilter, storeFilter, groupFilter }),
+        JSON.stringify({ search, statusFilter, storeFilter, groupFilter, customerFilter }),
       );
     } catch {
       // ignore storage failures (private mode etc.)
     }
-  }, [search, statusFilter, storeFilter, groupFilter]);
+  }, [search, statusFilter, storeFilter, groupFilter, customerFilter]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sheetOpen, setSheetOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -212,25 +237,44 @@ export default function DevicesPage() {
 
   const effectiveDevices = useMemo(() => applyOverridesToDevices(devices, overrides), [devices, overrides]);
 
+  // 顧客で絞れるのは弊社だけ。選んだ顧客に合わせて、店舗とグループの候補も絞る
+  const byCustomer = isSuperAdmin && customerFilter !== 'all';
+  const customerOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    devices.forEach((d) => { if (d.customer_id) m.set(d.customer_id, d.customer_name ?? d.customer_id); });
+    return Array.from(m, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  }, [devices]);
+  const storeOptions = useMemo(() => {
+    if (!byCustomer) return stores;
+    const ids = new Set(devices.filter((d) => d.customer_id === customerFilter).map((d) => d.store_id));
+    return stores.filter((x) => ids.has(x.id));
+  }, [stores, devices, byCustomer, customerFilter]);
+  useEffect(() => {
+    if (customerFilter !== 'all' && devices.length > 0 && (!isSuperAdmin || !customerOptions.some((c) => c.id === customerFilter))) {
+      setCustomerFilter('all');
+    }
+  }, [customerFilter, customerOptions, devices.length, isSuperAdmin]);
+
   // S209: group options derived from loaded devices (group_ids <-> group_names by index).
   const groupOptions = useMemo(() => {
     const m = new Map<string, string>();
     devices.forEach((d) => {
+      if (byCustomer && d.customer_id !== customerFilter) return;
       (d.group_ids ?? []).forEach((gid, i) => {
         if (gid && !m.has(gid)) m.set(gid, d.group_names?.[i] ?? gid);
       });
     });
     return Array.from(m, ([id, name]) => ({ id, name }));
-  }, [devices]);
+  }, [devices, byCustomer, customerFilter]);
 
   // 記憶していた店舗/グループ絞り込みが「現在のアカウント」に存在しない場合(運営の成り代わりで
   // 別顧客の店舗IDが sessionStorage に残っている等)は「すべて」に戻す。
   // これをしないと、該当しない絞り込みのままで端末が1件も表示されない。
   useEffect(() => {
-    if (storeFilter !== 'all' && stores.length > 0 && !stores.some((s) => s.id === storeFilter)) {
+    if (storeFilter !== 'all' && stores.length > 0 && !storeOptions.some((s) => s.id === storeFilter)) {
       setStoreFilter('all');
     }
-  }, [stores, storeFilter]);
+  }, [stores.length, storeOptions, storeFilter]);
   useEffect(() => {
     if (groupFilter !== 'all' && devices.length > 0 && !groupOptions.some((g) => g.id === groupFilter)) {
       setGroupFilter('all');
@@ -239,10 +283,15 @@ export default function DevicesPage() {
 
   const filtered = useMemo(() => {
     return effectiveDevices.filter((d) => {
-      if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (statusFilter === 'refill') {
+        if (!needsRefill(stockMap[d.id])) return false;
+      } else if (statusFilter === 'offline') {
+        if (!isOffline(d)) return false;
+      } else if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (byCustomer && d.customer_id !== customerFilter) return false;
+      if (lowOnly && !(needsRefill(stockMap[d.id]) && stockMap[d.id].remaining_balls > 0)) return false;
       if (customersOnly && myCustomerId && d.customer_id === myCustomerId) return false;
-      // S262f: ホームの「つながっていないマシン」と同じ数え方（オンライン以外＝未接続・メンテナンス中も含む）
-      if (fromHomeOffline && d.status === 'online') return false;
+      if (fromHomeOffline && !isOffline(d)) return false;
       if (soldOutOnly) {
         const st = stockMap[d.id];
         if (!st || st.free_mode || st.remaining_balls > 0) return false;
@@ -255,7 +304,7 @@ export default function DevicesPage() {
       }
       return true;
     });
-  }, [search, statusFilter, storeFilter, groupFilter, effectiveDevices, soldOutOnly, stockMap, customersOnly, myCustomerId, fromHomeOffline]);
+  }, [search, statusFilter, storeFilter, groupFilter, effectiveDevices, soldOutOnly, stockMap, customersOnly, myCustomerId, fromHomeOffline, byCustomer, customerFilter, lowOnly]);
 
   const toggleOne = (id: string) => {
     setSelected((prev) => {
@@ -284,28 +333,11 @@ export default function DevicesPage() {
     return {
       all: devices.length,
       online: devices.filter((d) => d.status === 'online').length,
-      offline: devices.filter((d) => d.status === 'offline').length,
+      offline: devices.filter(isOffline).length,
       maintenance: devices.filter((d) => d.status === 'maintenance').length,
+      refill: devices.filter((d) => needsRefill(stockMap[d.id])).length,
     };
-  }, [devices]);
-
-  // S422: 表が入りきらないときだけ、「操作」の列を右端に残す（入りきるときは今までどおり）
-  const tableCardRef = useRef<HTMLDivElement>(null);
-  const [tableOverflow, setTableOverflow] = useState(false);
-  useEffect(() => {
-    const wrap = tableCardRef.current?.querySelector('table')?.parentElement;
-    if (!wrap || typeof ResizeObserver === 'undefined') return;
-    const check = () => setTableOverflow(wrap.scrollWidth > wrap.clientWidth + 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(wrap);
-    const tbl = wrap.querySelector('table');
-    if (tbl) ro.observe(tbl);
-    return () => ro.disconnect();
-  }, [loading, filtered.length]);
-  const actionStick = tableOverflow
-    ? 'sticky right-0 z-[1] bg-card transition-colors shadow-[inset_0_-1px_0_hsl(var(--border)),-6px_0_6px_-6px_rgba(0,0,0,0.18)] group-hover:bg-[color-mix(in_srgb,hsl(var(--muted))_50%,hsl(var(--card)))] group-data-[state=selected]:bg-muted'
-    : '';
+  }, [devices, stockMap]);
 
   if (loading) {
     return (
@@ -318,54 +350,61 @@ export default function DevicesPage() {
   }
 
   // S419: 表（パソコン）とカード（iPad・スマホ）で同じ中身を出すための部品
+  // 新しいアプリが出ているマシンだけに出す
+  const updateNote = (d: Device) => {
+    if (latestApkCode == null) return null;
+    const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
+    const dvc = nums.length ? Math.max(...nums) : null;
+    if (dvc == null || dvc >= latestApkCode) return null;
+    return <span className="block text-xs font-bold text-warn">{t.needsUpdate}</span>;
+  };
   const nameBlock = (d: Device, big = false) => (
     <>
-      <div className={big ? 'flex flex-wrap items-center gap-x-1.5 text-[17px] font-bold leading-snug' : 'text-sm flex items-center gap-1.5'}>
-        <span>{d.name}</span>
-        {(() => {
-          if (latestApkCode == null) return null;
-          const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
-          const dvc = nums.length ? Math.max(...nums) : null;
-          if (dvc == null) return null;
-          return dvc >= latestApkCode
-            ? <span className="text-[11px] font-normal text-muted-foreground">{t.latest}</span>
-            : null;
-        })()}
-      </div>
-      {/* S314: 「アプリの更新が必要」は対象マシンのみ、常にマシン名の下の行に出す */}
-      {(() => {
-        if (latestApkCode == null) return null;
-        const nums = [...(d.app_version ?? '').matchAll(/\(vc(\d+)\)/g)].map((x) => Number(x[1]));
-        const dvc = nums.length ? Math.max(...nums) : null;
-        if (dvc == null || dvc >= latestApkCode) return null;
-        return <div className="text-[11px] font-bold text-warn">{t.needsUpdate}</div>;
-      })()}
-      {isSuperAdmin && d.customer_name && (
-        <div className="text-xs text-muted-foreground">{d.customer_name}</div>
+      <span className={`font-bold leading-snug ${big ? 'block text-lg' : 'block truncate text-[15.5px]'}`} title={d.name}>{d.name}</span>
+      {isSuperAdmin && d.customer_name && !big && (
+        <span className="block truncate text-[13px] text-muted-foreground" title={d.customer_name}>{d.customer_name}</span>
       )}
+      {!big && updateNote(d)}
     </>
   );
-  const statusBlock = (d: Device) => (
-    <>
-      <DeviceStatusBadge status={d.status as DeviceStatus} />
-      {/* S314: 最終接続は状態の下に小さく（列を1つ減らして横幅を詰める） */}
-      <div className="mt-1 text-[11px] text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</div>
-    </>
-  );
+  const statusBlock = (d: Device) => {
+    const on = d.status === 'online';
+    const look = on ? '' : d.status === 'offline' ? 'font-bold text-destructive' : d.status === 'maintenance' ? 'font-bold text-warn' : 'text-muted-foreground';
+    return (
+      <>
+        <span className={`inline-flex items-center gap-[7px] whitespace-nowrap text-sm ${look}`} title={fmtRelative(d.last_heartbeat_at)}>
+          <span className={`h-2 w-2 shrink-0 rounded-full ${on ? 'bg-ok' : 'border-2 border-current'}`} aria-hidden="true" />
+          {on ? t.online : d.status === 'offline' ? t.offline : d.status === 'maintenance' ? t.maintenance : t.neverConnected}
+        </span>
+        {!on && d.last_heartbeat_at && (
+          <span className="block whitespace-nowrap pl-[15px] text-[13px] text-muted-foreground">{fmtRelative(d.last_heartbeat_at)}</span>
+        )}
+      </>
+    );
+  };
+  const thumbBlock = (d: Device, cls: string) => {
+    const src = d.current_program_id ? thumbs[d.current_program_id] : undefined;
+    return (
+      <span className={`relative block shrink-0 overflow-hidden bg-foreground/10 ${cls}`} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {src && <img src={src} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+      </span>
+    );
+  };
   const playingBlock = (d: Device, full: boolean) => (
     <>
       {d.current_program_name
-        ? <span className={full ? 'block [overflow-wrap:anywhere]' : 'block max-w-[200px] truncate'} title={d.current_program_name}>{d.current_program_name}</span>
+        ? <span className={full ? 'block [overflow-wrap:anywhere]' : 'line-clamp-2 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'} title={d.current_program_name}>{d.current_program_name}</span>
         : <span className="text-muted-foreground">—</span>}
       {d.current_program_has_media === false && (
-        <div className="mt-0.5 text-[11px] font-bold text-destructive">映像が入っていません（別の映像を流してください）</div>
+        <div className="mt-0.5 whitespace-normal text-xs font-bold text-destructive">映像が入っていません（別の映像を流してください）</div>
       )}
       {(() => {
         const rsv = getUpcomingReservation(d.group_ids, planSchedules);
         return rsv ? (
-          <div className="mt-1 flex items-center gap-1 text-[10px] text-blue-400">
+          <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
             <CalendarClock className="h-2.5 w-2.5 shrink-0" />
-            <span>{t.reservationText(fmtReservation(rsv.start_at), rsv.program_name)}</span>
+            <span className={full ? '' : 'line-clamp-2 whitespace-normal'} title={t.reservationText(fmtReservation(rsv.start_at), rsv.program_name)}>{t.reservationText(fmtReservation(rsv.start_at), rsv.program_name)}</span>
           </div>
         ) : null;
       })()}
@@ -380,63 +419,59 @@ export default function DevicesPage() {
     <>
       {/* S313: 詳細「演出」タブの「いまの設定」と同じ素材名。旧来の既定パック名や「ON」は出さない */}
       {!d.effect_on
-        ? <span className="text-muted-foreground">OFF</span>
+        ? <span className="text-muted-foreground">{t.effectOff}</span>
         : d.effect_name
-          ? <span className={full ? 'flex flex-wrap items-baseline gap-x-1' : 'flex max-w-[170px] items-baseline gap-1'} title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
-              <span className={full ? '[overflow-wrap:anywhere]' : 'truncate'}>{d.effect_name}</span>
+          ? <span className={full ? 'flex flex-wrap items-baseline gap-x-1' : 'flex items-baseline gap-1'} title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
+              <span className={full ? '[overflow-wrap:anywhere]' : 'line-clamp-2 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'}>{d.effect_name}</span>
               {(d.effect_more ?? 0) > 0 && <span className="shrink-0 text-muted-foreground">{t.effectMore(d.effect_more ?? 0)}</span>}
             </span>
           : <span className="text-muted-foreground">{t.effectUnset}</span>}
     </>
   );
-  const volumeBlock = (d: Device) => (
-    <div className="flex items-center gap-1.5">
-      <Volume2 className="h-3 w-3 text-muted-foreground" />
-      {d.volume}
-    </div>
-  );
-  const stockBlock = (d: Device) => (
-    <>
-      {(() => {
-        const st = stockMap[d.id];
-        if (!st) return <span className="text-muted-foreground">—</span>;
-        // S235: フリーモード中は個数ではなく Free と表示
-        if (st.free_mode) {
-          return (
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-primary">{t.freeMode}</span>
-              <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
-                <div className="h-full w-full rounded-full bg-primary" />
-              </div>
-            </div>
-          );
-        }
-        // ★stock-total: 分母を「設定した総数(total_balls)」にする(旧: アラートしきい値)
-        const _denom = st.total_balls > 0 ? st.total_balls : Math.max(st.remaining_balls, 1);
-        const pct = Math.min(100, Math.round((st.remaining_balls / _denom) * 100));
-        return (
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className={st.is_low ? 'text-destructive font-semibold' : ''}>{st.remaining_balls.toLocaleString('ja-JP')}</span>
-              <span className="text-muted-foreground">/ {st.total_balls.toLocaleString('ja-JP')}</span>
-            </div>
-            {/* S422: 「補充してください」は数字の下（在庫の列を細くする） */}
-            {st.is_low && (
-              <span className="text-[11px] font-bold text-destructive">{t.refill}</span>
+  const stockBlock = (d: Device) => {
+    const st = stockMap[d.id];
+    if (!st) return <span className="text-muted-foreground">—</span>;
+    // S235: フリーモード中は個数ではなく Free と表示
+    if (st.free_mode) return <span className="text-sm">{t.freeMode}</span>;
+    const low = needsRefill(st);
+    // ★stock-total: 分母を「設定した総数(total_balls)」にする(旧: アラートしきい値)
+    const denom = st.total_balls > 0 ? st.total_balls : Math.max(st.remaining_balls, 1);
+    const pct = Math.min(100, Math.max(0, Math.round((st.remaining_balls / denom) * 100)));
+    return (
+      <span className="block" title={low ? t.refill : undefined}>
+        <span className="block text-sm leading-snug tabular-nums">
+          {st.remaining_balls <= 0
+            ? <b className="text-destructive">{t.soldOut}</b>
+            : (
+              <>
+                <b className={low ? 'text-destructive' : ''}>{st.remaining_balls.toLocaleString('ja-JP')}</b>
+                <span className="text-[13px] text-muted-foreground"> / {st.total_balls.toLocaleString('ja-JP')}</span>
+              </>
             )}
-            <div className="h-1 w-14 rounded-full bg-muted overflow-hidden">
-              <div className={`h-full rounded-full ${st.is_low ? 'bg-destructive' : 'bg-primary'}`} style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-        );
-      })()}
-    </>
-  );
-  const renameButton = (d: Device, big: boolean) => (
+        </span>
+        <span className="mt-1 block h-[5px] overflow-hidden rounded-full bg-foreground/10">
+          <span className={`block h-full rounded-full ${low ? 'bg-destructive' : 'bg-foreground/70'}`} style={{ width: `${pct}%` }} />
+        </span>
+      </span>
+    );
+  };
+  const stockShort = (d: Device) => {
+    const st = stockMap[d.id];
+    if (!st) return null;
+    if (st.free_mode) return <span className="text-[13px] text-muted-foreground">{t.freeMode}</span>;
+    if (st.remaining_balls <= 0) return <b className="text-destructive">{t.soldOut}</b>;
+    return (
+      <span className="text-[13px] text-muted-foreground">
+        {t.colStock} <b className={`text-[15px] ${needsRefill(st) ? 'text-destructive' : 'text-foreground'}`}>{st.remaining_balls.toLocaleString('ja-JP')}</b>
+        {' / '}{st.total_balls.toLocaleString('ja-JP')}
+      </span>
+    );
+  };
+  const renameButton = (d: Device) => (
     <Button
       variant="ghost"
       size="icon"
-      className={big ? 'h-10 w-10 border' : 'h-7 w-7'}
+      className="h-9 w-9 text-muted-foreground max-xl:h-11 max-xl:w-11"
       title={t.renameTooltip}
       onClick={(e) => { e.stopPropagation(); setRenameDevice(d); setRenameValue(d.name); setRenameError(null); }}
     >
@@ -444,109 +479,132 @@ export default function DevicesPage() {
     </Button>
   );
 
+  const onlineShown = filtered.filter((d) => d.status === 'online');
+  const clearHome = () => { setSoldOutOnly(false); setLowOnly(false); setCustomersOnly(false); setFromHomeOffline(false); };
+  const chooseTab = (v: string) => {
+    clearHome();
+    setStatusFilter(v);
+    // 読み直したときに、ホームから来たときの絞り込みへ戻らないようにする
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+  };
+  const fromHome = soldOutOnly || lowOnly;
+  const narrowed = [customerFilter, storeFilter, groupFilter].filter((v) => v !== 'all').length;
+  const tabs: { key: string; label: string; n: number; alert?: boolean; late?: string }[] = [
+    { key: 'all', label: t.tabAll, n: counts.all },
+    { key: 'online', label: t.online, n: counts.online, late: 'max-sm:order-1' },
+    { key: 'offline', label: t.offline, n: counts.offline, alert: true },
+    { key: 'refill', label: t.tabRefill, n: counts.refill, alert: true },
+    { key: 'maintenance', label: t.maintenance, n: counts.maintenance, late: 'max-sm:order-2' },
+  ];
+
   return (
-    <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
+    <AppShell
+      title={t.title}
+      breadcrumb={[t.home, t.title]}
+      actions={isSuperAdmin ? <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => setCreateOpen(true)}><Plus /><span className="max-sm:sr-only">{t.createDevice}</span></Button> : undefined}
+    >
       {loadError && (
         <div className="mb-4 p-3 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
           {t.fetchError(loadError)}
         </div>
       )}
-      {(soldOutOnly || fromHomeOffline) && (
+      {fromHome && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border bg-card px-4 py-3 text-sm">
           <span className="font-bold">
-            {soldOutOnly ? '売り切れ（残り0個）' : 'オフラインの'}マシンだけを表示しています{customersOnly ? '（顧客のマシンのみ・弊社の在庫を除く）' : ''}：{filtered.length}台
+            {soldOutOnly ? '売り切れ' : 'もうすぐ売り切れ'}　{filtered.length.toLocaleString('ja-JP')}台
           </span>
-          <Button variant="outline" size="sm" onClick={() => { setSoldOutOnly(false); setCustomersOnly(false); setFromHomeOffline(false); setStatusFilter('all'); }}>すべてのマシンを表示</Button>
+          <Button variant="outline" size="sm" onClick={() => chooseTab('all')}>すべてのマシンを表示</Button>
         </div>
       )}
-      {/* Stat strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        <StatCell label={t.statAll} value={counts.all} active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
-        <StatCell label={t.statOnline} value={counts.online} accent="ok" active={statusFilter === 'online'} onClick={() => setStatusFilter('online')} />
-        <StatCell label={t.statOffline} value={counts.offline} accent="destructive" active={statusFilter === 'offline'} onClick={() => setStatusFilter('offline')} />
-        <StatCell label={t.statMaintenance} value={counts.maintenance} accent="warn" active={statusFilter === 'maintenance'} onClick={() => setStatusFilter('maintenance')} />
+      <div role="group" aria-label={t.statusPlaceholder} className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-max min-w-full gap-5 border-b sm:gap-7">
+          {tabs.map((x) => {
+            const on = !fromHome && (fromHomeOffline ? 'offline' : statusFilter) === x.key;
+            return (
+              <button
+                key={x.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => chooseTab(x.key)}
+                className={`${x.late ?? ''} -mb-px min-h-[44px] whitespace-nowrap border-b-[2.5px] px-0.5 text-sm ${on ? 'border-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+              >
+                {x.label}
+                <b className={`ml-1.5 tabular-nums ${x.alert && x.n > 0 ? 'text-destructive' : ''}`}>{x.n.toLocaleString('ja-JP')}</b>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Filter bar */}
-      <Card className="mb-4">
-        <CardContent className="p-3 flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[240px] sm:max-w-md">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder={t.searchPlaceholder}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 h-8 text-xs max-sm:h-11"
-            />
-          </div>
+      <div className="mb-4 flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-0 flex-1 xl:w-[260px] xl:flex-none">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-11 pl-9 text-sm"
+          />
+        </div>
+        <Button
+          variant="outline"
+          className="px-3.5 sm:hidden"
+          aria-expanded={filterOpen}
+          aria-label={t.filter}
+          onClick={() => setFilterOpen((v) => !v)}
+        >
+          <SlidersHorizontal />{narrowed > 0 && <span className="text-primary">{narrowed}</span>}
+        </Button>
+        <Button variant="outline" className="px-3.5 xl:hidden" onClick={() => { if (picking) clearSelection(); setPicking(!picking); }}>
+          {picking ? t.pickDone : t.pickShort}
+        </Button>
+        <div className={`${filterOpen ? 'grid' : 'hidden'} w-full grid-cols-1 gap-2.5 sm:grid sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none xl:w-auto xl:auto-cols-auto`}>
+          {isSuperAdmin && (
+            <Select value={customerFilter} onValueChange={setCustomerFilter}>
+              <SelectTrigger className="h-11 text-sm xl:w-[180px]" aria-label={t.allCustomers}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t.allCustomers}</SelectItem>
+                {customerOptions.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
           <Select value={storeFilter} onValueChange={setStoreFilter}>
-            <SelectTrigger className="w-[calc(50%-4px)] sm:w-[200px] h-8 text-xs max-sm:h-11">
-              <SelectValue placeholder={t.storePlaceholder} />
-            </SelectTrigger>
+            <SelectTrigger className="h-11 text-sm xl:w-[170px]" aria-label={t.storePlaceholder}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allStores}</SelectItem>
-              {stores.map((s) => (
-                <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[calc(50%-4px)] sm:w-[140px] h-8 text-xs max-sm:h-11">
-              <SelectValue placeholder={t.statusPlaceholder} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t.allStatuses}</SelectItem>
-              <SelectItem value="online">{t.online}</SelectItem>
-              <SelectItem value="offline">{t.offline}</SelectItem>
-              <SelectItem value="maintenance">{t.maintenance}</SelectItem>
+              {storeOptions.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={groupFilter} onValueChange={setGroupFilter}>
-            <SelectTrigger className="w-full sm:w-[180px] h-8 text-xs max-sm:h-11">
-              <SelectValue placeholder={t.groupPlaceholder} />
-            </SelectTrigger>
+            <SelectTrigger className="h-11 text-sm xl:w-[180px]" aria-label={t.groupPlaceholder}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t.allGroups}</SelectItem>
-              {groupOptions.map((g) => (
-                <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>
-              ))}
+              {groupOptions.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
             </SelectContent>
           </Select>
-          <div className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
-            {t.itemCount(filtered.length, devices.length)}
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            className="gap-1.5 max-sm:h-11 max-sm:w-full"
-            onClick={() => {
-              const ids = filtered.filter((d) => d.status === 'online').map((d) => d.id);
-              setSelected(new Set(ids));
-            }}
-            disabled={filtered.filter((d) => d.status === 'online').length === 0}
-          >
-            <Zap className="h-3.5 w-3.5" />{t.selectFiltered}
-          </Button>
-          {/* S262: マシンの登録は弊社スタッフのみ（顧客には割り当てて渡す） */}
-          {isSuperAdmin && (
-          <Button
-            size="sm"
-            className="gap-1.5 max-sm:h-11 max-sm:w-full"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus className="h-3.5 w-3.5" />{t.createDevice}
-          </Button>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+        {filtered.length !== devices.length && (
+          <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{t.itemCount(filtered.length, devices.length)}</span>
+        )}
+        <Button
+          variant="outline"
+          className={`ml-auto max-xl:ml-0 max-sm:w-full ${picking ? '' : 'max-xl:hidden'}`}
+          onClick={() => setSelected(new Set(onlineShown.map((d) => d.id)))}
+          disabled={onlineShown.length === 0}
+        >
+          {picking ? t.pickAll : t.pick}
+        </Button>
+      </div>
 
-      {/* Device table（S419: 1,181px 以上だけ。それより狭いときは下のカード） */}
-      <Card ref={tableCardRef} className="hidden overflow-hidden min-[1181px]:block">
-        <Table className="min-w-[880px] [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:px-2.5 [&_td]:px-2.5">
+      {/* Device table（S419: 横幅 1,280px 以上だけ。それより狭いときは下のカード） */}
+      <Card className="hidden overflow-hidden xl:block">
+        <Table className="table-fixed [&_td]:px-2 [&_th]:whitespace-nowrap [&_th]:px-2">
           <TableHeader>
             <TableRow className="group">
-              <TableHead className="w-10">
+              <TableHead className="w-9">
                 <Checkbox
+                  className="block"
                   checked={
                     filtered.filter((d) => d.status === 'online').length > 0 &&
                     filtered.filter((d) => d.status === 'online').every((d) => selected.has(d.id))
@@ -559,25 +617,36 @@ export default function DevicesPage() {
                   aria-label={t.selectAllOnlineAria}
                 />
               </TableHead>
-              <TableHead>{t.colDevice}</TableHead>
-              <TableHead>{t.colGroup}</TableHead>
-              <TableHead>{t.colStatusLastSeen}</TableHead>
-              {paySummary && <TableHead>料金・支払い</TableHead>}
-              {/* S147c: モード列は非表示。play_modeは制御モードでUSB等の映像ソース実態を表せず誤解を生むため。発送後にルート1(signage連携で実ソース取得)で「映像」列として復活。 */}
-              {/* <TableHead>モード</TableHead> */}
+              <TableHead className="w-[13%]">{t.colDevice}</TableHead>
+              <TableHead className="w-[10%]">{t.colGroup}</TableHead>
+              <TableHead className="w-32">{t.colStatusLastSeen}</TableHead>
+              {paySummary && <TableHead className="w-[98px]">{t.colPrice}</TableHead>}
               <TableHead>{t.colPlaying}</TableHead>
-              <TableHead>{t.colEffect}</TableHead>
-              <TableHead>{t.colVolume}</TableHead>
-              <TableHead>{t.colStock}</TableHead>
+              <TableHead className="w-[11%]">{t.colEffect}</TableHead>
+              <TableHead className="w-12">{t.colVolume}</TableHead>
+              <TableHead className="w-[98px]">{t.colStock}</TableHead>
               {/* S422: 表が入りきらない幅でも「操作」は右端に残す */}
-              <TableHead className={`text-right ${actionStick}`}>{t.colAction}</TableHead>
+              <TableHead className="w-20"><span className="sr-only">{t.colAction}</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map((d) => (
-              <TableRow key={d.id} className="group" data-state={selected.has(d.id) ? 'selected' : undefined}>
-                <TableCell>
+              <TableRow
+                key={d.id}
+                className="group cursor-pointer"
+                data-state={selected.has(d.id) ? 'selected' : undefined}
+                onClick={() => { if (!window.getSelection()?.toString()) router.push(`/devices/${d.id}`); }}
+              >
+                <TableCell
+                  className="cursor-default"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // 印のまわりを押しても選べる
+                    if (d.status === 'online' && !(e.target as HTMLElement).closest('[role="checkbox"]')) toggleOne(d.id);
+                  }}
+                >
                   <Checkbox
+                    className="block"
                     checked={selected.has(d.id)}
                     onCheckedChange={() => toggleOne(d.id)}
                     disabled={d.status !== 'online'}
@@ -585,43 +654,29 @@ export default function DevicesPage() {
                   />
                 </TableCell>
                 <TableCell>
-                  <Link href={`/devices/${d.id}`} className="hover:underline">
-                    {nameBlock(d)}
-                  </Link>
+                  <Link href={`/devices/${d.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{nameBlock(d)}</Link>
                 </TableCell>
-                <TableCell className="text-xs">
+                <TableCell>
                   {d.group_names && d.group_names.length > 0
-                    ? d.group_names.join(t.groupSep)
+                    ? <span className="block truncate" title={d.group_names.join(t.groupSep)}>{d.group_names.join(t.groupSep)}</span>
                     : <span className="text-muted-foreground">—</span>}
                 </TableCell>
+                <TableCell>{statusBlock(d)}</TableCell>
+                {paySummary && <TableCell><PayLines s={paySummary[d.id]} usd={usIds.has(d.customer_id)} /></TableCell>}
                 <TableCell>
-                  {statusBlock(d)}
-                </TableCell>
-                {paySummary && (
-                  <TableCell className="text-xs"><PaySummaryText s={paySummary[d.id]} stacked usd={usIds.has(d.customer_id)} /></TableCell>
-                )}
-                {/* S147c: モード列セル非表示（ヘッダーと対応）。発送後ルート1で復活。
-                <TableCell>
-                  <div className="flex items-center gap-1.5">
-                    <PlayModeBadge mode={d.play_mode} />
-                    {overrides[d.id] && <Zap className="h-3 w-3 text-warn" />}
+                  <div className="flex items-center gap-2.5">
+                    {thumbBlock(d, 'h-9 w-6 rounded-[5px]')}
+                    <div className="min-w-0 flex-1">{playingBlock(d, false)}</div>
                   </div>
                 </TableCell>
-                */}
-                <TableCell className="text-xs">
-                  {playingBlock(d, false)}
-                </TableCell>
-                <TableCell className="text-xs">
-                  {effectBlock(d, false)}
-                </TableCell>
-                <TableCell className="text-xs tabular-nums">
-                  {volumeBlock(d)}
-                </TableCell>
-                <TableCell className="text-xs tabular-nums">
-                  {stockBlock(d)}
-                </TableCell>
-                <TableCell className={`text-right ${actionStick}`}>
-                  {renameButton(d, false)}
+                <TableCell>{effectBlock(d, false)}</TableCell>
+                <TableCell className="tabular-nums">{d.volume}</TableCell>
+                <TableCell className="tabular-nums">{stockBlock(d)}</TableCell>
+                <TableCell>
+                  <div className="flex items-center justify-end gap-1">
+                    {renameButton(d)}
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -638,7 +693,7 @@ export default function DevicesPage() {
 
 
       {/* S419: iPad・スマホは1台1枚のカード（表と同じ中身をすべて出す） */}
-      <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 min-[1181px]:hidden ${selected.size > 0 ? 'pb-32' : ''}`}>
+      <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden ${selected.size > 0 ? 'pb-32' : ''}`}>
         {filtered.map((d) => (
           <div
             key={d.id}
@@ -646,10 +701,10 @@ export default function DevicesPage() {
             tabIndex={0}
             onClick={() => router.push(`/devices/${d.id}`)}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) router.push(`/devices/${d.id}`); }}
-            className={`flex min-w-0 cursor-pointer flex-col gap-2.5 rounded-card border bg-card p-3.5 transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected.has(d.id) ? 'border-primary' : 'hover:border-foreground/25'}`}
+            className={`flex min-w-0 cursor-pointer items-start gap-3.5 rounded-card border bg-card p-3.5 transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected.has(d.id) ? 'border-primary' : 'hover:border-foreground/25'} ${isOffline(d) || needsRefill(stockMap[d.id]) ? 'max-sm:-order-1' : ''}`}
           >
-            <div className="flex items-start gap-2.5">
-              <div className="-m-2 p-2 pt-3" onClick={(e) => e.stopPropagation()}>
+            {(picking || selected.size > 0) && (
+              <div className="-my-2 -ml-2 -mr-3.5 self-center p-3" onClick={(e) => e.stopPropagation()}>
                 <Checkbox
                   checked={selected.has(d.id)}
                   onCheckedChange={() => toggleOne(d.id)}
@@ -657,32 +712,32 @@ export default function DevicesPage() {
                   aria-label={t.selectAria(d.name)}
                 />
               </div>
-              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">{nameBlock(d, true)}</div>
-              <div className="shrink-0 text-right">{statusBlock(d)}</div>
-              {renameButton(d, true)}
+            )}
+            {thumbBlock(d, 'h-[72px] w-12 rounded-[7px]')}
+            <div className="min-w-0 flex-1 text-sm leading-normal">
+              <div className="flex items-start gap-1">
+                {/* 名前が長いときは、状態を次の行へ送る */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+                  <div className="min-w-0">{nameBlock(d, true)}</div>
+                  <div>{statusBlock(d)}</div>
+                </div>
+                <span className="-my-2.5 -mr-3">{renameButton(d)}</span>
+              </div>
+              {updateNote(d)}
+              <div className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
+                {isSuperAdmin && d.customer_name && <span>{d.customer_name}</span>}
+                {(d.group_names ?? []).map((g, i) => <span key={`${g}-${i}`}>{g}</span>)}
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+                {paySummary ? <PayLines s={paySummary[d.id]} usd={usIds.has(d.customer_id)} inline /> : <span />}
+                {stockShort(d)}
+              </div>
+              <div className="mt-1.5">{playingBlock(d, true)}</div>
+              <div className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
+                <span className="flex min-w-0 gap-1.5"><span className="shrink-0 whitespace-nowrap">{t.colEffect}</span><span className="min-w-0">{effectBlock(d, true)}</span></span>
+                <span className="tabular-nums">{t.colVolume} {d.volume}</span>
+              </div>
             </div>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-t pt-2.5 text-[13px]">
-              <dt className="whitespace-nowrap text-muted-foreground">{t.colGroup}</dt>
-              <dd className="min-w-0 [overflow-wrap:anywhere]">
-                {d.group_names && d.group_names.length > 0
-                  ? d.group_names.map((g, i) => <span key={`${g}-${i}`} className="block">{g}</span>)
-                  : <span className="text-muted-foreground">—</span>}
-              </dd>
-              {paySummary && (
-                <>
-                  <dt className="whitespace-nowrap text-muted-foreground">料金・支払い</dt>
-                  <dd className="min-w-0"><PaySummaryText s={paySummary[d.id]} stacked usd={usIds.has(d.customer_id)} /></dd>
-                </>
-              )}
-              <dt className="whitespace-nowrap text-muted-foreground">{t.colPlaying}</dt>
-              <dd className="min-w-0">{playingBlock(d, true)}</dd>
-              <dt className="whitespace-nowrap text-muted-foreground">{t.colEffect}</dt>
-              <dd className="min-w-0">{effectBlock(d, true)}</dd>
-              <dt className="whitespace-nowrap text-muted-foreground">{t.colVolume}</dt>
-              <dd className="tabular-nums">{volumeBlock(d)}</dd>
-              <dt className="whitespace-nowrap text-muted-foreground">{t.colStock}</dt>
-              <dd className="tabular-nums">{stockBlock(d)}</dd>
-            </dl>
           </div>
         ))}
         {filtered.length === 0 && (
@@ -692,15 +747,15 @@ export default function DevicesPage() {
 
       {/* Floating selection bar */}
       {selected.size > 0 && (
-        <div className="fixed bottom-3 left-3 right-3 z-40 rounded-lg border bg-card shadow-2xl px-3 py-2.5 flex flex-wrap items-center justify-center gap-2 backdrop-blur sm:bottom-6 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:flex-nowrap sm:px-4 sm:py-3 sm:gap-3">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={clearSelection}>
+        <div className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-3 right-3 z-40 rounded-lg border bg-card shadow-2xl px-3 py-2.5 flex flex-wrap items-center justify-center gap-2 backdrop-blur sm:bottom-6 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:flex-nowrap sm:px-4 sm:py-3 sm:gap-3">
+          <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={t.pickDone} onClick={() => { clearSelection(); setPicking(false); }}>
             <X className="h-3.5 w-3.5" />
           </Button>
-          <div className="text-sm">
-            <span className="font-semibold tabular-nums">{selected.size}</span>
+          <div className="whitespace-nowrap text-sm">
+            <span className="font-semibold tabular-nums">{selected.size.toLocaleString('ja-JP')}</span>
             <span className="text-muted-foreground">{t.selectedSuffix}</span>
           </div>
-          <div className="h-5 w-px bg-border" />
+          <div className="h-5 w-px bg-border max-sm:hidden" />
           <Button size="sm" className="gap-1.5" onClick={() => setSheetOpen(true)}>
             <Zap className="h-3.5 w-3.5" />{t.switchSelected}
           </Button>
@@ -793,27 +848,7 @@ export default function DevicesPage() {
   );
 }
 
-function StatCell({
-  label,
-  value,
-  accent,
-  active,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  accent?: 'ok' | 'destructive' | 'warn';
-  active?: boolean;
-  onClick: () => void;
-}) {
-  const colors = accent === 'ok' ? 'text-ok' : accent === 'destructive' ? 'text-destructive' : accent === 'warn' ? 'text-warn' : 'text-foreground';
-  return (
-    <button
-      onClick={onClick}
-      className={`text-left rounded-lg border bg-card p-4 transition-colors ${active ? 'ring-2 ring-primary border-primary' : 'hover:bg-accent'}`}
-    >
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-2xl font-semibold tabular-nums mt-1 ${colors}`}>{value}</div>
-    </button>
-  );
+/** 残りが少ない（0個も含む）。在庫を数えない設定の台は入れない */
+function needsRefill(s?: { remaining_balls: number; is_low: boolean; free_mode?: boolean }): boolean {
+  return !!s && !s.free_mode && (s.is_low || s.remaining_balls <= 0);
 }

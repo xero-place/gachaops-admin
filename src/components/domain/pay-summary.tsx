@@ -115,3 +115,25 @@ export function PaySummaryText({ s, className, stacked = false, usd = false }: {
     </span>
   );
 }
+
+/** マシンの一覧用。1行目に料金、2行目に受け付けている払い方 */
+export function PayLines({ s, usd = false, inline = false }: { s: PaySummary | undefined; usd?: boolean; inline?: boolean }) {
+  if (!s) return <span className="text-muted-foreground">—</span>;
+  const ways = [
+    s.accept_mode === 'cash' && '現金',
+    s.accept_mode === 'token' && 'メダル',
+    s.qr_enabled && 'QR',
+  ].filter(Boolean).join('・') || '受け付けなし';
+  // メダルだけの台は料金を使わない
+  const medalOnly = s.accept_mode === 'token' && !s.qr_enabled;
+  const price = s.price_per_draw == null
+    ? <b className="text-warn">料金未設定</b>
+    : <b>{usd ? fmtUsdCents(s.price_per_draw) : `¥${s.price_per_draw.toLocaleString('ja-JP')}`}</b>;
+  if (medalOnly) return <b>メダル</b>;
+  return (
+    <span className={inline ? 'inline-flex flex-wrap items-baseline gap-x-2' : 'flex flex-col'}>
+      <span className="text-sm leading-snug">{price}</span>
+      <span className="text-[13px] text-muted-foreground">{ways}</span>
+    </span>
+  );
+}

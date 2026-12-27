@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { SidebarNav } from '@/components/layout/sidebar';
+import { useMobileMenu } from '@/store/useMobileMenu';
 import { useLocale } from '@/store/useLocale';
 
 const MOBILE_NAV_LABELS = {
@@ -19,7 +20,8 @@ export function MobileNav() {
   const pathname = usePathname();
   const locale = useLocale((s) => s.locale);
   const nl = locale === 'en' ? MOBILE_NAV_LABELS.en : MOBILE_NAV_LABELS.ja;
-  const [open, setOpen] = useState(false);
+  const open = useMobileMenu((s) => s.open);
+  const setOpen = useMobileMenu((s) => s.setOpen);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -29,7 +31,7 @@ export function MobileNav() {
   // ルート遷移で閉じる
   useEffect(() => {
     setOpen(false);
-  }, [pathname]);
+  }, [pathname, setOpen]);
 
   // 開いている間は背面スクロール抑止
   useEffect(() => {
@@ -69,7 +71,7 @@ export function MobileNav() {
         type="button"
         aria-label={nl.open}
         onClick={() => setOpen(true)}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-foreground hover:bg-accent lg:hidden"
+        className="hidden h-11 w-11 items-center justify-center rounded-lg text-foreground hover:bg-accent sm:inline-flex lg:hidden"
       >
         <Menu className="h-5 w-5" />
       </button>

@@ -22,9 +22,9 @@
  *   - /devices/bulk は「つながっているマシン」だけに送る（サーバー側で status == online に絞る）。
  *     つながっていないマシンは、あとで自動では反映されないので、選べないようにしている。
  *   - 同じ映像を複数台に送ると、サーバーが同じ開始時刻(play_at)を付けるため、同時に始まる。
- *   - 既存のグループ作成画面は顧客IDを送らない（作るのはログイン中の会社のグループ）。そのため
+ *   - 既存のグループの画面は顧客IDを送らない（作るのはログイン中の会社のグループ）。そのため
  *     弊社スタッフが他の顧客のグループを新しく作ることはこの画面ではせず、「この顧客として操作する」へ案内する。
- *   - ビデオウォールの分割・反映は、グループ作成画面の編集ダイアログにある既存の仕組みを使う（ここでは作らない）。
+ *   - ビデオウォールの分割・反映は、グループの画面の編集ダイアログにある既存の仕組みを使う（ここでは作らない）。
  */
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -609,7 +609,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                     <li key={did}>{nameOf(did)}：{gs.map((g) => g.name).join('／')}</li>
                   ))}
                 </ul>
-                <Link href="/device-groups" className="self-start font-bold underline underline-offset-4 hover:text-primary">グループ作成で直す →</Link>
+                <Link href="/device-groups" className="self-start font-bold underline underline-offset-4 hover:text-primary">グループの画面で直す →</Link>
               </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -788,7 +788,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
           <>
             <StepTitle
               title="マシンをどう並べますか？"
-              lead="ビデオウォールの分割と反映は、グループ作成の画面にある「ビデオウォール分割」で行います。ここでは、そのためのグループを用意します。"
+              lead="ビデオウォールの分割と反映は、グループの画面にある「ビデオウォール分割」で行います。ここでは、そのためのグループを用意します。"
             />
             <div className="grid max-w-[360px] grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
@@ -871,7 +871,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
             {mode === 'wall' && (
               <EmptyBox>
                 {sameAny ? `グループ「${sameAny.name}」を使います。` : `グループ「${saveName}」を作ります。`}
-                そのあと、グループ作成の画面で分割と反映を行います（次の画面で手順を案内します）。
+                そのあと、グループの画面で分割と反映を行います（次の画面で手順を案内します）。
               </EmptyBox>
             )}
             <WizardFooter
@@ -918,7 +918,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
               <div className="flex flex-col gap-2 rounded-xl border p-[18px] text-[15px] leading-relaxed">
                 <div className="font-bold">このあとの手順</div>
                 <ol className="list-decimal pl-5">
-                  <li>下の「グループ作成を開く」を押す</li>
+                  <li>下の「グループを開く」を押す</li>
                   <li>グループ「{madeGroup.name}」の「編集」を押す</li>
                   <li>「ビデオウォール分割」にチェックを入れ、元の映像を選び、行に {rows}、列に {cols} を入れて「作成」</li>
                   <li>「分割実行」が終わったら、1枚ずつマシンを選んで「実機に反映」</li>
@@ -934,7 +934,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                 )}
                 {mode === 'wall' ? (
                   <Button asChild className="h-12 px-6 text-[15px]">
-                    <Link href="/device-groups">グループ作成を開く</Link>
+                    <Link href="/device-groups">グループを開く</Link>
                   </Button>
                 ) : (
                   <Button asChild variant="outline" className="h-12 px-6 text-[15px]">
@@ -943,7 +943,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                 )}
                 {mode !== 'wall' && madeGroup && (
                   <Button asChild variant="outline" className="h-12 px-6 text-[15px]">
-                    <Link href="/device-groups">グループ作成を開く</Link>
+                    <Link href="/device-groups">グループを開く</Link>
                   </Button>
                 )}
                 <Button variant="outline" className="h-12 px-6 text-[15px]" onClick={restart}>

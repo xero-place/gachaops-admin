@@ -1,6 +1,6 @@
 export const deviceGroupsDict = {
   ja: {
-    title: "グループ作成",
+    title: "グループ",
     home: "ホーム",
     groups: "グループ",
     custUnset: "（顧客未設定）",

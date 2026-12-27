@@ -4,10 +4,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/store/useLocale';
-import { ManualButton } from '@/components/domain/manual-button';
+import { EXTERNAL, MANUAL_URL } from '@/lib/manual-links';
+import { ManualIcon, MoreIcon, NAV_ICONS } from '@/components/layout/nav-icons';
 import { useCurrentUser } from '@/lib/use-current-user';
 import { useRallyAccess } from '@/lib/use-rally-access';
 import { useRallyIntro } from '@/store/useRallyIntro';
@@ -36,11 +37,18 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const item = (it: ShellNavItem, small = false) => {
     const active = it.href === current;
     const look = cn(
-      'block rounded-lg px-3 transition-colors',
-      small ? 'py-2 text-[13px]' : 'py-[11px] text-sm',
+      'flex items-center gap-3 rounded-lg px-3 transition-colors',
+      small ? 'min-h-[38px] py-1.5 text-[13px]' : 'min-h-[42px] py-2 text-sm',
       active
         ? 'bg-[#2A2A2A] font-semibold text-white'
         : 'text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white',
+    );
+    const Icon = NAV_ICONS[it.href];
+    const inner = (
+      <>
+        {Icon && <Icon className={cn('shrink-0', small ? 'h-4 w-4' : 'h-[18px] w-[18px]', !active && 'opacity-75')} aria-hidden="true" />}
+        <span className="min-w-0">{tr(it.label)}</span>
+      </>
     );
     // まだ使っていないお客様には、画面を移らずに案内を出す
     if (it.href === '/rallies' && rallyAccess === 'no') {
@@ -52,7 +60,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             onClick={() => { onNavigate?.(); openRallyIntro(true); }}
             className={cn(look, 'w-full text-left')}
           >
-            {tr(it.label)}
+            {inner}
           </button>
         </li>
       );
@@ -65,7 +73,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           aria-current={active ? 'page' : undefined}
           className={look}
         >
-          {tr(it.label)}
+          {inner}
         </Link>
       </li>
     );
@@ -88,18 +96,33 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <nav aria-label="メインメニュー" className="flex flex-col">
           <ul className="flex flex-col gap-1">{nav.main.map((it) => item(it))}</ul>
           <div className="my-3 h-px bg-[#2A2A2A]" />
-          <ul className="flex flex-col gap-1">{nav.bottom.map((it) => item(it))}</ul>
+          <ul className="flex flex-col gap-1">
+            {nav.bottom.map((it) => item(it))}
+            <li>
+              <a
+                href={MANUAL_URL}
+                {...EXTERNAL}
+                onClick={onNavigate}
+                className="flex min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#D1D5DB] transition-colors hover:bg-[#1C1C1C] hover:text-white"
+              >
+                <ManualIcon className="h-[18px] w-[18px] shrink-0 opacity-75" aria-hidden="true" />
+                {tr('WEBマニュアル')}
+                <ExternalLink className="ml-auto h-3.5 w-3.5 opacity-50" aria-label="（新しいタブで開きます）" />
+              </a>
+            </li>
+          </ul>
           {nav.more.length > 0 && (
-            <div className="mt-4">
+            <div className="mt-1">
               <button
                 type="button"
                 onClick={() => setMoreOpen((v) => !v)}
                 aria-expanded={moreOpen}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-[13px] text-[#9CA3AF] hover:text-white"
+                className="flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white"
               >
+                <MoreIcon className="h-[18px] w-[18px] shrink-0 opacity-75" aria-hidden="true" />
                 {tr('その他')}
                 <ChevronDown
-                  className={cn('h-4 w-4 transition-transform', moreOpen && 'rotate-180')}
+                  className={cn('ml-auto h-4 w-4 transition-transform', moreOpen && 'rotate-180')}
                 />
               </button>
               {moreOpen && (
@@ -111,10 +134,6 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           )}
         </nav>
       )}
-      {/* S262: WEBマニュアル（スタッフ・顧客とも） */}
-      <div className="mt-6 border-t border-[#2A2A2A] pt-4">
-        <ManualButton tone="dark" className="w-full" />
-      </div>
     </div>
   );
 }

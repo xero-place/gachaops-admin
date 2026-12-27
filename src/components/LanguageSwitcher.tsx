@@ -19,9 +19,9 @@ export function LanguageSwitcher() {
     <div
       role="group"
       aria-label="Language"
-      className="inline-flex items-center gap-0.5 rounded-[10px] border border-input bg-card p-0.5"
+      className="inline-flex items-center"
     >
-      {LOCALES.map((lc) => {
+      {LOCALES.map((lc, i) => {
         const active = lc === locale;
         return (
           <button
@@ -31,9 +31,10 @@ export function LanguageSwitcher() {
             aria-pressed={active}
             title={FULL[lc]}
             className={
-              'rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ' +
+              'min-h-[44px] min-w-[38px] px-2 text-[13px] transition-colors ' +
+              (i > 0 ? 'relative before:absolute before:-left-0.5 before:font-normal before:text-muted-foreground/60 before:content-["/"] ' : '') +
               (active
-                ? 'bg-foreground text-background'
+                ? 'font-bold text-foreground'
                 : 'text-muted-foreground hover:text-foreground')
             }
           >

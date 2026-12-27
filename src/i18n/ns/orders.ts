@@ -11,7 +11,7 @@ export const ordersDict = {
     provQr: "QR決済",
     provCash: "現金",
     refundFailed: "返金に失敗しました",
-    title: "キャッシュレス決済の注文",
+    title: "キャッシュレス決済",
     home: "ホーム",
     operatorOnly: "このページは運営専用です。",
     kpiShown: "表示中",

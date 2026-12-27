@@ -35,7 +35,7 @@ export function PickBar({ kind, picked, total, onAll, onDelete, onClose }: {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, []);
   return (
-    <div ref={ref} className="scroll-mb-3 sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border bg-card px-4 py-3 shadow-[0_12px_32px_-10px_rgba(15,16,32,.35)] sm:px-5">
+    <div ref={ref} className="scroll-mb-3 sticky bottom-3 max-sm:bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border bg-card px-4 py-3 shadow-[0_12px_32px_-10px_rgba(15,16,32,.35)] sm:px-5">
       <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{count(picked, kind)}を選択中</span>
       <span className="flex flex-wrap items-center gap-1 sm:gap-2">
         <Button variant="ghost" className="px-3" onClick={onAll}>{picked === total && total > 0 ? '選択を外す' : 'すべて選ぶ'}</Button>

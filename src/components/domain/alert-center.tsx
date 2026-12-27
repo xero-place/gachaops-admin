@@ -112,12 +112,12 @@ export function AlertCenter() {
         variant="ghost"
         size="sm"
         onClick={toggle}
-        className="relative h-8 w-8 p-0"
+        className="relative h-11 w-11 p-0"
         title={t.panelTitle}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+          <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -125,7 +125,7 @@ export function AlertCenter() {
 
       {open && (
         <div
-          className="absolute right-0 top-10 z-50 w-[380px] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border bg-popover shadow-lg"
+          className="absolute right-0 top-12 z-50 w-[380px] max-w-[calc(100vw-24px)] overflow-hidden max-sm:fixed max-sm:inset-x-3 max-sm:top-[60px] max-sm:w-auto rounded-[10px] border bg-popover shadow-lg"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between border-b px-4 py-3">
@@ -147,7 +147,7 @@ export function AlertCenter() {
               </button>
             </div>
           </div>
-          <div className="max-h-[520px] overflow-y-auto">
+          <div className="max-h-[520px] overflow-y-auto max-sm:max-h-[min(520px,calc(100dvh-200px-env(safe-area-inset-bottom)))]">
             {shown.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground">{t.none}</div>
             ) : (

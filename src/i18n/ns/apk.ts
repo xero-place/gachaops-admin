@@ -1,6 +1,6 @@
 export const apkDict = {
   ja: {
-    title: "APK リリース",
+    title: "アプリの更新",
     loadingTitle: "APK 配布",
     home: "ホーム",
     apkBc: "APK",
