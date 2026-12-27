@@ -53,7 +53,7 @@ function toSample(rally: Rally | null, missions: Mission[] | null): Sample {
       return {
         id: d.device_id,
         label: d.label,
-        title: set ? m.title || 'ブースのミッション' : SAMPLE_BOOTHS[0][1],
+        title: set ? m.title || 'ミッション' : SAMPLE_BOOTHS[0][1],
         note: set ? m.note ?? '' : '',
         button: set ? (m.button_url ? m.button_label || '開く' : '') : SAMPLE_BOOTHS[0][2],
         stamp: m?.stamp_url || zeromaru(),
@@ -183,7 +183,7 @@ function Phone({ caption, camera, shake, children }: { caption: string; camera?:
   );
 }
 
-function Book({ data, booth, filled, fresh, children }: { data: Sample; booth: Booth; filled: number; fresh?: boolean; children?: ReactNode }) {
+function Book({ data, booth, filled, fresh }: { data: Sample; booth: Booth; filled: number; fresh?: boolean }) {
   const total = data.booths.length;
   const at = data.booths.indexOf(booth);
   // 台が多いときは、選んだブースが入る 6 台だけを出す
@@ -194,8 +194,8 @@ function Book({ data, booth, filled, fresh, children }: { data: Sample; booth: B
   return (
     <>
       <div className={s.h}>{data.name}</div>
-      <div className={s.eye}>{all ? `${num(total)}台すべてそろいました` : data.until}</div>
-      {!all && <div className={s.count}>{num(filled)}<small> / {num(total)}</small></div>}
+      <div className={s.eye}>{all ? `${num(total)}${total < 10 ? 'つ' : '個'}すべてそろいました` : data.until}</div>
+      {filled < data.need && <div className={s.count}><small>あと</small>{num(data.need - filled)}<small>{data.need - filled < 10 ? 'つ' : '個'}で景品と交換</small></div>}
       <div className={s.grid}>
         {shown.map((x, i) => (
           <div key={x.id} className={cn(s.cell, on.has(x) && s.on, fresh && x === booth && s.fresh)}>
@@ -205,7 +205,6 @@ function Book({ data, booth, filled, fresh, children }: { data: Sample; booth: B
           </div>
         ))}
       </div>
-      {children}
     </>
   );
 }
@@ -223,31 +222,31 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
     case 'mission':
       return (
         <Phone caption={t.demoGuest}>
-          <div className={s.eye}>{data.name}</div>
-          <div className={s.h}>{booth.label}のブース</div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={s.zm} src={booth.stamp} alt="" />
+          <div className={s.eye}>{booth.label}</div>
+          <div className={s.h}>ミッションをしてガチャを1回</div>
           <div className={s.box}>
             <div className={s.line}><b>1</b><span>{booth.title}</span></div>
             {booth.note && <div className={s.note}>{booth.note}</div>}
             {booth.button && <div className={cn(s.go, s.tap)}>{booth.button}</div>}
             <div className={s.gap} />
-            <div className={s.line}><b>2</b><span>スタッフに見せる</span></div>
+            <div className={s.line}><b>2</b><span>QRをスタッフに見せる</span></div>
+            <div className={s.main}>スタッフに見せるQRを出す</div>
+            <div className={s.gap} />
+            <div className={s.line}><b>3</b><span>ハンドルを回す</span></div>
           </div>
-          <div className={s.main}>できたのでスタッフに見せる</div>
         </Phone>
       );
     case 'staff':
       return (
         <>
           <Phone caption={t.demoGuest}>
-            <div className={s.eye}>{booth.label}のブース</div>
+            <div className={s.eye}>{booth.label}</div>
             <div className={s.h}>スタッフに見せてください</div>
             <div className={s.mid}><div className={s.qr}><Qr /></div><div className={s.left}>あと 9:42</div></div>
           </Phone>
           <Phone caption={t.demoStaff}>
             <div className={s.eye}>スタッフ</div>
-            <div className={s.h}>{booth.label}のブース</div>
+            <div className={s.h}>{booth.label}</div>
             <div className={cn(s.mid, s.pop)}>
               <div className={s.okMark}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -279,9 +278,8 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
     case 'gift':
       return (
         <Phone caption={t.demoGuest}>
-          <Book data={data} booth={booth} filled={Math.max(1, data.need)}>
-            <div className={cn(s.gift, s.pop)}>景品と交換できます<b>K7P-4XR</b><span>スタッフが押す</span></div>
-          </Book>
+          <div className={cn(s.gift, s.pop)}>受付でこの画面を見せてください<b>K7P-4XR</b><span>景品を渡した</span></div>
+          <Book data={data} booth={booth} filled={Math.max(1, data.need)} />
         </Phone>
       );
   }

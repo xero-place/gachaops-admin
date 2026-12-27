@@ -53,6 +53,44 @@ export type Mission = {
   machines?: { device_id: string; name: string; url: string; qr_url: string }[];
 };
 
+// 画面で決めている途中のミッション。画像はラリーができてから送るので、それまで file に持つ
+export type Draft = {
+  on: boolean;
+  title: string;
+  note: string;
+  button: string;
+  url: string;
+  kind: Mission['limit_kind'];
+  limit: string;
+  image: string | null;
+  file: File | null;
+  preview: string;
+};
+
+export const EMPTY: Draft = { on: false, title: '', note: '', button: '', url: '', kind: 'none', limit: '', image: null, file: null, preview: '' };
+
+export function draftOf(m: Mission): Draft {
+  return {
+    on: !!(m.title || m.note || m.button_label || m.button_url || m.limit_kind !== 'none'),
+    title: m.title ?? '', note: m.note ?? '', button: m.button_label ?? '', url: m.button_url ?? '',
+    kind: m.limit_kind, limit: m.limit_n ? String(m.limit_n) : '',
+    image: m.stamp_image_url, file: null, preview: m.stamp_image_url ?? '',
+  };
+}
+
+// サーバーに送る形。「つけない」のときは文章と回数を空にする（スタンプの絵は残す）
+export function missionBody(d: Draft) {
+  return {
+    title: (d.on && d.title.trim()) || null,
+    note: (d.on && d.note.trim()) || null,
+    button_label: (d.on && d.button.trim()) || null,
+    button_url: (d.on && d.url.trim()) || null,
+    stamp_image_url: d.image,
+    limit_kind: d.on ? d.kind : ('none' as const),
+    limit_n: d.on && d.kind !== 'none' ? Number(d.limit) : null,
+  };
+}
+
 export type Candidate = {
   device_id: string;
   name: string;

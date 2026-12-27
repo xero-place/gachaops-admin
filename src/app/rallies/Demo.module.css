@@ -40,7 +40,6 @@
 .logo { text-align: center; font-weight: 900; font-size: 13px; letter-spacing: 0.03em; margin-bottom: 10px; }
 .eye { flex: none; font-size: 10.5px; color: #6b7280; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
 .h { text-wrap: balance; word-break: auto-phrase; font-size: 16px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
-.zm { height: 66px; width: 66px; object-fit: contain; margin: 10px auto 0; flex: none; }
 .box { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; margin-top: 10px; }
 .line { display: flex; gap: 8px; font-size: 12.5px; font-weight: 700; align-items: flex-start; }
 .line b { width: 18px; height: 18px; border-radius: 50%; background: #111827; color: #fff; font-size: 10px; display: flex; align-items: center; justify-content: center; flex: none; }
@@ -66,9 +65,9 @@
 .cell.on { color: #111827; }
 .cell.on .ring { border: 2px solid #e0301e; background: #fff5f3; }
 .ring img { width: 72%; height: 72%; object-fit: contain; }
-.gift { background: #111827; color: #fff; border-radius: 13px; padding: 11px 12px; text-align: center; margin-top: auto; font-weight: 700; font-size: 13.5px; }
+.gift { background: #fff; border: 1px solid #e5e7eb; border-radius: 13px; padding: 10px 12px; text-align: center; margin-bottom: 10px; font-weight: 700; font-size: 12.5px; line-height: 1.4; }
 .gift b { display: block; font-size: 18px; letter-spacing: 0.1em; margin: 3px 0 7px; }
-.gift span { display: block; background: #fff; color: #111827; border-radius: 8px; padding: 8px; font-size: 12px; }
+.gift span { display: block; background: linear-gradient(135deg, #ef5a3c, #e0301e); color: #fff; border-radius: 8px; padding: 8px; font-size: 12px; }
 
 .fresh .ring img { animation: press 0.95s 0.35s cubic-bezier(0.3, 0.8, 0.4, 1) both; }
 .fresh .ring::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 4px solid #f7c600; opacity: 0; animation: wave 1.25s 0.35s both; }
