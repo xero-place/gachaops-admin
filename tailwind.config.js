@@ -53,7 +53,7 @@ module.exports = {
         'card-soft': '0 1px 2px hsl(222 30% 10% / 0.05), 0 6px 18px hsl(222 30% 10% / 0.07)',
       },
       borderRadius: {
-        card: '14px',
+        card: '10px',
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',

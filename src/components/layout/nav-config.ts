@@ -5,12 +5,14 @@
 export interface ShellNavItem {
   href: string;
   label: string;
+  /** ここから次のまとまり（上を空ける） */
+  gap?: boolean;
 }
 
 export interface ShellNav {
   /** 上段のメインメニュー */
   main: ShellNavItem[];
-  /** 区切り線の下（設定など） */
+  /** メニューの下の段（設定など） */
   bottom: ShellNavItem[];
   /** 「その他」にまとめる既存ページ */
   more: ShellNavItem[];
@@ -19,14 +21,14 @@ export interface ShellNav {
 export const STAFF_NAV: ShellNav = {
   main: [
     { href: '/', label: 'ホーム' },
-    { href: '/customers', label: '顧客' },
+    { href: '/customers', label: '顧客', gap: true },
     { href: '/devices', label: 'マシン' },
     { href: '/device-groups', label: 'グループ' },
-    { href: '/rallies', label: 'スタンプラリー' },
-    { href: '/sales-events', label: '売上' },
-    { href: '/orders', label: 'キャッシュレス決済' },
-    { href: '/programs', label: '映像' },
     { href: '/apk', label: 'アプリの更新' },
+    { href: '/programs', label: '映像', gap: true },
+    { href: '/rallies', label: 'スタンプラリー' },
+    { href: '/sales-events', label: '売上', gap: true },
+    { href: '/orders', label: 'キャッシュレス決済' },
   ],
   bottom: [
     { href: '/settings', label: '設定' },
@@ -46,11 +48,11 @@ export const STAFF_NAV: ShellNav = {
 export const CUSTOMER_NAV: ShellNav = {
   main: [
     { href: '/', label: 'ホーム' },
-    { href: '/devices', label: 'マシン' },
+    { href: '/devices', label: 'マシン', gap: true },
     { href: '/device-groups', label: 'グループ' },
+    { href: '/programs', label: '映像', gap: true },
     { href: '/rallies', label: 'スタンプラリー' },
-    { href: '/programs', label: '映像' },
-    { href: '/sales-events', label: '売上' },
+    { href: '/sales-events', label: '売上', gap: true },
   ],
   bottom: [
     { href: '/settings', label: '設定' },

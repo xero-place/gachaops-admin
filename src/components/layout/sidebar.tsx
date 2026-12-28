@@ -39,7 +39,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     const active = it.href === current;
     const look = cn(
       'flex items-center gap-3 rounded-lg px-3 transition-colors',
-      small ? 'min-h-[38px] py-1.5 text-[13px]' : 'min-h-[42px] py-2 text-sm',
+      small ? 'min-h-[44px] pl-[42px] text-[13px] lg:min-h-[32px]' : 'min-h-[44px] text-sm lg:min-h-[36px]',
       active
         ? 'bg-[#2A2A2A] font-semibold text-white'
         : 'text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white',
@@ -47,14 +47,14 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     const Icon = NAV_ICONS[it.href];
     const inner = (
       <>
-        {Icon && <Icon className={cn('shrink-0', small ? 'h-4 w-4' : 'h-[18px] w-[18px]', !active && 'opacity-75')} aria-hidden="true" />}
+        {Icon && !small && <Icon className={cn('h-[18px] w-[18px] shrink-0', !active && 'opacity-75')} aria-hidden="true" />}
         <span className="min-w-0">{tr(it.label)}</span>
       </>
     );
     // まだ使っていないお客様には、画面を移らずに案内を出す
     if (it.href === '/rallies' && rallyAccess === 'no') {
       return (
-        <li key={it.href}>
+        <li key={it.href} className={it.gap ? 'mt-5' : undefined}>
           <button
             type="button"
             aria-haspopup="dialog"
@@ -67,7 +67,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
       );
     }
     return (
-      <li key={it.href}>
+      <li key={it.href} className={it.gap ? 'mt-5' : undefined}>
         <Link
           href={it.href}
           onClick={onNavigate}
@@ -82,7 +82,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center px-3 pb-5 pt-1 text-white">
+      <div className="flex items-center px-3 pb-7 pt-1 text-white">
         {/* S262d: 正式ロゴ（白） / S262f: 「運営」はロゴの縦中央に区切り線つきで揃える */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/gtchax-logo-white.png" alt="GTCHA X" className="h-[20px] w-auto" />
@@ -95,16 +95,15 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       {ready && (
         <nav aria-label={tr('メインメニュー')} className="flex flex-col">
-          <ul className="flex flex-col gap-1">{nav.main.map((it) => item(it))}</ul>
-          <div className="my-3 h-px bg-[#2A2A2A]" />
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col">{nav.main.map((it) => item(it))}</ul>
+          <ul className="mt-5 flex flex-col">
             {nav.bottom.map((it) => item(it))}
             <li>
               <a
                 href={MANUAL_URL}
                 {...EXTERNAL}
                 onClick={onNavigate}
-                className="flex min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#D1D5DB] transition-colors hover:bg-[#1C1C1C] hover:text-white"
+                className="flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm text-[#D1D5DB] transition-colors lg:min-h-[36px] hover:bg-[#1C1C1C] hover:text-white"
               >
                 <ManualIcon className="h-[18px] w-[18px] shrink-0 opacity-75" aria-hidden="true" />
                 {tr('WEBマニュアル')}
@@ -113,12 +112,12 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             </li>
           </ul>
           {nav.more.length > 0 && (
-            <div className="mt-1">
+            <div>
               <button
                 type="button"
                 onClick={() => setMoreOpen((v) => !v)}
                 aria-expanded={moreOpen}
-                className="flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-sm lg:min-h-[36px] text-[#D1D5DB] hover:bg-[#1C1C1C] hover:text-white"
               >
                 <MoreIcon className="h-[18px] w-[18px] shrink-0 opacity-75" aria-hidden="true" />
                 {tr('その他')}
@@ -127,7 +126,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 />
               </button>
               {moreOpen && (
-                <ul className="mt-1 flex flex-col gap-0.5">
+                <ul className="mt-1 flex flex-col">
                   {nav.more.map((it) => item(it, true))}
                 </ul>
               )}

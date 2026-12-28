@@ -19,7 +19,7 @@ const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
 >(({ className, ...props }, ref) => (
-  <thead ref={ref} className={cn('[&_tr]:border-b', className)} {...props} />
+  <thead ref={ref} className={cn('[&_tr]:border-b [&_tr]:border-input', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 
@@ -57,7 +57,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      'h-11 whitespace-nowrap px-4 text-left align-middle text-xs font-bold text-muted-foreground [&:has([role=checkbox])]:pr-0',
+      'h-11 whitespace-nowrap px-4 text-left align-middle text-[13px] font-normal text-muted-foreground [&:has([role=checkbox])]:pr-0',
       className,
     )}
     {...props}

@@ -82,8 +82,8 @@ export function Header({ title, back, meta, actions }: HeaderProps) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-30 flex min-h-[56px] items-center gap-3 border-b bg-card px-4 py-1.5 transition-colors sm:min-h-[72px] sm:bg-background sm:py-3 lg:px-8',
-        !scrolled && 'sm:border-transparent',
+        'sticky top-0 z-30 flex min-h-[56px] items-center gap-3 border-b bg-background px-5 py-1.5 transition-colors max-sm:pr-3 sm:min-h-[72px] sm:py-3 lg:px-8 min-[1400px]:px-10',
+        !scrolled && 'border-transparent',
       )}
     >
       <MobileNav />
@@ -110,7 +110,7 @@ export function Header({ title, back, meta, actions }: HeaderProps) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-sm text-muted-foreground hover:bg-accent sm:-mr-2.5 hover:text-foreground"
             >
               <span className="hidden max-w-[260px] truncate sm:inline">{displayName}</span>
               <UserRound className="h-5 w-5 sm:hidden" aria-label={displayName} />

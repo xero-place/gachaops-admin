@@ -18,7 +18,7 @@ function apiMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.problem.detail || e.problem.title || fallback;
   return e instanceof Error && e.message ? e.message : fallback;
 }
-import { AlertTriangle, ChevronDown, Loader2, Package, Play, Plus, PowerOff, Save, Search, Shuffle, Sparkles, Volume2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Loader2, Package, Play, Plus, PowerOff, Save, Search, Shuffle, PartyPopper, Volume2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -64,6 +64,10 @@ type ProgramLite = { id: string; name: string; scene_previews?: { thumbnail_url:
 // ★S272: 流せない映像（作成中・中身が空・準備中）は箸休めに選べないようにする
 const unplayable = (p: ProgramLite): string | null =>
   p.published === false ? tr('作成中') : p.has_media === false ? tr('映像が入っていません') : p.processing ? tr('準備中') : null;
+
+const COLS = 'grid items-center gap-x-5 xl:grid-cols-[minmax(0,1.5fr)_110px_110px_90px_minmax(0,1fr)]';
+// 行の右端（ボタンと開くしるし）の幅。見出しと列をそろえる
+const TAIL = (edit: boolean, wall: boolean) => cn('shrink-0', edit ? 'xl:w-[96px]' : wall ? 'xl:w-[162px]' : 'xl:w-[18px]');
 
 export default function DeviceGroupsPage() {
   const t = usePageT(deviceGroupsDict);
@@ -271,7 +275,7 @@ export default function DeviceGroupsPage() {
                       {dname}：{gs.map((g) => g.name).join('／')}
                       {manyCustomers && gs[0]?.customer_id ? `（${custName(gs[0].customer_id)}）` : ''}
                     </span>
-                    {gs.map((g) => (
+                    {canEffectOff && gs.map((g) => (
                       <button
                         key={g.id}
                         type="button"
@@ -302,7 +306,12 @@ export default function DeviceGroupsPage() {
           <div className="rounded-card border bg-card px-6 py-10 text-center text-sm text-muted-foreground">{t.noMatch}</div>
         )}
         {shownRoots.length > 0 && (
-          <ul className="flex flex-col gap-3">
+          <div>
+            <div aria-hidden="true" className="hidden h-10 items-center gap-5 border-b border-input px-4 text-[13px] text-muted-foreground xl:flex">
+              <span className={cn('min-w-0 flex-1', COLS)}><span>{t.title}</span><span>{t.colMachines}</span><span>{t.colPlay}</span><span>{t.volume}</span><span>{t.effect}</span></span>
+              <span className={TAIL(canEffectOff, canVolume)} />
+            </div>
+          <ul className="max-xl:border-t">
             {shownRoots.map((root) => (
                 <GroupNode
                   key={root.id}
@@ -311,6 +320,7 @@ export default function DeviceGroupsPage() {
                   depth={0}
                   allGroups={deviceGroups}
                   canEdit={canEffectOff}
+                  canWall={canVolume}
                   onEdit={setEditing}
                   onDelete={setDeleting}
                   devices={devices}
@@ -335,12 +345,14 @@ export default function DeviceGroupsPage() {
                 />
             ))}
           </ul>
+          </div>
         )}
       </div>
 
       {editing && (
         <EditGroupDialog
           group={editing}
+          wallOnly={!canEffectOff}
           devices={devices}
           customers={customers}
           programs={programs}
@@ -368,7 +380,7 @@ export default function DeviceGroupsPage() {
 }
 
 function GroupNode({
-  group, childrenList, depth, allGroups, canEdit, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
+  group, childrenList, depth, allGroups, canEdit, canWall, onEdit, onDelete, devices, programs, dupIds, canVolume, storeLimited, onVolumeChanged,
   canEffectOff, isSuper, onEffectsChanged, stocks, onStockChanged, payDoneOn, canPayDoneCustomer, onPayDoneChanged,
   screenOn, screenExcluded, onScreenChanged, custName, startOpen,
 }: {
@@ -379,6 +391,7 @@ function GroupNode({
   depth: number;
   allGroups: DeviceGroup[];
   canEdit: boolean;
+  canWall: boolean;
   onEdit: (g: DeviceGroup) => void;
   onDelete: (g: DeviceGroup) => void;
   devices: DeviceLite[];
@@ -441,34 +454,85 @@ function GroupNode({
   const cardOnCount = screenOn ? screenIds.filter((id) => screenOn[id]?.card).length : null;
 
   return (
-    <li className={cn(depth === 0 && 'overflow-hidden rounded-card border bg-card', depth === 0 && open && 'border-foreground/50 shadow-md')}>
-      <div className={cn('relative flex items-center gap-3 px-4 py-4 transition-colors sm:gap-5 sm:px-6', open ? 'bg-secondary' : 'hover:bg-accent/50')}>
+    <li className={cn(depth === 0 && 'border-b', depth === 0 && open && '-mt-px border-y-2 border-foreground bg-secondary max-sm:-mx-5')}>
+      <div className={cn('relative flex items-center gap-3 py-3.5 transition-colors sm:gap-5 sm:px-4', depth > 0 && 'max-sm:pr-0', open ? depth === 0 ? 'max-sm:px-5' : '' : 'hover:bg-accent/60')}>
         <button type="button" aria-expanded={open} aria-label={group.name} onClick={() => setOpen((v) => !v)} className="absolute inset-0 focus-visible:outline-offset-[-2px]" />
-        <div className="grid min-w-0 flex-1 items-center gap-x-5 gap-y-1.5 xl:grid-cols-[minmax(0,1.5fr)_90px_100px_110px_minmax(0,1fr)]">
+        <div className={cn('min-w-0 flex-1 gap-y-1', COLS)}>
           <div className="min-w-0">
             <h3 className="text-[15px] font-bold leading-snug [overflow-wrap:anywhere]">{group.name}</h3>
             {(custName || childrenList.length > 0) && (
-              <p className="text-xs text-muted-foreground">{[custName, childrenList.length > 0 ? t.subGroups(childrenList.length) : null].filter(Boolean).join(' ・ ')}</p>
+              <p className="text-[13px] text-muted-foreground">{[custName, childrenList.length > 0 ? t.subGroups(childrenList.length) : null].filter(Boolean).join(' ・ ')}</p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] xl:contents">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm xl:contents">
             <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
               <span className={`h-2 w-2 shrink-0 rounded-full ${memberDevices.length === 0 ? 'bg-muted-foreground/40' : offlineCount === 0 ? 'bg-ok' : 'border-2 border-destructive'}`} aria-hidden="true" />
               <span><b className={offlineCount > 0 ? 'text-destructive' : ''}>{onlineCount.toLocaleString('ja-JP')}</b> / {t.unitCount(memberDevices.length)}</span>
               <span className="sr-only">{t.statusLine(onlineCount, offlineCount)}</span>
             </span>
             <span className={group.linked ? '' : 'text-muted-foreground'}>{group.linked ? t.playTogether : t.playApart}</span>
-            <span className="whitespace-nowrap max-sm:hidden"><span className="mr-1.5 text-xs text-muted-foreground">{t.volume}</span>{volText}</span>
-            <span className="min-w-0 truncate max-sm:hidden"><span className="mr-1.5 text-xs text-muted-foreground">{t.effect}</span>{effText}</span>
+            <span className="whitespace-nowrap max-sm:hidden"><span className="mr-1.5 text-muted-foreground xl:sr-only">{t.volume}</span>{volText}</span>
+            <span className="min-w-0 truncate max-sm:hidden"><span className="mr-1.5 text-muted-foreground xl:sr-only">{t.effect}</span>{effText}</span>
           </div>
         </div>
-        {canEdit && <Button variant="outline" size="sm" className="relative" onClick={() => onEdit(group)}>{t.edit}</Button>}
+        <div className={cn('flex items-center justify-end gap-3 sm:gap-5', TAIL(canEdit, canWall))}>
+        {canEdit && <Button variant="outline" size="sm" className="relative bg-card" onClick={() => onEdit(group)}>{t.edit}</Button>}
+        {!canEdit && canWall && <Button variant="outline" size="sm" className="relative bg-card" onClick={() => onEdit(group)}>{tr('ビデオウォール')}</Button>}
         <ChevronDown className={`h-[18px] w-[18px] shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </div>
       </div>
 
       {open && (
-      <div className="px-4 pb-6 sm:px-6">
-        <div className="grid items-start gap-x-12 border-b lg:grid-cols-2">
+      <div className={cn('pb-5 sm:px-4', depth === 0 && 'max-sm:px-5')}>
+        <ul className="border-t">
+          {shown.map(({ m, d }) => {
+            const online = d?.status === 'online';
+            const src = thumbOf(d);
+            return (
+              <li key={m.device_id} className="border-b">
+                <Link href={`/devices/${encodeURIComponent(m.device_id)}`} className="group flex min-h-[56px] items-center gap-3 py-2 text-sm sm:gap-5">
+                  <span className={cn('min-w-0 flex-1 gap-y-0.5 max-xl:grid-cols-[minmax(0,1fr)_auto]', COLS)}>
+                    <span className="flex min-w-0 items-center gap-3 max-xl:row-span-2 sm:pl-6">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {src ? <img src={src} alt="" loading="lazy" className="h-9 w-6 shrink-0 rounded-[4px] object-cover" /> : <span className="h-9 w-6 shrink-0 rounded-[4px] bg-foreground/10" />}
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-baseline gap-x-2.5">
+                          <b className="[overflow-wrap:anywhere] group-hover:underline">{d?.name ?? t.unknownMachine}</b>
+                          {m.is_master && <span className="text-xs text-muted-foreground">{t.master}</span>}
+                        </span>
+                        <span className="line-clamp-2 text-[13px] text-muted-foreground [overflow-wrap:anywhere] xl:hidden">{d?.current_program_name ?? '—'}</span>
+                        {dupIds.has(m.device_id) && <span className="block text-xs font-bold text-warn">{t.inManyGroups}</span>}
+                      </span>
+                    </span>
+                    <span className={cn('flex items-center gap-2 whitespace-nowrap max-xl:justify-end', !online && 'font-bold text-destructive')}>
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-ok' : 'border-2 border-destructive'}`} aria-hidden="true" />
+                      {online ? t.online : t.offline}
+                    </span>
+                    <span className="min-w-0 truncate max-xl:hidden" title={d?.current_program_name ?? undefined}>{d?.current_program_name ?? '—'}</span>
+                    <span className="tabular-nums max-xl:hidden"><span className="sr-only">{t.volume} </span>{typeof d?.volume === 'number' ? d.volume : '—'}</span>
+                    <span className="min-w-0 truncate max-xl:hidden"><span className="sr-only">{t.effect} </span>{d ? effectLabel(d, t) : '—'}</span>
+                    {d && <span className="col-start-2 max-w-[46vw] truncate text-right text-[13px] text-muted-foreground xl:hidden">{typeof d.volume === 'number' && <>{t.volTile(d.volume)}　</>}{t.effTile(effectLabel(d, t))}</span>}
+                  </span>
+                  <span className={cn('hidden xl:block', TAIL(canEdit, canWall))} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-wrap items-center gap-x-7">
+          {memberDevices.length > 12 && (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="min-h-[44px] text-[13px] font-bold underline-offset-4 hover:underline">
+              {expanded ? t.showLess : t.showAll(memberDevices.length)}
+            </button>
+          )}
+          {canEdit && (
+            <button type="button" onClick={() => onEdit(group)} className="inline-flex min-h-[44px] items-center gap-1.5 text-[13px] font-bold underline-offset-4 hover:underline">
+              <Plus className="h-4 w-4" />{t.addMachines}
+            </button>
+          )}
+        </div>
+
+        <div className="grid items-start gap-x-14 border-b lg:grid-cols-2">
         <div>
         {canVolume && volumeCount > 0 && (
           <GroupVolume
@@ -544,48 +608,11 @@ function GroupNode({
         </div>
         </div>
 
-        <p className="flex flex-wrap gap-x-6 gap-y-1 pt-4 text-[13px]">
-          {group.linked && masterName && <span><span className="mr-2 text-muted-foreground">{t.masterMachine}</span>{masterName}</span>}
-          <span><span className="mr-2 text-muted-foreground">{t.restVideo}</span>{restLabel}</span>
-        </p>
-
-        <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-2.5">
-          {shown.map(({ m, d }) => {
-            const online = d?.status === 'online';
-            const src = thumbOf(d);
-            return (
-              <li key={m.device_id}>
-                <Link href={`/devices/${encodeURIComponent(m.device_id)}`} className="flex h-full items-center gap-3 rounded-[10px] border p-3 transition-colors hover:border-foreground/30">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {src ? <img src={src} alt="" loading="lazy" className="h-[52px] w-[34px] shrink-0 rounded-md object-cover" /> : <span className="h-[52px] w-[34px] shrink-0 rounded-md bg-secondary" />}
-                  <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-2 text-sm font-bold text-foreground">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-ok' : 'border-2 border-destructive'}`} aria-hidden="true" />
-                      <span className="min-w-0 truncate">{d?.name ?? t.unknownMachine}</span>
-                      {m.is_master && <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{t.master}</span>}
-                    </span>
-                    <span className="mt-1 block truncate">{online ? (d?.current_program_name ?? '—') : <span className="text-destructive">{t.offline}</span>}</span>
-                    {d && <span className="block truncate">{typeof d.volume === 'number' && <>{t.volTile(d.volume)}　</>}{t.effTile(effectLabel(d, t))}</span>}
-                    {dupIds.has(m.device_id) && <span className="block font-bold text-warn">{t.inManyGroups}</span>}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-          {canEdit && (
-            <li>
-              <button type="button" onClick={() => onEdit(group)} className="flex h-full min-h-[60px] w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-input text-[13px] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground">
-                <Plus className="h-4 w-4" />{t.addMachines}
-              </button>
-            </li>
-          )}
-        </ul>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          {memberDevices.length > 12 ? (
-            <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="min-h-[44px] text-[13px] font-bold underline-offset-4 hover:underline">
-              {expanded ? t.showLess : t.showAll(memberDevices.length)}
-            </button>
-          ) : <span />}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+          <p className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+            {group.linked && masterName && <span><span className="mr-2 text-muted-foreground">{t.masterMachine}</span>{masterName}</span>}
+            <span><span className="mr-2 text-muted-foreground">{t.restVideo}</span>{restLabel}</span>
+          </p>
           {canEdit && (
             <button type="button" onClick={() => onDelete(group)} className="min-h-[44px] text-[13px] text-muted-foreground hover:text-destructive">{t.deleteTitle}</button>
           )}
@@ -595,7 +622,7 @@ function GroupNode({
 
       {/* 子グループ：左罫線で入れ子を表現 */}
       {childrenList.length > 0 && (
-        <ul className="ml-6 divide-y border-l border-t sm:ml-10">
+        <ul className="ml-4 divide-y border-l border-t pl-3 sm:ml-8 sm:pl-0">
           {childrenList.map((c) => (
             <GroupNode
               key={c.id}
@@ -604,6 +631,7 @@ function GroupNode({
               depth={depth + 1}
               allGroups={allGroups}
               canEdit={canEdit}
+              canWall={canWall}
               onEdit={onEdit}
               onDelete={onDelete}
               devices={devices}
@@ -990,7 +1018,7 @@ function GroupEffects({
     <div className="border-t">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[64px] py-3 max-sm:gap-x-3">
         <span className="flex min-w-[96px] items-center gap-2.5 text-[13px] font-bold text-foreground">
-          <Sparkles className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
+          <PartyPopper className="h-[18px] w-[18px] text-muted-foreground" aria-hidden="true" />
           {t.effect}
         </span>
         <span className={`min-w-0 flex-[1_1_60px] truncate text-[13px] ${uniq.length === 1 ? 'text-foreground' : 'text-muted-foreground'}`}>
@@ -1121,9 +1149,10 @@ function GroupEffects({
 }
 
 function EditGroupDialog({
-  group, devices, customers, programs, onClose, onSaved,
+  group, wallOnly, devices, customers, programs, onClose, onSaved,
 }: {
   group: DeviceGroup;
+  wallOnly: boolean;  // 担当者。グループは変えられないが、ビデオウォールは使える
   devices: DeviceLite[];
   customers: CustomerLite[];
   programs: ProgramLite[];
@@ -1144,7 +1173,7 @@ function EditGroupDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // S148: ビデオウォール分割
-  const [vwEnabled, setVwEnabled] = useState(false);
+  const [vwEnabled, setVwEnabled] = useState(wallOnly);
   const [vwAssets, setVwAssets] = useState<VwAssetLite[]>([]);
   const [vwSourceId, setVwSourceId] = useState<string>('');
   const [vwRows, setVwRows] = useState<number>(1);
@@ -1349,13 +1378,15 @@ function EditGroupDialog({
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className={`${vwPreview ? "max-w-5xl" : "max-w-xl"} flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0`}>
         <DialogHeader className="shrink-0 px-5 pb-4 pt-6 pr-14 sm:px-7">
-          <DialogTitle>{t.editTitle(group.name)}</DialogTitle>
+          <DialogTitle>{wallOnly ? tr('{0}のビデオウォール', group.name) : t.editTitle(group.name)}</DialogTitle>
           <DialogDescription className="sr-only">
-            {t.editDesc}
+            {wallOnly ? tr('1つの映像を、グループのマシンに分けて流します。') : t.editDesc}
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-5 sm:px-7">
+          {!wallOnly && (
+          <>
           <div className="space-y-1.5">
             <label className="text-sm font-medium">{t.groupName}</label>
             <input
@@ -1409,13 +1440,17 @@ function EditGroupDialog({
               onToggle={toggleMember}
             />
           </div>
+          </>
+          )}
 
           {/* S148: ビデオウォール分割 */}
-          <div className="space-y-3 rounded-[10px] border p-4">
+          <div className={cn('space-y-3', !wallOnly && 'rounded-[10px] border p-4')}>
+            {!wallOnly && (
             <label className="flex cursor-pointer items-center gap-3 text-[15px]">
               <Checkbox className="h-6 w-6 rounded-[7px] border-2 [&_svg]:h-4 [&_svg]:w-4" checked={vwEnabled} onCheckedChange={() => setVwEnabled((v) => !v)} />
               {t.vwSplit}
             </label>
+            )}
             {vwEnabled && (
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
@@ -1526,6 +1561,8 @@ function EditGroupDialog({
 
         {error && <p role="alert" className="shrink-0 border-t bg-destructive/5 px-5 py-3 text-sm font-medium text-destructive sm:px-7">{error}</p>}
         <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 border-t px-5 py-4 sm:justify-between sm:px-7">
+          {wallOnly ? <Button variant="outline" className="ml-auto" onClick={onClose}>{tr('閉じる')}</Button> : (
+          <>
           <span className="whitespace-nowrap text-[15px] font-bold tabular-nums" aria-live="polite">{t.pickCount(memberIds.length)}</span>
           <span className="flex shrink-0 items-center gap-1 sm:gap-2">
           <Button variant="ghost" className="px-3 sm:px-4" onClick={onClose} disabled={saving}>{t.cancel}</Button>
@@ -1533,6 +1570,8 @@ function EditGroupDialog({
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}{t.save}
           </Button>
           </span>
+          </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

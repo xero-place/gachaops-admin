@@ -198,8 +198,8 @@ export default function CustomersPage() {
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchPh} aria-label={t.searchPh} className="pl-9" />
             </div>
-            <Card className="overflow-hidden">
-              <div className="hidden h-11 grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] items-center gap-4 border-b px-6 text-xs font-bold text-muted-foreground xl:grid">
+            <Card className="rounded-none border-x-0 border-t-0 bg-transparent">
+              <div className="hidden h-11 grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] items-center gap-4 border-b border-input text-[13px] text-muted-foreground xl:grid">
                 <span>{t.title}</span><span>{t.machines}</span><span>{t.stores}</span><span>{t.users}</span><span />
               </div>
               {shown.length === 0 ? (
@@ -207,7 +207,7 @@ export default function CustomersPage() {
               ) : (
                 <ul className="divide-y">
                   {shown.map((c) => (
-                    <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-4 text-[13px] xl:grid-cols-[minmax(0,1fr)_90px_90px_100px_260px] xl:px-6">
+                    <li key={c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-4 text-[13px] max-xl:first:border-t xl:grid-cols-[minmax(0,1fr)_90px_90px_100px_260px]">
                       <div className="min-w-0 max-xl:order-1">
                         <span className="text-sm font-bold [overflow-wrap:anywhere]">{c.name}</span>
                         {usIds.has(c.id) && <span className="ml-2 text-xs text-muted-foreground">{t.usMarker}</span>}

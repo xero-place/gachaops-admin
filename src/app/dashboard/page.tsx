@@ -5,25 +5,12 @@ import { api } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  Activity,
-  AlertTriangle,
-  Boxes,
-  Coins,
-  HandCoins,
-  ReceiptText,
-  Wifi,
-  Loader2,
-} from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ChevronRight, Loader2 } from 'lucide-react';
 import { fmtYen, fmtRelative } from '@/lib/format';
 import { fmtUsdCents, useUsCustomers } from '@/lib/market';
-import { DeviceStatusBadge } from '@/components/domain/status-badges';
 import Link from 'next/link';
-import { SalesTrendChart } from '../_components/sales-trend-chart';
+import { MetricSelect, SalesTrendChart, type Metric } from '../_components/sales-trend-chart';
 import { useDashboardData, useOfflineDevicesList } from '@/lib/dashboard-data';
 import { usePageT } from '@/i18n/usePageT';
 import { dashboardDict } from '@/i18n/ns/dashboard';
@@ -33,6 +20,8 @@ export default function DashboardPage() {
   const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';
   const [customerFilter, setCustomerFilter] = useState<string>('');  // ''=全顧客横断
   const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
+
+  const [metric, setMetric] = useState<Metric>('total');
 
   useEffect(() => {
     if (!isSuperAdmin) return;
@@ -54,7 +43,7 @@ export default function DashboardPage() {
   // S409d: 米国の顧客（運営が米国の顧客で絞り込んだときも）は売上をドルで
   const usc = useUsCustomers();
   const usOnly = usc.ready && !usc.failed && (isSuperAdmin ? (!!customerFilter && usc.ids.has(customerFilter)) : usc.ids.size > 0);
-  const { items: offlineDevices } = useOfflineDevicesList(6);
+  const { items: offlineDevices, count: offlineCount } = useOfflineDevicesList(6, customerFilter || undefined);
 
   if (loading || !overview) {
     return (
@@ -82,204 +71,115 @@ export default function DashboardPage() {
   const totalSalesIn14d = salesStats.reduce((a, s) => a + s.revenue_yen, 0);
   const totalOrdersIn14d = salesStats.reduce((a, s) => a + s.orders, 0);
 
+  const qr = overview.qr_revenue_today_yen;
+  const cash = overview.coin_revenue_today_yen;
+  const chart = usOnly
+    // S409d: 米国の顧客はドル（セント→ドル）で描く
+    ? salesStats.map((d) => {
+      const v = (d.qr_revenue_usd_minor ?? 0) / 100;
+      return { ...d, revenue_yen: v, qr_revenue_yen: v, cash_revenue_yen: 0, refunded_count: 0, refunded_yen: 0 };
+    })
+    : salesStats.map((d) => ({ ...d, refunded_count: 0, refunded_yen: 0 }));
+
+  const customerSelect = isSuperAdmin && (
+    <Select value={customerFilter || 'all'} onValueChange={(v) => setCustomerFilter(v === 'all' ? '' : v)}>
+      <SelectTrigger aria-label={customers.find((c) => c.id === customerFilter)?.name ?? t.allCustomers} className="sm:w-[260px]"><SelectValue /></SelectTrigger>
+      <SelectContent className="max-w-[calc(100vw-2.5rem)]">
+        <SelectItem value="all">{t.allCustomers}</SelectItem>
+        {customers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+
   return (
-    <AppShell title={t.title} breadcrumb={[t.home]}>
-      {isSuperAdmin && (
-        <div className="mb-4 flex items-center gap-2">
-          <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">{t.filterLabel}</span>
-          <select
-            value={customerFilter}
-            onChange={(e) => setCustomerFilter(e.target.value)}
-            className="h-10 min-w-0 flex-1 rounded-[10px] sm:max-w-xs border border-input bg-background px-3 text-sm"
-          >
-            <option value="">{t.allCustomers}</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
+    <AppShell title={t.title} breadcrumb={[t.home]} meta={customerSelect || undefined}>
+      {error ? <LoadFailed /> : (
+      <div className="max-w-[1320px]">
+        <div className="grid gap-x-14 gap-y-7 max-xl:pt-3 lg:grid-cols-2 lg:max-xl:gap-x-10">
+          <section className="min-w-0">
+            <p className="text-sm text-muted-foreground">{t.revenueToday}</p>
+            <div className="mt-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+              <span className="-ml-0.5 whitespace-nowrap text-[clamp(28px,10.5vw,40px)] font-bold leading-none tracking-tight tabular-nums sm:text-[52px]">
+                {usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.revenue_today_yen)}
+              </span>
+              {!usOnly && salesStats.length >= 2 && (
+                <span className={`whitespace-nowrap text-[13px] tabular-nums ${salesDelta < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                  {t.fromYesterday(`${salesDelta < 0 ? '−' : '+'}${Math.abs(salesDelta).toFixed(1)}%`)}
+                </span>
+              )}
+            </div>
+            {!usOnly && (
+              <>
+                <div className="mb-3 mt-6 flex h-2 gap-0.5 overflow-hidden rounded-[2px] bg-foreground/10" aria-hidden="true">
+                  {qr > 0 && <span className="bg-foreground" style={{ flexGrow: qr }} />}
+                  {cash > 0 && <span className="bg-foreground/30" style={{ flexGrow: cash }} />}
+                </div>
+                <dl className="flex justify-between gap-4 tabular-nums">
+                  <div><dt className="text-sm text-muted-foreground">{t.qrRevenue}</dt><dd className="mt-0.5 text-lg font-bold sm:text-2xl">{fmtYen(qr)}</dd></div>
+                  <div className="text-right"><dt className="text-sm text-muted-foreground">{t.cashRevenue}</dt><dd className="mt-0.5 text-lg font-bold sm:text-2xl">{fmtYen(cash)}</dd></div>
+                </dl>
+                {overview.qr_revenue_today_usd_minor > 0 && (
+                  <p className="mt-3 text-sm"><span className="mr-3 text-muted-foreground">{t.usdLine}</span><b className="tabular-nums">{fmtUsdCents(overview.qr_revenue_today_usd_minor)}</b></p>
+                )}
+              </>
+            )}
+          </section>
+          <dl className="self-start border-b">
+            <Line label={t.ordersToday} note={t.ordersTodayDelta(totalOrdersIn14d)} value={overview.orders_today.toLocaleString('ja-JP')} />
+            <Line
+              label={t.devicesActive}
+              note={overview.device_total > 0 ? t.utilizationRate(onlinePct) : t.noDevices}
+              warn={overview.device_total > 0 && onlinePct < 50}
+              value={`${overview.device_online.toLocaleString('ja-JP')} / ${overview.device_total.toLocaleString('ja-JP')}`}
+            />
+            <Line label={t.lowStockAlert} note={t.activeTasks(overview.active_tasks)} warn={overview.low_stock_inventories > 5} value={overview.low_stock_inventories.toLocaleString('ja-JP')} />
+            {!usOnly && <Line label={t.medalCount} value={t.medalUnit(overview.medal_count_today)} />}
+          </dl>
         </div>
-      )}
-      {error ? <LoadFailed /> : (<>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        <KpiCard
-          label={t.revenueToday}
-          value={usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.revenue_today_yen)}
-          delta={!usOnly && salesStats.length >= 2 ? salesDelta : undefined}
-          deltaLabel={t.revenueTodayDelta}
-          usdMinor={usOnly ? 0 : overview.qr_revenue_today_usd_minor}
-          usdLabel={t.usdLine}
-          icon={<ReceiptText className="h-4 w-4" />}
-          accent="primary"
-        />
-        <KpiCard
-          label={t.ordersToday}
-          value={overview.orders_today.toLocaleString('ja-JP')}
-          deltaLabel={t.ordersTodayDelta(totalOrdersIn14d)}
-          icon={<Activity className="h-4 w-4" />}
-        />
-        <KpiCard
-          label={t.devicesActive}
-          value={`${overview.device_online.toLocaleString('ja-JP')} / ${overview.device_total.toLocaleString('ja-JP')}`}
-          deltaLabel={overview.device_total > 0 ? t.utilizationRate(onlinePct) : t.noDevices}
-          icon={<Wifi className="h-4 w-4" />}
-          accent={onlinePct >= 90 ? 'ok' : onlinePct >= 50 ? undefined : 'warn'}
-        />
-        <KpiCard
-          label={t.lowStockAlert}
-          value={String(overview.low_stock_inventories)}
-          deltaLabel={t.activeTasks(overview.active_tasks)}
-          icon={<AlertTriangle className="h-4 w-4" />}
-          accent={overview.low_stock_inventories > 5 ? 'warn' : undefined}
-        />
-        <KpiCard
-          label={t.qrRevenue}
-          value={usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.qr_revenue_today_yen)}
-          deltaLabel={t.qrRevenueDelta}
-          usdMinor={usOnly ? 0 : overview.qr_revenue_today_usd_minor}
-          usdLabel={t.usdLine}
-          icon={<ReceiptText className="h-4 w-4" />}
-        />
-        {!usOnly && (
-        <KpiCard
-          label={t.cashRevenue}
-          value={fmtYen(overview.coin_revenue_today_yen)}
-          deltaLabel={t.cashRevenueDelta}
-          icon={<Coins className="h-4 w-4" />}
-        />
-        )}
-        {!usOnly && (
-        <KpiCard
-          label={t.medalCount}
-          value={t.medalUnit(overview.medal_count_today)}
-          deltaLabel={t.medalDelta}
-          icon={<HandCoins className="h-4 w-4" />}
-        />
-        )}
-      </div>
-
-      <Card className="mb-6">
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div>
-            <CardTitle>{t.salesTrend}</CardTitle>
-            <p className="text-xs text-muted-foreground mt-1">
+        <section className="mt-9 lg:mt-12">
+          <div className="mb-4 flex flex-wrap items-center gap-x-7 gap-y-2 sm:mb-6">
+            <h2 className="text-[15px] font-bold">{t.salesTrend}</h2>
+            <p className="text-sm tabular-nums text-muted-foreground max-sm:order-3 max-sm:w-full">
               {t.salesTrendSub(usOnly ? fmtUsdCents(salesStats.reduce((a, s) => a + (s.qr_revenue_usd_minor ?? 0), 0)) : fmtYen(totalSalesIn14d), totalOrdersIn14d)}
             </p>
+            <div className="ml-auto max-sm:order-4 max-sm:ml-0 max-sm:w-full"><MetricSelect value={metric} onChange={setMetric} /></div>
+            <Link href="/orders" className="inline-flex min-h-[44px] items-center gap-1 text-sm font-bold underline-offset-4 hover:underline max-sm:ml-auto">
+              {t.toOrders}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/orders">{t.toOrders}</Link>
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {salesStats.length > 0 ? (
-            <SalesTrendChart
-              usd={usOnly}
-              data={salesStats.map((s) => (usOnly ? {
-                // S409d: 米国の顧客はドル（セント→ドル）で描く
-                date: s.date,
-                orders: s.orders,
-                revenue_yen: (s.qr_revenue_usd_minor ?? 0) / 100,
-                refunded_count: 0,
-                refunded_yen: 0,
-                qr_revenue_yen: (s.qr_revenue_usd_minor ?? 0) / 100,
-                cash_revenue_yen: 0,
-                medal_count: s.medal_count ?? 0,
-              } : {
-                date: s.date,
-                orders: s.orders,
-                revenue_yen: s.revenue_yen,
-                refunded_count: 0,
-                refunded_yen: 0,
-                qr_revenue_yen: s.qr_revenue_yen ?? 0,
-                cash_revenue_yen: s.cash_revenue_yen ?? 0,
-                medal_count: s.medal_count ?? 0,
-              }))}
-            />
-          ) : (
-            <div className="text-center text-sm text-muted-foreground py-12">
-              {t.noData}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          {salesStats.length > 0
+            ? <SalesTrendChart usd={usOnly} data={chart} metric={metric} />
+            : <p className="py-12 text-center text-sm text-muted-foreground">{t.noData}</p>}
+        </section>
 
-      {offlineDevices.length > 0 && (
-        <Card className="border-destructive/50 bg-destructive/5">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-destructive" />
-              {t.offlineDevices} ({offlineDevices.length})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        {offlineDevices.length > 0 && (
+          <section className="mt-9 lg:mt-12">
+            <h2 className="mb-3 text-[15px] font-bold">{t.offlineDevices}<span className="ml-2 tabular-nums text-destructive">{offlineCount.toLocaleString('ja-JP')}</span></h2>
+            <ul className="grid gap-x-14 md:grid-cols-2 xl:grid-cols-3">
               {offlineDevices.map((d) => (
-                <div key={d.id} className="flex items-center gap-3 p-2 rounded-md bg-card">
-                  <Boxes className="h-4 w-4 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm truncate">{d.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {t.lastConnected} {fmtRelative(d.last_heartbeat_at ?? null)}
-                    </div>
-                  </div>
-                  <DeviceStatusBadge status={d.status as 'online' | 'offline' | 'maintenance' | 'never_connected'} />
-                </div>
+                <li key={d.id} className="flex min-h-[52px] items-center gap-3 border-t py-2 text-sm">
+                  <b className="min-w-0 flex-1 truncate">{d.name}</b>
+                  <span className="shrink-0 text-[13px] text-muted-foreground">{t.lastConnected} {fmtRelative(d.last_heartbeat_at ?? null)}</span>
+                </li>
               ))}
-            </div>
-          </CardContent>
-        </Card>
+            </ul>
+          </section>
+        )}
+      </div>
       )}
-      </>)}
     </AppShell>
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  delta,
-  deltaLabel,
-  icon,
-  accent,
-  usdMinor,
-  usdLabel,
-}: {
-  label: string;
-  value: string;
-  delta?: number;
-  deltaLabel?: string;
-  icon?: React.ReactNode;
-  accent?: 'primary' | 'ok' | 'warn';
-  usdMinor?: number;   // S409d: ドル（セント）。あるときだけ円の下に小さく
-  usdLabel?: string;
-}) {
-  const accentClass = accent === 'warn' ? 'text-warn' : 'text-foreground';
+function Line({ label, note, value, warn = false }: { label: string; note?: string; value: string; warn?: boolean }) {
   return (
-    <Card>
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs text-muted-foreground">{label}</span>
-          <span className="text-muted-foreground">{icon}</span>
-        </div>
-        <div className={`text-2xl font-semibold tabular-nums ${accentClass}`}>{value}</div>
-        {(deltaLabel || delta !== undefined) && (
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            {delta !== undefined && (
-              <span className={delta >= 0 ? 'text-ok' : 'text-destructive'}>
-                {delta >= 0 ? <ArrowUpRight className="inline h-3 w-3" /> : <ArrowDownRight className="inline h-3 w-3" />}
-                {delta >= 0 ? '+' : ''}{delta.toFixed(1)}%
-              </span>
-            )}
-            <span>{deltaLabel}</span>
-          </div>
-        )}
-        {!!usdMinor && usdMinor > 0 && (
-          <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex items-baseline justify-between gap-2 text-xs">
-            <span className="text-muted-foreground">{usdLabel}</span>
-            <span className="tabular-nums text-sm font-semibold">{fmtUsdCents(usdMinor)}</span>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <div className="flex min-h-[52px] items-center gap-x-4 border-t py-2">
+      <dt className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 text-sm">
+        {label}
+        {note && <span className="text-[13px] tabular-nums text-muted-foreground sm:text-sm">{note}</span>}
+      </dt>
+      <dd className={`min-w-[76px] shrink-0 whitespace-nowrap text-right text-lg font-bold tabular-nums sm:min-w-[104px] sm:text-xl ${warn ? 'text-warn' : ''}`}>{value}</dd>
+    </div>
   );
 }

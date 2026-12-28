@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/dialog';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -427,9 +426,9 @@ export default function DevicesPage() {
       {!d.effect_on
         ? <span className="text-muted-foreground">{t.effectOff}</span>
         : d.effect_name
-          ? <span className={full ? 'flex flex-wrap items-baseline gap-x-1' : 'flex items-baseline gap-1'} title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
+          ? <span className={full ? 'flex flex-wrap items-baseline gap-x-1' : 'block'} title={(d.effect_names?.length ? d.effect_names : [d.effect_name]).join(' ／ ')}>
               <span className={full ? '[overflow-wrap:anywhere]' : 'line-clamp-3 [overflow-wrap:anywhere] [line-break:strict] [text-wrap:balance]'}>{d.effect_name}</span>
-              {(d.effect_more ?? 0) > 0 && <span className="shrink-0 text-muted-foreground">{t.effectMore(d.effect_more ?? 0)}</span>}
+              {(d.effect_more ?? 0) > 0 && <span className={full ? 'shrink-0 text-muted-foreground' : 'block text-xs text-muted-foreground'}>{t.effectMore(d.effect_more ?? 0)}</span>}
             </span>
           : <span className="text-muted-foreground">{t.effectUnset}</span>}
     </>
@@ -455,8 +454,8 @@ export default function DevicesPage() {
               </>
             )}
         </span>
-        <span className="mt-1 block h-[5px] overflow-hidden rounded-full bg-foreground/10">
-          <span className={`block h-full rounded-full ${low ? 'bg-destructive' : 'bg-foreground/70'}`} style={{ width: `${pct}%` }} />
+        <span className="mt-1.5 block h-[3px] bg-foreground/10">
+          <span className={`block h-full ${low ? 'bg-destructive' : 'bg-foreground/70'}`} style={{ width: `${pct}%` }} />
         </span>
       </span>
     );
@@ -517,8 +516,8 @@ export default function DevicesPage() {
           <Button variant="outline" size="sm" onClick={() => chooseTab('all')}>{tr('すべてのマシンを表示')}</Button>
         </div>
       )}
-      <div role="group" aria-label={t.statusPlaceholder} className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden">
-        <div className="flex w-max min-w-full gap-5 border-b sm:gap-7">
+      <div role="group" aria-label={t.statusPlaceholder} className="-mx-5 mb-4 overflow-x-auto px-5 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-max min-w-full gap-[22px] border-b sm:gap-7">
           {tabs.map((x) => {
             const on = !fromHome && (fromHomeOffline ? 'offline' : statusFilter) === x.key;
             return (
@@ -527,10 +526,10 @@ export default function DevicesPage() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => chooseTab(x.key)}
-                className={`${x.late ?? ''} -mb-px min-h-[44px] whitespace-nowrap border-b-[2.5px] px-0.5 text-sm ${on ? 'border-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                className={`${x.late ?? ''} -mb-px min-h-[44px] whitespace-nowrap border-b-2 text-sm ${on ? 'border-foreground font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
                 {x.label}
-                <b className={`ml-1.5 tabular-nums ${x.alert && x.n > 0 ? 'text-destructive' : ''}`}>{x.n.toLocaleString('ja-JP')}</b>
+                <span className={`ml-1.5 tabular-nums ${x.alert && x.n > 0 ? 'font-bold text-destructive' : ''}`}>{x.n.toLocaleString('ja-JP')}</span>
               </button>
             );
           })}
@@ -599,11 +598,11 @@ export default function DevicesPage() {
       </div>
 
       {/* Device table（S419: 横幅 1,280px 以上だけ。それより狭いときは下のカード） */}
-      <Card className="hidden overflow-hidden xl:block">
-        <Table className="table-fixed [&_td]:px-3 [&_td]:py-4 [&_td:first-child]:pl-5 [&_th:first-child]:pl-5 [&_th]:whitespace-nowrap [&_th]:px-3">
+      <div className="hidden border-b xl:block">
+        <Table className="table-fixed [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_td]:h-16 [&_td]:py-2 [&_td]:pl-0 [&_td]:pr-4 [&_th:last-child]:pr-0 [&_th]:whitespace-nowrap [&_th]:pl-0 [&_th]:pr-4">
           <TableHeader>
             <TableRow className="group">
-              <TableHead className="w-12">
+              <TableHead className="w-9">
                 <Checkbox
                   className="block"
                   checked={
@@ -618,16 +617,16 @@ export default function DevicesPage() {
                   aria-label={t.selectAllOnlineAria}
                 />
               </TableHead>
-              <TableHead className="w-[14%]">{t.colDevice}</TableHead>
+              <TableHead className="w-[13%]">{t.colDevice}</TableHead>
               <TableHead className="w-[10%]">{t.colGroup}</TableHead>
-              <TableHead className="w-[120px]">{t.colStatusLastSeen}</TableHead>
-              {paySummary && <TableHead className="w-[104px]">{t.colPrice}</TableHead>}
+              <TableHead className="w-[116px]">{t.colStatusLastSeen}</TableHead>
+              {paySummary && <TableHead className="w-[100px]">{t.colPrice}</TableHead>}
               <TableHead>{t.colPlaying}</TableHead>
-              <TableHead className="w-[10%]">{t.colEffect}</TableHead>
-              <TableHead className="w-[66px]">{t.colVolume}</TableHead>
-              <TableHead className="w-[100px]">{t.colStock}</TableHead>
+              <TableHead className="w-[132px]">{t.colEffect}</TableHead>
+              <TableHead className="w-[60px]">{t.colVolume}</TableHead>
+              <TableHead className="w-[96px]">{t.colStock}</TableHead>
               {/* S422: 表が入りきらない幅でも「操作」は右端に残す */}
-              <TableHead className="w-[80px]"><span className="sr-only">{t.colAction}</span></TableHead>
+              <TableHead className="w-[64px]"><span className="sr-only">{t.colAction}</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -690,11 +689,11 @@ export default function DevicesPage() {
             )}
           </TableBody>
         </Table>
-      </Card>
+      </div>
 
 
       {/* S419: iPad・スマホは1台1枚のカード（表と同じ中身をすべて出す） */}
-      <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden ${selected.size > 0 ? 'pb-32' : ''}`}>
+      <div className={`grid grid-cols-1 gap-x-10 border-b md:grid-cols-2 xl:hidden ${selected.size > 0 ? 'pb-32' : ''}`}>
         {filtered.map((d) => (
           <div
             key={d.id}
@@ -702,7 +701,7 @@ export default function DevicesPage() {
             tabIndex={0}
             onClick={() => router.push(`/devices/${d.id}`)}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) router.push(`/devices/${d.id}`); }}
-            className={`flex min-w-0 cursor-pointer items-start gap-3.5 rounded-card border bg-card p-3.5 transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected.has(d.id) ? 'border-primary' : 'hover:border-foreground/25'} ${isOffline(d) || needsRefill(stockMap[d.id]) ? 'max-sm:-order-1' : ''}`}
+            className={`flex min-w-0 cursor-pointer items-start gap-3.5 border-t py-3.5 transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected.has(d.id) ? '-mx-3 bg-accent px-3' : 'hover:bg-accent/50'} ${isOffline(d) || needsRefill(stockMap[d.id]) ? 'max-sm:-order-1' : ''}`}
           >
             {(picking || selected.size > 0) && (
               <div className="-my-2 -ml-2 -mr-3.5 self-center p-3" onClick={(e) => e.stopPropagation()}>
@@ -714,7 +713,7 @@ export default function DevicesPage() {
                 />
               </div>
             )}
-            {thumbBlock(d, 'h-[72px] w-12 rounded-[7px]')}
+            {thumbBlock(d, 'h-[66px] w-11 rounded-[5px]')}
             <div className="min-w-0 flex-1 text-sm leading-normal">
               <div className="flex items-start gap-1">
                 {/* 名前が長いときは、状態を次の行へ送る */}
@@ -742,7 +741,7 @@ export default function DevicesPage() {
           </div>
         ))}
         {filtered.length === 0 && (
-          <div className="col-span-full rounded-card border bg-card py-12 text-center text-sm text-muted-foreground">{t.noMatch}</div>
+          <div className="col-span-full border-t py-12 text-center text-sm text-muted-foreground">{t.noMatch}</div>
         )}
       </div>
 

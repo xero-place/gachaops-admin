@@ -471,14 +471,14 @@ export default function StoresPage() {
       {failed ? <LoadFailed /> : stores.length === 0 ? (
         <p className="rounded-card border bg-card px-6 py-12 text-center text-sm text-muted-foreground">{t.empty}</p>
       ) : (
-      <Card>
+      <Card className="rounded-none border-x-0 border-t-0 bg-transparent max-sm:border-t">
         <ul className="divide-y">
           {stores.map((s) => {
             const sdev = devices.filter((d) => d.store_id === s.id);
             const online = sdev.filter((d) => d.status === 'online').length;
             const off = sdev.length - online;
             return (
-              <li key={s.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 text-[13px] sm:px-6">
+              <li key={s.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4 text-[13px]">
                 <div className="min-w-0 flex-[1_1_200px]">
                   <div className="text-sm font-bold [overflow-wrap:anywhere]">{s.name}</div>
                   <div className="text-xs text-muted-foreground">{t.colRegistered} {fmtDate(s.created_at, false)}</div>

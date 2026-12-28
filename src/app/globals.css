@@ -18,9 +18,9 @@
  */
 @layer base {
   :root {
-    /* S262 light theme (default). Gray page #F3F4F6, white cards, border #E5E7EB,
+    /* S262 light theme (default). White page, border #E5E7EB,
        text #111827 / #4B5563, accent vermilion #C8381B for the primary action only. */
-    --background: 220 14% 96%;
+    --background: 0 0% 100%;
     --foreground: 221 39% 11%;
 
     --card: 0 0% 100%;

@@ -24,7 +24,7 @@ export function AppShell({ title, breadcrumb, back, meta, actions, children }: S
         <div className="flex min-w-0 flex-1 flex-col">
           <Header title={title} breadcrumb={breadcrumb} back={back} meta={meta} actions={actions} />
           <ImpersonationBanner />
-          <main className="min-w-0 flex-1 overflow-x-clip p-4 max-sm:pb-[calc(84px+env(safe-area-inset-bottom))] lg:px-8 lg:pb-9 lg:pt-3">
+          <main className="min-w-0 flex-1 overflow-x-clip px-5 pb-6 pt-2 max-sm:pb-[calc(84px+env(safe-area-inset-bottom))] sm:pt-3 lg:px-8 lg:pb-12 min-[1400px]:px-10">
             {meta && <div className="mb-3 text-[13px] xl:hidden">{meta}</div>}
             {children}
           </main>

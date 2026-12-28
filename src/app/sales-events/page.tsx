@@ -4,12 +4,12 @@ import { Fragment, useState, useMemo, useEffect, useCallback } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
 import { PayoutNotice } from '@/components/domain/payout-notice';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DayBars } from '@/app/_components/day-bars';
+import { Headline, Switch } from '@/app/_components/figures';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -148,21 +148,11 @@ function DayInput({ label, value, onChange }: { label: string; value: string; on
   );
 }
 
-function Big({ label, value, on, onClick }: { label: string; value: string; on: boolean; onClick: () => void }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onClick}
-      className={`min-w-0 border-b-[2.5px] pb-2.5 text-left transition-colors sm:shrink-0 ${on ? 'border-primary' : 'border-transparent hover:border-foreground/20'}`}>
-      <span className="block text-xs text-muted-foreground">{label}</span>
-      <span className="mt-1 block whitespace-nowrap text-[clamp(18px,5.4vw,28px)] font-bold leading-tight tabular-nums">{value}</span>
-    </button>
-  );
-}
-
 function Small({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-[15px] font-bold tabular-nums">{value}</dd>
+    <div className="flex items-center justify-between gap-4 max-sm:min-h-[40px] sm:block">
+      <dt className="shrink-0 whitespace-nowrap text-muted-foreground">{label}</dt>
+      <dd className="font-bold tabular-nums max-sm:text-right [word-break:keep-all] sm:mt-0.5 sm:text-base">{value}</dd>
     </div>
   );
 }
@@ -979,9 +969,9 @@ ${narrowBlock}
         </div>
       </div>
 
-      <section className="mb-7 rounded-card border bg-card p-4 sm:p-6">
+      <section className="mb-8 mt-6 lg:mb-10 lg:mt-8">
         <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <b className="mr-auto text-sm max-sm:w-full">{periodText}</b>
+          <h2 className="mr-auto text-[15px] font-bold max-sm:w-full">{periodText}</h2>
           <DayInput label={t.rangeFrom} value={dateFrom} onChange={setDateFrom} />
           <span className="text-muted-foreground">〜</span>
           <DayInput label={t.rangeTo} value={dateTo} onChange={setDateTo} />
@@ -991,44 +981,49 @@ ${narrowBlock}
         </div>
         {sumFailed ? <LoadFailed plain /> : (
         <>
-        <div className="grid grid-cols-2 gap-3 max-[359px]:grid-cols-1 sm:flex sm:flex-wrap sm:gap-6">
-          <Big label={t.cardPeriodSales} value={money(period)} on={metric === 'yen' || usOnly} onClick={() => setMetric('yen')} />
-          {!usOnly && <Big label={t.cardMedalTotal} value={medals(period.medal_count)} on={metric === 'medal'} onClick={() => setMetric('medal')} />}
-          <dl className="col-span-2 flex flex-wrap items-end gap-x-6 gap-y-2 pb-2.5 text-[13px] sm:ml-auto sm:justify-end">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+          <Headline
+            main={{ label: t.cardPeriodSales, value: money(period) }}
+            side={usOnly ? undefined : { label: t.cardMedalTotal, value: period.medal_count.toLocaleString('ja-JP'), unit: t.coinsUnit }}
+          />
+          <dl className="text-sm max-sm:w-full max-sm:divide-y max-sm:border-y sm:flex sm:flex-wrap sm:gap-x-10 sm:gap-y-2">
             {!usOnly && <Small label={t.cashSalesLabel} value={fmtYen(period.cash_yen)} />}
             {!usOnly && <Small label={t.cashlessLabel} value={fmtYen(period.qr_yen)} />}
             {!usOnly && (period.qr_usd_minor ?? 0) > 0 && <Small label={t.usdLine} value={fmtUsdCents(period.qr_usd_minor ?? 0)} />}
-            <Small label={t.cardToday} value={[money(summary.today), !usOnly && (summary.today.qr_usd_minor ?? 0) > 0 && fmtUsdCents(summary.today.qr_usd_minor ?? 0), summary.today.medal_count > 0 && medals(summary.today.medal_count)].filter(Boolean).join(' ／ ')} />
+            <Small label={t.cardToday} value={[money(summary.today), !usOnly && (summary.today.qr_usd_minor ?? 0) > 0 && fmtUsdCents(summary.today.qr_usd_minor ?? 0), summary.today.medal_count > 0 && medals(summary.today.medal_count)].filter(Boolean).join('　')} />
           </dl>
         </div>
         {days && days.length > 1 && (
-          <div className="mt-6">
-            {!ranged && <div className="mb-1 text-xs text-muted-foreground"><span className="sm:hidden">{t.last7}</span><span className="max-sm:hidden">{t.last30}</span></div>}
-            <DayBars data={bars} monthly={byMonth} format={fmtBar} today={todayJst()} />
+          <div className="mt-6 sm:mt-8">
+            <div className="mb-3 flex min-h-[28px] items-center justify-between gap-4 text-[13px] text-muted-foreground">
+              {ranged ? <span /> : <span><span className="sm:hidden">{t.last7}</span><span className="max-sm:hidden">{t.last30}</span></span>}
+              {!usOnly && <Switch value={metric} onChange={setMetric} options={[['yen', t.cardPeriodSales], ['medal', t.cardMedalTotal]]} />}
+            </div>
+            <DayBars phone={ranged ? bars.length : 7} data={bars} monthly={byMonth} format={fmtBar} today={todayJst()} />
           </div>
         )}
         </>
         )}
       </section>
 
-      <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-7 border-b">
         {([['list', t.viewList, listFailed ? null : total], ['machines', t.byDeviceTitle, devFailed ? null : visibleByDevice.length]] as const).map(([k, label, n]) => (
           <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
-            className={`min-h-[44px] border-b-[2.5px] px-0.5 text-sm ${view === k ? 'border-primary font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-            {label}<b className="ml-1.5 tabular-nums">{n?.toLocaleString('ja-JP')}</b>
+            className={`min-h-[44px] -mb-px border-b-2 text-sm ${view === k ? 'border-foreground font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+            {label}<span className="ml-1.5 tabular-nums">{n?.toLocaleString('ja-JP')}</span>
           </button>
         ))}
         {refreshing && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
         {deviceScoped && <span className="text-[13px] text-muted-foreground">{t.scopedNote(scopedDeviceName)}</span>}
       </div>
 
-      {view === 'machines' && devFailed && <LoadFailed />}
+      {view === 'machines' && devFailed && <div className="mt-5"><LoadFailed /></div>}
       {view === 'machines' && !devFailed && (
-        <Card className="overflow-hidden">
+        <div className="border-b">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm [&_td:first-child]:pl-6 [&_td:last-child]:pr-6 [&_td]:py-3.5 [&_th:first-child]:pl-6 [&_th:last-child]:pr-6">
+              <table className="w-full min-w-[720px] text-sm [&_td]:py-3.5 [&_th]:font-normal">
                 <thead>
-                  <tr className="border-b text-xs text-muted-foreground">
+                  <tr className="border-b border-input text-[13px] text-muted-foreground">
                     <th className="text-left h-11 font-bold pr-3">{t.colDevice}</th>
                     <th className="text-right h-11 font-bold px-3">{t.col100}</th>
                     <th className="text-right h-11 font-bold px-3">{t.col500}</th>
@@ -1072,15 +1067,15 @@ ${narrowBlock}
                 </tbody>
               </table>
             </div>
-        </Card>
+        </div>
       )}
 
-      {view === 'list' && listFailed && <LoadFailed />}
+      {view === 'list' && listFailed && <div className="mt-5"><LoadFailed /></div>}
       {view === 'list' && !listFailed && (
-      <Card id="sales-events-list" className="overflow-hidden">
+      <div id="sales-events-list">
         <div className="md:hidden divide-y divide-border">
           {visible.map((e) => (
-            <div key={e.event_id} className={`space-y-1.5 px-5 py-4 ${e.is_undispensed ? 'bg-destructive/5' : ''}`}>
+            <div key={e.event_id} className={`space-y-1.5 py-4 ${e.is_undispensed ? '-mx-5 bg-destructive/5 px-5' : ''}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-sm font-bold">{e.device_name}</div>
@@ -1125,7 +1120,7 @@ ${narrowBlock}
           )}
         </div>
         <div className="hidden md:block">
-        <Table>
+        <Table className="[&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
           <TableHeader>
             <TableRow>
               <TableHead>{t.colDatetime}</TableHead>
@@ -1193,7 +1188,7 @@ ${narrowBlock}
         </Table>
         </div>
         {/* ページネーション */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t py-4 text-xs text-muted-foreground">
           <span>
             {total === 0 ? t.zeroCount : t.listRange(rangeStart.toLocaleString(), rangeEnd.toLocaleString(), total.toLocaleString())}
             {clientFilterActive && t.matchCount(visible.length)}
@@ -1216,7 +1211,7 @@ ${narrowBlock}
             </button>
           </div>
         </div>
-      </Card>
+      </div>
       )}
 
       {isSuper && (

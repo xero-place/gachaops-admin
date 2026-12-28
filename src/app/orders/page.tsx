@@ -480,10 +480,10 @@ export default function OrdersPage() {
           </div>
 </div>
 
-      <Card>
+      <Card className="rounded-none border-x-0 border-t-0 bg-transparent">
         <div className="md:hidden divide-y divide-border">
           {shown.map((o) => (
-            <div key={o.id} className="space-y-2 px-5 py-4">
+            <div key={o.id} className="space-y-2 py-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs">{o.store_name}</div>
@@ -522,7 +522,7 @@ export default function OrdersPage() {
           )}
         </div>
         <div className="hidden md:block">
-        <Table>
+        <Table className="[&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
           <TableHeader>
             <TableRow>
               <TableHead>{t.colOrderId}</TableHead>

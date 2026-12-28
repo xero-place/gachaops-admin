@@ -185,8 +185,8 @@ export default function AuditLogsPage() {
         </div>
       </div>
 
-      <Card className="overflow-hidden">
-        <div className={`hidden gap-x-5 border-b px-5 py-3 text-xs text-muted-foreground md:grid ${cols}`}>
+      <Card className="rounded-none border-x-0 border-t-0 bg-transparent">
+        <div className={`hidden gap-x-5 border-b border-input py-3 text-[13px] text-muted-foreground md:grid ${cols}`}>
           <span>{t.colDatetime}</span>
           <span>{t.colUser}</span>
           {isSuperAdmin && <span className="hidden xl:block">{t.colCustomer}</span>}
@@ -195,7 +195,7 @@ export default function AuditLogsPage() {
         </div>
         <ul className="divide-y">
           {shown.slice(0, limit).map((r) => (
-            <li key={r.log.id} className={`grid gap-x-5 gap-y-1.5 px-5 py-4 text-sm md:items-center ${cols}`}>
+            <li key={r.log.id} className={`grid gap-x-5 gap-y-1.5 py-4 text-sm md:items-center ${cols}`}>
               <div className="flex flex-wrap justify-between gap-x-4 text-xs text-muted-foreground md:contents">
                 <span className="whitespace-nowrap tabular-nums">{fmtDate(r.log.created_at)}</span>
                 <div className="min-w-0 md:text-sm md:text-foreground">

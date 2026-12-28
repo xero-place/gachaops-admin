@@ -235,7 +235,7 @@ export function changes(l: AuditLog): Change[] {
   const show = (k: string, v: unknown): string => {
     if (k === 'effect_enabled' && v === null) return tr('グループに合わせる');
     if (v === null || v === undefined || v === '' || v === 'None' || (isMap(v) && k !== 'hours')) return '';
-    if (typeof v === 'string' && ID_FIELDS.includes(k)) return n[v] ?? (k.includes('effect') ? tr('共通の演出') : '');
+    if (typeof v === 'string' && ID_FIELDS.includes(k)) return n[v] ?? (k.includes('effect') ? tr('共通または削除した演出') : '');
     const s = FIELDS[k][1](v);
     return s === '[object Object]' ? '' : s;
   };

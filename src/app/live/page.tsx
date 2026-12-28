@@ -176,7 +176,7 @@ export default function LivePage() {
 
   const startNew = () => {
     setIsNew(true); setSelectedId(''); setName(''); setUrl(''); setDelaySec('15'); setCookies(''); setMsg(null);
-    setKind('live'); setJob(null); setProvider('generic'); setSheetaCookie('');
+    setKind(can.manage ? 'live' : 'video'); setJob(null); setProvider('generic'); setSheetaCookie('');
   };
 
   // 動画URL：素材として取り込む（配信の登録はしない）
@@ -387,7 +387,7 @@ export default function LivePage() {
     <AppShell
       title={t.title}
       breadcrumb={[t.home, t.title]}
-      actions={view === 'list' && can.manage && <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={startNew}><Plus /><span className="max-sm:sr-only">{t.newRegister}</span></Button>}
+      actions={view === 'list' && can.operate && <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={startNew}><Plus /><span className="max-sm:sr-only">{t.newRegister}</span></Button>}
     >
       {view !== 'list' && (
         <div className="mb-4">
@@ -455,7 +455,7 @@ export default function LivePage() {
                     onValueChange={(v) => { setKind(v as Kind); setJob(null); setMsg(null); }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {(['live', 'video', 'youtube'] as const).map((k) => (
+                      {(['live', 'video', 'youtube'] as const).filter((k) => can.manage || !isNew || k === 'video').map((k) => (
                         <SelectItem key={k} value={k}>{t.kindLabel[k]}</SelectItem>
                       ))}
                     </SelectContent>
@@ -498,7 +498,7 @@ export default function LivePage() {
                 </details>
                 )}
 
-                <div className={cn('flex items-center gap-2', !can.manage && 'hidden')}>
+                <div className={cn('flex items-center gap-2', !(can.manage || (isNew && can.operate)) && 'hidden')}>
                   <Button size="sm" disabled={busy || (isNew && kind === 'video' && !!job && job.state !== 'done' && job.state !== 'error')} onClick={save}>
                     {isNew && kind === 'video'
                       ? (busy ? t.importing : t.importBtn)

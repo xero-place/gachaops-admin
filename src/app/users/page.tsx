@@ -101,8 +101,8 @@ export default function UsersPage() {
         </Button>
       </div>
 
-      <Card>
-        <Table className="[&_td]:whitespace-nowrap">
+      <Card className="rounded-none border-x-0 border-t-0 bg-transparent">
+        <Table className="[&_td]:whitespace-nowrap [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0">
           <TableHeader>
             <TableRow>
               <TableHead>{t.colUser}</TableHead>

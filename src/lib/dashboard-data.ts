@@ -147,20 +147,24 @@ interface DeviceListResponse {
   total?: number;
 }
 
-export function useOfflineDevicesList(limit = 5) {
+export function useOfflineDevicesList(limit = 5, customerId?: string) {
   const [items, setItems] = useState<RawDevice[]>([]);
+  const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    setItems([]);
+    setCount(0);
     (async () => {
       try {
         const r = await api.get<DeviceListResponse | RawDevice[]>(
-          `/devices?status=offline&limit=${limit}`
+          `/devices?status=offline&limit=200${customerId ? `&customer_id=${encodeURIComponent(customerId)}` : ''}`
         );
         if (cancelled) return;
         const arr = Array.isArray(r) ? r : (r.items ?? r.data ?? []);
         setItems(arr.slice(0, limit));
+        setCount(arr.length);
       } catch {
         if (!cancelled) setItems([]);
       } finally {
@@ -168,7 +172,7 @@ export function useOfflineDevicesList(limit = 5) {
       }
     })();
     return () => { cancelled = true; };
-  }, [limit]);
+  }, [limit, customerId]);
 
-  return { items, loading };
+  return { items, count, loading };
 }
