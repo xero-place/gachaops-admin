@@ -1,6 +1,7 @@
 'use client';
 
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -45,6 +46,7 @@ export default function UsersPage() {
   const t = usePageT(usersDict);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const router = useRouter();
   const me = tokenStore.getUser();
   const isSuper = me?.role === 'lv1_super';
@@ -70,6 +72,7 @@ export default function UsersPage() {
         setUsers(arr);
       } catch (e) {
         console.error('[users] fetch failed:', e);
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -86,6 +89,8 @@ export default function UsersPage() {
       </AppShell>
     );
   }
+
+  if (failed) return <AppShell title={t.title} breadcrumb={[t.home, t.title]}><LoadFailed /></AppShell>;
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>

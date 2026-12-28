@@ -559,6 +559,7 @@ export interface SalesEvent {
   kind: 'qr' | 'cash' | 'token';
   event_id: string;
   payment_id: string | null;
+  order_id?: string | null;
   customer_id: string;
   customer_name: string;
   device_id: string;

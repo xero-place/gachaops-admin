@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StaffOnly } from '@/components/domain/staff-only';
@@ -66,14 +67,13 @@ function PayoutList() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm text-muted-foreground">{t.listDesc}</p>
-          {!loading && <p className="mt-1 text-sm">{t.countLine(count('pending'), count('rejected'), count('shared'), count('none'))}</p>}
+          {!loading && !error && <p className="mt-1 text-sm">{t.countLine(count('pending'), count('rejected'), count('shared'), count('none'))}</p>}
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}>
           {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
         </Button>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-
+      {error ? <LoadFailed /> : (
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
@@ -95,7 +95,7 @@ function PayoutList() {
                   <td className="px-4 py-3 whitespace-nowrap">
                     <span className={`mr-2 inline-block h-1.5 w-1.5 rounded-full align-middle ${DOT[x.state]}`} />{stateLabel(x.state)}
                   </td>
-                  <td className="px-4 py-3">{a ? accountLine(a, t.ja) : '—'}</td>
+                  <td className="min-w-[220px] px-4 py-3">{a ? accountLine(a, t.ja) : '—'}</td>
                   <td className="px-4 py-3 whitespace-nowrap tabular-nums">{dayLabel(when(x), t.ja)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{t.machines(x.qr_devices)}</td>
                   <td className="px-4 py-3 text-right">
@@ -112,6 +112,7 @@ function PayoutList() {
           </tbody>
         </table>
       </div>
+      )}
 
       {open && <Detail item={open} onClose={() => setOpen(null)} onChanged={() => void load()} />}
     </div>

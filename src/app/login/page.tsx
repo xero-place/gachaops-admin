@@ -151,7 +151,7 @@ function LoginForm() {
                   </div>
 
                   {/* Form */}
-                  <form onSubmit={onSubmit} className="space-y-4">
+                  <form onSubmit={onSubmit} noValidate className="space-y-4">
                     <div className="space-y-1.5">
                       <Label htmlFor="email">{t.email}</Label>
                       <Input
@@ -222,8 +222,7 @@ function LoginForm() {
                       </div>
                     )}
                     <Button
-                      type="button"
-                      onClick={onSubmit}
+                      type="submit"
                       className="w-full gap-2 h-11"
                       disabled={submitting || (requireEmailOtp && emailCode.trim().length === 0)}
                     >

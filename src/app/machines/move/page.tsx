@@ -76,6 +76,8 @@ const CLEARS = {
   effects: '排出の演出と景品名',
   pay_done: '支払い後の画面の画像とボタン',
   screen_extras: '台の画面のQRと残りの数',
+  wall: 'つなげて流す画面の割り当て',
+  credit: '入れたまま使っていないお金',
 };
 const STOCK_LABEL = '弊社の在庫に戻す';
 

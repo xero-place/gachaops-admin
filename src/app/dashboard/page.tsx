@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -98,11 +99,7 @@ export default function DashboardPage() {
           </select>
         </div>
       )}
-      {error && (
-        <div className="mb-4 p-3 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
-          {t.fetchError(error)}
-        </div>
-      )}
+      {error ? <LoadFailed /> : (<>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         <KpiCard
@@ -232,6 +229,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       )}
+      </>)}
     </AppShell>
   );
 }

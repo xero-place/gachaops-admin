@@ -238,7 +238,7 @@ export default function DeviceGroupsPage() {
     <AppShell
       title={t.title}
       breadcrumb={[t.home, t.groups]}
-      actions={<Button className="max-sm:h-10 max-sm:px-3" onClick={() => setCreating(true)}><Plus /><span className="max-[359px]:sr-only">{t.newGroup}</span></Button>}
+      actions={canEffectOff && <Button className="max-sm:h-10 max-sm:px-3" onClick={() => setCreating(true)}><Plus /><span className="max-[359px]:sr-only">{t.newGroup}</span></Button>}
     >
       <div className="flex flex-col gap-4">
         {(roots.length > 5 || manyCustomers) && (

@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,7 @@ export default function TasksPage() {
   const t = usePageT(tasksDict);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function TasksPage() {
         setTasks(arr);
       } catch (e) {
         console.error('[tasks] fetch failed:', e);
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -85,6 +88,8 @@ export default function TasksPage() {
       </AppShell>
     );
   }
+
+  if (failed) return <AppShell title={t.title} breadcrumb={[t.home, t.title]}><LoadFailed /></AppShell>;
 
 
   return (

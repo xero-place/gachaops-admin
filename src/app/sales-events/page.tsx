@@ -167,6 +167,11 @@ function Small({ label, value }: { label: string; value: string }) {
   );
 }
 
+function PaymentId({ e, link }: { e: SalesEvent; link: boolean }) {
+  if (!link || !e.order_id) return <>{e.payment_id}</>;
+  return <a href={`/orders?q=${encodeURIComponent(e.order_id)}`} className="underline underline-offset-2 hover:text-foreground">{e.payment_id}</a>;
+}
+
 export default function SalesEventsPage() {
   const t = usePageT(salesEventsDict);
   const kindLabelOf = (v: string) => (v === 'all' ? t.kindAll : v === 'qr' ? t.kindQr : v === 'cash' ? t.kindCash : v === 'token' ? t.kindToken : v);
@@ -1090,7 +1095,7 @@ ${narrowBlock}
                   </div>
                   <div className="mt-1 text-xs">
                     {e.is_undispensed
-                      ? <span className="text-destructive font-medium">{t.undispensed}</span>
+                      ? <span className="whitespace-nowrap font-medium text-destructive">{t.undispensed}</span>
                       : e.kind === 'token'
                         ? <span className="text-muted-foreground">—</span>
                         : <span className="whitespace-nowrap text-muted-foreground">{t.dispensed}</span>}
@@ -1110,7 +1115,7 @@ ${narrowBlock}
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="truncate">{e.payment_id ?? ''}</span>
+                <span className="truncate"><PaymentId e={e} link={isSuper} /></span>
                 <span className="shrink-0">{fmtDate(e.occurred_at)}</span>
               </div>
             </div>
@@ -1157,7 +1162,7 @@ ${narrowBlock}
                   {e.is_undispensed
                     ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-destructive font-medium">{t.undispensed}</span>
+                        <span className="whitespace-nowrap font-medium text-destructive">{t.undispensed}</span>
                         <Button
                           size="sm" variant="outline"
                           className="h-9 px-3 text-xs"
@@ -1173,7 +1178,7 @@ ${narrowBlock}
                       : <span className="whitespace-nowrap text-muted-foreground">{t.dispensed}</span>}
                 </TableCell>
                 <TableCell className="max-w-[180px] break-all text-xs text-muted-foreground">
-                  {e.payment_id ? e.payment_id : '—'}
+                  {e.payment_id ? <PaymentId e={e} link={isSuper} /> : '—'}
                 </TableCell>
               </TableRow>
             ))}

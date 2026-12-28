@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Building2, MapPin, Loader2 } from 'lucide-react';
@@ -30,6 +31,7 @@ export default function DevicesMapPage() {
   const t = usePageT(devicesMapDict);
   const [stores, setStores] = useState<Store[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [failed, setFailed] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locateMsg, setLocateMsg] = useState<string | null>(null);
   const [locateDone, setLocateDone] = useState(false);
@@ -48,8 +50,10 @@ export default function DevicesMapPage() {
       const devicesArr = Array.isArray(d) ? d : (d.items ?? []);
       setStores(storesArr);
       setDevices(devicesArr);
+      setFailed(false);
     } catch (e) {
       console.warn('Map data fetch failed:', e);
+      setFailed(true);
     }
   }, []);
 
@@ -95,6 +99,7 @@ export default function DevicesMapPage() {
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.devices, t.map]}>
+      {failed && <LoadFailed />}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <Card>

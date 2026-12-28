@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ import { tokenStore, type StoredUser } from '@/lib/token-store';
 import { api } from '@/lib/api';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { tr } from '@/i18n/tr';
 import { usePageT } from '@/i18n/usePageT';
 import { settingsPageDict } from '@/i18n/ns/settingsPage';
 import { MembersSection } from '@/components/domain/members-section';
@@ -53,7 +55,9 @@ export default function SettingsPage() {
     email_to: '',
   });
   const [notifLoading, setNotifLoading] = useState(true);
+  const [notifFailed, setNotifFailed] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
+  const [notifSaveError, setNotifSaveError] = useState(false);
   const [notifSaved, setNotifSaved] = useState(false);
 
   const [user, setUser] = useState<StoredUser | null>(null);
@@ -76,7 +80,7 @@ export default function SettingsPage() {
         const data = await api.get<NotificationSettings>('/settings/notifications');
         if (alive) setNotif({ ...data, email_to: data.email_to ?? '' });
       } catch {
-        // keep defaults
+        if (alive) setNotifFailed(true);
       } finally {
         if (alive) setNotifLoading(false);
       }
@@ -87,6 +91,7 @@ export default function SettingsPage() {
   const handleSaveNotif = async () => {
     setNotifSaving(true);
     setNotifSaved(false);
+    setNotifSaveError(false);
     try {
       const saved = await api.put<NotificationSettings>('/settings/notifications', {
         ...notif,
@@ -96,7 +101,7 @@ export default function SettingsPage() {
       setNotifSaved(true);
       setTimeout(() => setNotifSaved(false), 2500);
     } catch {
-      // surfaced by ApiError; keep current state
+      setNotifSaveError(true);
     } finally {
       setNotifSaving(false);
     }
@@ -199,6 +204,7 @@ export default function SettingsPage() {
               <CardTitle className="flex items-center gap-2"><Bell className="h-3.5 w-3.5" />{t.notifications}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {notifFailed ? <LoadFailed plain /> : (<>
               <ToggleRow
                 title={t.offlineTitle}
                 description={t.offlineDesc}
@@ -253,7 +259,9 @@ export default function SettingsPage() {
                 {notifSaved && (
                   <span className="text-xs text-primary flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" />{t.saved}</span>
                 )}
+                {notifSaveError && <span role="alert" className="text-xs text-destructive">{tr('保存できませんでした。')}</span>}
               </div>
+              </>)}
             </CardContent>
           </Card>
 

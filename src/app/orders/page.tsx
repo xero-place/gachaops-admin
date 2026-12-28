@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { tokenStore } from '@/lib/token-store';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -167,7 +168,7 @@ export default function OrdersPage() {
         setOrders(all);
       } catch (e) {
         console.error('[orders] fetch failed:', e);
-        if (!cancelled) setLoadError((e as Error)?.message || t.loadFailed);
+        if (!cancelled) { setOrders([]); setLoadError((e as Error)?.message || t.loadFailed); }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -356,7 +357,6 @@ export default function OrdersPage() {
           <Button variant="outline" size="sm" onClick={() => { const r = monthRange(-1); setPeriodFrom(r.from); setPeriodTo(r.to); }}>{t.lastMonth}</Button>
           {!periodValid && <span className="text-xs text-destructive">{t.periodInvalid}</span>}
           {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-1" />}
-          {loadError && <span className="text-xs text-destructive">{loadError}</span>}
 </div>
 
       {/* ★S358 弊社利益（運営のみ。このページ自体が運営専用） */}
@@ -372,7 +372,7 @@ export default function OrdersPage() {
               <Button variant="outline" size="sm" onClick={() => setFeeOpen(true)}>{t.feeSettings}</Button>
             </div>
           </div>
-          {profitError && <div className="text-xs text-destructive mb-2">{profitError}</div>}
+          {profitError ? <LoadFailed plain /> : (<>
           <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
             <KpiCell label={t.pGross} value={profit ? fmtYen(profit.gross_yen) : '—'}
               sub={hasUsd ? { label: t.pUsd, value: fmtUsdCents(profit?.usd_gross_minor ?? 0) } : undefined} />
@@ -432,9 +432,11 @@ export default function OrdersPage() {
               </Table>
             </div>
           )}
+          </>)}
         </CardContent>
       </Card>
 
+      {loadError ? <LoadFailed /> : (<>
       <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-5 rounded-card border bg-card p-5 sm:grid-cols-4 sm:p-6">
         <KpiCell label={t.kpiShown} value={fmtNum(totals.count)} />
         <KpiCell label={t.kpiPaid} value={fmtNum(totals.paidCount)} />
@@ -597,6 +599,7 @@ export default function OrdersPage() {
         </Table>
         </div>
       </Card>
+      </>)}
 
       {/* S402: 未決済の内容 */}
       <Dialog open={pendingTarget !== null} onOpenChange={(o) => { if (!o) setPendingTarget(null); }}>

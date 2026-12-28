@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
+import { LoadFailed } from '@/components/domain/load-failed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -53,6 +54,7 @@ export default function LiveControlPage() {
   const [deviceGroups, setDeviceGroups] = useState<DeviceGroup[]>([]);
   const [planSchedules, setPlanSchedules] = useState<PlanScheduleLite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -74,8 +76,8 @@ export default function LiveControlPage() {
         setDeviceGroups(gArr);
         setPlanSchedules(pArr);
       } catch (e) {
-        // best effort
         console.error(e);
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -167,6 +169,8 @@ export default function LiveControlPage() {
       </AppShell>
     );
   }
+
+  if (failed) return <AppShell title={t.title} breadcrumb={[t.home, t.title]}><LoadFailed /></AppShell>;
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
