@@ -90,16 +90,55 @@ const ACTIONS: Record<string, [Kind, string]> = {
   rally_mission_staff_link: ['スタンプラリー', 'スタッフ用のリンクを出した'],
   distribute: ['アプリ', 'アプリを配信した'],
   rollback: ['アプリ', 'アプリを前の版に戻した'],
+  'device:create': ['マシン', 'マシンを登録した'],
+  'device:delete': ['マシン', 'マシンを削除した'],
+  machine_settings: ['マシン', '料金などの設定を変えた'],
+  coin_settings: ['マシン', '受付方法を変えた'],
+  qr_locale: ['マシン', 'QRの画面の言葉を変えた'],
+  power_schedule: ['マシン', '電源の予定を変えた'],
+  power_schedule_delete: ['マシン', '電源の予定を消した'],
+  device_reset: ['マシン', 'マシンの登録を解除した'],
+  emergency_stop: ['マシン', 'すべてのマシンを止めた'],
+  draw_count_reset: ['映像', '演出の順番を最初に戻した'],
+  draw_order_effects: ['映像', '演出の割り当てを変えた'],
+  account_default_effect: ['映像', 'いつもの演出を変えた'],
+  'effect_pack:delete': ['映像', '演出を削除した'],
+  'asset:delete': ['映像', '映像のファイルを削除した'],
+  'program:create': ['映像', '映像を追加した'],
+  'program:update': ['映像', '映像の名前を変えた'],
+  'program:delete': ['映像', '映像を削除した'],
+  'plan_schedule:create': ['映像', '流す日時の予定を作った'],
+  'plan_schedule:update': ['映像', '流す日時の予定を変えた'],
+  'plan_schedule:delete': ['映像', '流す日時の予定を消した'],
+  'live_stream:create': ['映像', 'リンク再生を登録した'],
+  'live_stream:delete': ['映像', 'リンク再生を削除した'],
+  live_play: ['映像', 'リンク再生を流した'],
+  live_stop: ['映像', 'リンク再生を止めた'],
+  videowall_deploy: ['映像', 'つなげて流す映像を流した'],
+  'videowall:delete': ['映像', 'つなげて流す映像を削除した'],
+  'device_group:create': ['グループ', 'グループを作った'],
+  'device_group:update': ['グループ', 'グループを変えた'],
+  'device_group:delete': ['グループ', 'グループを削除した'],
+  rest_program: ['グループ', 'グループの合間に流す映像を変えた'],
+  'store:update': ['顧客・アカウント', '店舗の情報を変えた'],
+  'user:create': ['顧客・アカウント', 'アカウントを追加した'],
+  'user:update': ['顧客・アカウント', 'アカウントを変えた'],
+  'user:delete': ['顧客・アカウント', 'アカウントを削除した'],
+  notifications: ['顧客・アカウント', '通知の設定を変えた'],
   login: ['ログイン', 'ログインした'],
   impersonate_start: ['ログイン', 'この顧客として操作を始めた'],
 };
 
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const find = (l: AuditLog) => ACTIONS[`${l.resource_type}:${l.action}`] ?? ACTIONS[l.action];
 export const kindOf = (l: AuditLog): Kind => find(l)?.[0] ?? 'マシン';
-export const actionText = (l: AuditLog): string => tr(find(l)?.[1] ?? 'その他の操作');
+export const actionText = (l: AuditLog): string => {
+  const a = isMap(l.after) ? l.after : {};
+  if (l.action === 'machine_settings' && 'default_effect' in a && !('price' in a) && !('pulse_unit_yen' in a)) return tr('いつもの演出を変えた');
+  return tr(find(l)?.[1] ?? 'その他の操作');
+};
 
-const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const ID_FIELDS = ['store_id', 'customer_id', 'program_id', 'device_id', 'target_customer_id'];
+const ID_FIELDS = ['store_id', 'customer_id', 'program_id', 'device_id', 'target_customer_id', 'plan_group', 'rest_program', 'default_effect', 'effect', 'parent_id'];
 
 /** だれが。お客様の画面では、運営の人の名前は出さない */
 export const whoText = (l: AuditLog): string =>
@@ -139,6 +178,16 @@ const plain = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('ja-JP')
 const pick = (m: Record<string, string>) => (v: unknown) => (m[String(v)] ? tr(m[String(v)]) : '');
 const ROLE: Record<string, string> = { lv1_super: '運営', lv2_admin: '管理者', lv3_operator: '担当者', lv4_viewer: '見るだけ', store_operator: '店舗の担当者' };
 
+const WEEK = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
+const MODES: Record<string, string> = { normal: '通常', grayscale: '白黒', hc1: 'くっきり 弱', hc2: 'くっきり 中', hc3: 'くっきり 強', hc4: 'くっきり 最強' };
+const hours = (v: unknown): string => {
+  if (!isMap(v)) return '';
+  if (v.enabled === false) return tr('予定なし');
+  const time = tr('{0}〜{1}', String(v.power_on_time), String(v.power_off_time));
+  return v.off_mode === 'blackout' ? tr('{0}（時間外は真っ黒）', time) : time;
+};
+const done = (v: unknown) => (v === true ? tr('変えた') : '');
+
 /** 画面に出す項目。ここに無い項目（内部の番号など）は出さない */
 const FIELDS: Record<string, [string, (v: unknown) => string]> = {
   name: ['名前', plain], volume: ['音量', plain], brightness: ['明るさ', plain],
@@ -146,10 +195,17 @@ const FIELDS: Record<string, [string, (v: unknown) => string]> = {
   amount_yen: ['金額', yen], reason: ['理由', pick({ replenish: '補充', adjustment: '数の調整', reissued: '作り直し' })],
   delta: ['増減', (v) => (typeof v === 'number' ? `${v > 0 ? '+' : ''}${v.toLocaleString('ja-JP')}` : '')],
   remaining: ['残り', count], total: ['全部の数', count], free_mode: ['フリー', onOff],
-  mode: ['内容', pick({ full: '満タンにする', free: 'フリーにする', single: '1つの演出', random: 'ランダム', off: '演出なし' })],
+  mode: ['内容', pick({ full: '満タンにする', free: 'フリーにする', single: '1つの演出', random: 'ランダム', off: '演出なし', ...MODES })],
   remain_on: ['残りの数', onOff], card_on: ['画面のQR', onOff], card_caption: ['添える文', plain], card_link: ['リンク', plain],
   device_id: ['対象のマシン', plain], region: ['国', pick({ jp: '日本', us: 'アメリカ' })], support_email: ['問い合わせ先のメール', plain],
   direct_fee_bp: ['手数料', (v) => (typeof v === 'number' ? `${v / 100}%` : '')],
+  accept: ['受付方法', pick({ cash: '現金', token: 'メダル', none: 'なし' })], coin_yen: ['1枚の金額', yen], pulse_unit_yen: ['1パルスの金額', yen],
+  qr_locale: ['言葉', pick({ ja: '日本語', en: '英語' })], hours: ['時間', hours], display_mode: ['画面の見え方', pick(MODES)],
+  draw_count: ['出した数', count], default_effect: ['いつもの演出', plain], effect: ['演出', plain], prize: ['景品名', plain], orders: ['割り当てた数', plain], orders_changed: ['変えた数', plain],
+  linked: ['そろえて流す', onOff], effect_enabled_default: ['演出', onOff], parent_id: ['上のグループ', plain], rest_program: ['合間に流す映像', plain],
+  new_password: ['パスワード', done], address: ['住所', plain], postal_code: ['郵便番号', plain], phone: ['電話番号', plain],
+  plan_group: ['流すグループ', plain], active: ['使う', onOff], slots_changed: ['流す時間', done],
+  notify_offline: ['つながらない時の通知', onOff], notify_low_stock: ['在庫が少ない時の通知', onOff], notify_task_failed: ['配信できない時の通知', onOff], email_enabled: ['メールで受け取る', onOff], email_to: ['受け取るメール', plain],
   enabled: ['表示', onOff], on: ['表示', onOff], effect_enabled: ['演出', onOff],
   caption: ['添える文', plain], link: ['リンク', plain], image_link: ['画像のリンク', plain],
   version: ['バージョン', plain], from: ['前のバージョン', plain], to: ['戻したバージョン', plain],
@@ -178,14 +234,19 @@ export function changes(l: AuditLog): Change[] {
   const a = isMap(l.after) ? l.after : {};
   const show = (k: string, v: unknown): string => {
     if (k === 'effect_enabled' && v === null) return tr('グループに合わせる');
-    if (v === null || v === undefined || v === '' || v === 'None' || (isMap(v) && !FIELDS[k])) return '';
-    if (typeof v === 'string' && ID_FIELDS.includes(k)) return n[v] ?? '';
+    if (v === null || v === undefined || v === '' || v === 'None' || (isMap(v) && k !== 'hours')) return '';
+    if (typeof v === 'string' && ID_FIELDS.includes(k)) return n[v] ?? (k.includes('effect') ? tr('共通の演出') : '');
     const s = FIELDS[k][1](v);
-    return isMap(v) || s === '[object Object]' ? '' : s;
+    return s === '[object Object]' ? '' : s;
   };
   const target = targetText(l);
   const label = (k: string) => tr((l.action === 'device.handover' && MOVED[k]) || FIELDS[k][0]);
   const out: Change[] = [];
+  const price = (v: unknown) => (typeof v !== 'number' ? '' : a.currency === 'usd' ? fmtOrderAmount({ amount_yen: 0, currency: 'usd', amount_minor: v }) : fmtYen(v));
+  if ('price' in a) out.push({ label: tr('料金'), from: price(b.price) || tr('なし'), to: price(a.price) });
+  if (typeof (a.order ?? b.order) === 'number') out.push({ label: tr('順番'), to: tr('{0}番目', Number(a.order ?? b.order).toLocaleString('ja-JP')) });
+  const day = WEEK[Number(a.weekday ?? b.weekday)];
+  if (day) out.push({ label: tr('曜日'), to: tr(day) });
   for (const k of Object.keys(FIELDS)) {
     if (!(k in a) && !(k in b)) continue;
     if (k === 'amount_yen' && (a.currency === 'usd' || !(a[k] ?? b[k]))) continue;
@@ -201,11 +262,16 @@ export function changes(l: AuditLog): Change[] {
       out.push({ label: tr('残り'), to: tr('{0} / {1}個', a.remaining.toLocaleString('ja-JP'), a.total.toLocaleString('ja-JP')) });
       continue;
     }
+    if (FIELDS[k][1] === done) {
+      if (a[k] === true) out.push({ label: label(k), to: tr('変えた') });
+      continue;
+    }
     const from = k in b ? show(k, b[k]) : '';
     const to = k in a ? show(k, a[k]) : '';
     if (from === to || (!from && !to)) continue;
     if (!from && to === target) continue;
     if (k === 'device_id' && a[k] === l.resource_id) continue;
+    if (k === 'coin_yen' && !to) continue;
     if (k === 'name' && !(k in a)) continue;
     out.push(k in a ? { label: label(k), from: k in b && !(l.action === 'device.reassign' && !from) ? from || tr('なし') : undefined, to: to || tr('なし') } : { label: label(k), to: from });
   }
@@ -216,9 +282,14 @@ export function changes(l: AuditLog): Change[] {
   if (l.action === 'programs_bulk_delete' && isMap(b.programs)) {
     out.push({ label: tr('消した映像'), to: Object.values(b.programs).map((x) => (isMap(x) ? String(x.name ?? '') : String(x))).filter(Boolean).join(tr('、')) });
   }
+  for (const [k, name] of [['added_ids', '入れたマシン'], ['removed_ids', '外したマシン']]) {
+    const m = machines(a[k], n);
+    if (m) out.push({ label: tr(name), to: m });
+  }
   if (!['device_bulk', 'apk'].includes(l.resource_type)) {
     const list = a.device_ids ?? a.returned_device_ids ?? a.assigned_device_ids ?? a.devices;
-    const m = machines(list, n);
+    const same = Array.isArray(list) && list.length === 1 && list[0] === l.resource_id;
+    const m = same ? '' : machines(list, n);
     if (m) out.push({ label: tr('対象'), to: m });
   }
   return out;

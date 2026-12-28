@@ -397,7 +397,7 @@ function InviteWizard() {
                   {tr('{0}（{1}）に「ご利用いただけるようになりました」というメールが届きます（{2} にも控えが届きます）。', done.request.company_name, done.request.email, NOTIFY_EMAIL)}
                   <br />
                   {tr('顧客は、自分で決めたメールアドレスとパスワードでログインできます。')}
-                  {done.count > 0 ? <><br />{tr('お渡ししたマシン：{0}台', done.count)}</> : <><br />{tr('マシンはまだ割り当てていません。後から「顧客にマシンを追加する」で割り当てられます。')}</>}
+                  {done.count > 0 ? <><br />{tr('お渡ししたマシン：{0}台', done.count)}</> : null}
                 </p>
                 <div className="rounded-[10px] bg-secondary px-[18px] py-4 text-sm leading-[1.8] text-foreground/80">
                   {tr('顧客の画面を代わりに操作したいときは、「顧客」一覧から「この顧客として操作する」を押してください。')}

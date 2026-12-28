@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AlertCircle, Loader2, Lock } from 'lucide-react';
+import { tr } from '@/i18n/tr';
 import { usePageT } from '@/i18n/usePageT';
 import { loginDict } from '@/i18n/ns/login';
 
@@ -80,7 +81,7 @@ function LoginForm() {
           setRequireTotp(true);
           setError(t.enter2fa);
         } else {
-          setError(err.problem.detail || err.problem.title || t.loginFailed);
+          setError(LOGIN_ERRORS[err.problem.detail ?? ''] ? tr(LOGIN_ERRORS[err.problem.detail ?? '']) : err.problem.detail || err.problem.title || t.loginFailed);
         }
       } else {
         setError(t.loginFailed);
@@ -255,6 +256,11 @@ function LoginForm() {
     </div>
   );
 }
+
+const LOGIN_ERRORS: Record<string, string> = {
+  'Invalid email or password': 'メールアドレスかパスワードが違います。',
+  'Invalid or expired code': '確認コードが違うか、期限が切れています。',
+};
 
 export default function LoginPage() {
   return (

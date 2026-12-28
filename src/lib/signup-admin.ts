@@ -136,22 +136,15 @@ const PREP_KEY = 'gachaops_prepare_session';
  * 戻るときは代理操作バナーの「スタッフの画面に戻る」をそのまま使う。
  */
 export async function startPrepareSession(customerId: string, customerName: string): Promise<void> {
-  const hadSnapshot = tokenStore.isImpersonating();
+  const data = await api.post<ImpersonateResponse>(
+    `/admin/customers/${encodeURIComponent(customerId)}/prepare-session`,
+    {},
+  );
   tokenStore.saveImpersonatorSnapshot();
+  tokenStore.set(data.access_token, data.refresh_token, data.user);
   try {
-    const data = await api.post<ImpersonateResponse>(
-      `/admin/customers/${encodeURIComponent(customerId)}/prepare-session`,
-      {},
-    );
-    tokenStore.set(data.access_token, data.refresh_token, data.user);
-    try {
-      localStorage.setItem(PREP_KEY, JSON.stringify({ user_id: data.user?.id ?? null, customer_name: customerName }));
-    } catch { /* 表示用なので保存できなくてもよい */ }
-  } catch (e) {
-    // 失敗したら、退避したスタッフのログインを元に戻す（バナーが誤って出ないように）
-    if (!hadSnapshot) tokenStore.restoreImpersonator();
-    throw e;
-  }
+    localStorage.setItem(PREP_KEY, JSON.stringify({ user_id: data.user?.id ?? null, customer_name: customerName }));
+  } catch { /* 表示用なので保存できなくてもよい */ }
 }
 
 /** いまの代理操作が「準備中」なら、その顧客名を返す。 */

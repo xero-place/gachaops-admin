@@ -16,6 +16,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import { useCan } from '@/lib/use-can';
 import { api, ApiError } from '@/lib/api';
 import { ChevronLeft, Loader2, Plus } from 'lucide-react';
 import { usePageT } from '@/i18n/usePageT';
@@ -51,6 +53,7 @@ function errMsg(e: unknown): string {
 
 export default function LivePage() {
   const t = usePageT(liveDict);
+  const can = useCan();
   const [streams, setStreams] = useState<LiveStream[]>([]);
   const [devices, setDevices] = useState<DeviceLite[]>([]);
   const [groups, setGroups] = useState<GroupLite[]>([]);
@@ -384,7 +387,7 @@ export default function LivePage() {
     <AppShell
       title={t.title}
       breadcrumb={[t.home, t.title]}
-      actions={view === 'list' && <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={startNew}><Plus /><span className="max-sm:sr-only">{t.newRegister}</span></Button>}
+      actions={view === 'list' && can.manage && <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={startNew}><Plus /><span className="max-sm:sr-only">{t.newRegister}</span></Button>}
     >
       {view !== 'list' && (
         <div className="mb-4">
@@ -495,7 +498,7 @@ export default function LivePage() {
                 </details>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className={cn('flex items-center gap-2', !can.manage && 'hidden')}>
                   <Button size="sm" disabled={busy || (isNew && kind === 'video' && !!job && job.state !== 'done' && job.state !== 'error')} onClick={save}>
                     {isNew && kind === 'video'
                       ? (busy ? t.importing : t.importBtn)
@@ -549,7 +552,7 @@ export default function LivePage() {
                     {stream.relay.message && stream.relay.state !== 'running' && (
                       <span className="text-xs text-muted-foreground break-all">{stream.relay.message}</span>
                     )}
-                    <div className="ml-auto flex gap-2">
+                    <div className={cn('ml-auto flex gap-2', !can.manage && 'hidden')}>
                       {stream.desired_state === 'running' ? (
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => relay('stop')}>{t.relayStop}</Button>
                       ) : (
@@ -677,7 +680,7 @@ export default function LivePage() {
                   )}
 
                   <div className="flex items-center gap-3">
-                    <Button size="sm" disabled={busy} onClick={play}>{busy ? t.playing : t.playBtn}</Button>
+                    <Button size="sm" disabled={busy || !can.operate} onClick={play}>{busy ? t.playing : t.playBtn}</Button>
                     {playMsg && <p className="text-xs text-muted-foreground">{playMsg}</p>}
                   </div>
                 </CardContent>
@@ -688,7 +691,7 @@ export default function LivePage() {
                 <CardHeader className="flex flex-row items-center justify-between space-y-0">
                   <CardTitle>{t.targetsTitle}</CardTitle>
                   {stream.targets.length > 0 && (
-                    <Button variant="outline" size="sm" disabled={busy} onClick={() => stopPlay()}>{t.backAll}</Button>
+                    <Button variant="outline" size="sm" disabled={busy || !can.operate} onClick={() => stopPlay()}>{t.backAll}</Button>
                   )}
                 </CardHeader>
                 <CardContent>
@@ -712,7 +715,7 @@ export default function LivePage() {
               </Card>
 
           {/* S284c: 名前・リンクの編集（折りたたまず常に表示する） */}
-          <div className="rounded-xl border border-border bg-card">
+          <div className={cn('rounded-xl border border-border bg-card', !can.manage && 'hidden')}>
             <div className="px-6 py-4 text-sm font-medium">{t.editTitle}</div>
             <div className="px-0 pb-0">
           <Card className="border-0 shadow-none bg-transparent">
@@ -767,7 +770,7 @@ export default function LivePage() {
               </details>
               )}
 
-              <div className="flex items-center gap-2">
+              <div className={cn('flex items-center gap-2', !can.manage && 'hidden')}>
                 <Button size="sm" disabled={busy || (isNew && kind === 'video' && !!job && job.state !== 'done' && job.state !== 'error')} onClick={save}>
                   {isNew && kind === 'video'
                     ? (busy ? t.importing : t.importBtn)

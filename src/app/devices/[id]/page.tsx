@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';
 import { useT } from '@/i18n/useT';
 import { usePageT } from '@/i18n/usePageT';
@@ -274,6 +275,7 @@ export default function DeviceDetailPage() {
   }, [params.id]);
 
   // Tier 1-I: Force-refresh handler (remote power-cycle equivalent)
+  const can = useCan();
   const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';
 
   /* === S161 reassign UI (state) === */
@@ -796,7 +798,7 @@ export default function DeviceDetailPage() {
   const qrBad = qrRefused && !detail.qr_enabled ? priceProblem(savedPrice, detail.pulse_unit_yen ?? 100, { ...priceRuleOpts, cash: savedAccept === 'cash' }) : null;
   const priceText = (v: number) => (usdPrice ? fmtUsdCents(v) : locale === 'en' ? `¥${v.toLocaleString('ja-JP')}` : tr('{0}円', v.toLocaleString('ja-JP')));
 
-  const actions = (
+  const actions = can.operate && (
     <>
       <Button variant="outline" disabled={detail.status !== 'online' || restarting} onClick={handleRestartApp}>
         <RefreshCcw />{tp.restart}
@@ -900,7 +902,8 @@ export default function DeviceDetailPage() {
 
               <Card>
                 <CardHeader><CardTitle>{tp.remoteSettings}</CardTitle></CardHeader>
-                <CardContent className="space-y-6">
+                <CardContent>
+                  <fieldset disabled={!can.operate} className="space-y-6">
                   <RemoteSliderRow
                     icon={<Volume2 className="h-4 w-4" />}
                     label={tp.volume}
@@ -950,6 +953,7 @@ export default function DeviceDetailPage() {
                       </div>
                     </div>
                   )}
+                  </fieldset>
                 </CardContent>
               </Card>
 
@@ -1094,7 +1098,8 @@ export default function DeviceDetailPage() {
             </TabsContent>
 
             <TabsContent value="schedules">
-              <Card className="mb-4">
+              <fieldset disabled={!can.operate} className={can.operate ? 'contents' : 'contents [&_[data-save]]:hidden'}>
+              <Card data-save className="mb-4">
                 <CardHeader>
                   <CardTitle>{tp.offhoursTitle}</CardTitle>
                 </CardHeader>
@@ -1103,13 +1108,13 @@ export default function DeviceDetailPage() {
                     {tp.offhoursDesc}
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => enterOffHours('message')} disabled={detail.status !== 'online' || offhoursBusy}>
+                    <Button data-save size="sm" variant="outline" onClick={() => enterOffHours('message')} disabled={detail.status !== 'online' || offhoursBusy}>
                       {tp.offhoursMessage}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => enterOffHours('blackout')} disabled={detail.status !== 'online' || offhoursBusy}>
+                    <Button data-save size="sm" variant="outline" onClick={() => enterOffHours('blackout')} disabled={detail.status !== 'online' || offhoursBusy}>
                       {tp.offhoursBlackout}
                     </Button>
-                    <Button size="sm" variant="default" onClick={exitOffHoursManual} disabled={detail.status !== 'online' || offhoursBusy}>
+                    <Button data-save size="sm" variant="default" onClick={exitOffHoursManual} disabled={detail.status !== 'online' || offhoursBusy}>
                       {tp.backToBusinessBtn}
                     </Button>
                   </div>
@@ -1123,6 +1128,7 @@ export default function DeviceDetailPage() {
                   <PowerScheduleEditor deviceId={detail.id} />
                 </CardContent>
               </Card>
+              </fieldset>
             </TabsContent>
 
             <TabsContent value="history">
@@ -1154,6 +1160,7 @@ export default function DeviceDetailPage() {
               </Card>
             </TabsContent>
             <TabsContent value="settings">
+              <fieldset disabled={!can.operate} className={can.operate ? 'contents' : 'contents [&_[data-save]]:hidden'}>
               <Card>
                 <CardHeader>
                   <CardTitle>{t.pricing.title}</CardTitle>
@@ -1170,7 +1177,7 @@ export default function DeviceDetailPage() {
                       <p className="text-sm text-muted-foreground">
                         {t.pricing.noPool}
                       </p>
-                      <Button size="sm" disabled={settingsSaving} onClick={ensureSettings}>
+                      <Button data-save size="sm" disabled={settingsSaving} onClick={ensureSettings}>
                         {settingsSaving ? t.common.preparing : t.pricing.ensureButton}
                       </Button>
                       {settingsMsg && <p className="text-xs text-muted-foreground">{settingsMsg}</p>}
@@ -1369,7 +1376,7 @@ export default function DeviceDetailPage() {
                         </div>
                       )}
                       <div className="flex items-center gap-2">
-                        <Button size="sm" disabled={acceptRead !== 'ok' || settingsSaving || (!!priceBad && (priceDirty || cashNew))} onClick={() => void saveSettings()}>
+                        <Button data-save size="sm" disabled={acceptRead !== 'ok' || settingsSaving || (!!priceBad && (priceDirty || cashNew))} onClick={() => void saveSettings()}>
                           {settingsSaving ? t.common.saving : t.common.save}
                         </Button>
                         {settingsMsg && <p className="text-xs text-muted-foreground">{settingsMsg}</p>}
@@ -1378,9 +1385,11 @@ export default function DeviceDetailPage() {
                   )}
                 </CardContent>
               </Card>
+              </fieldset>
             </TabsContent>
 
             <TabsContent value="effects">
+              <fieldset disabled={!can.operate} className={can.operate ? 'contents' : 'contents [&_[data-save]]:hidden'}>
               <Card className="border-0 shadow-none bg-transparent">
                 <CardContent className="p-0 space-y-4">
                   {machineMissing ? (
@@ -1392,7 +1401,7 @@ export default function DeviceDetailPage() {
                       <p className="text-sm text-muted-foreground">
                         {t.pricing.noPool}
                       </p>
-                      <Button size="sm" disabled={settingsSaving} onClick={ensureSettings}>
+                      <Button data-save size="sm" disabled={settingsSaving} onClick={ensureSettings}>
                         {settingsSaving ? t.common.preparing : t.pricing.ensureButton}
                       </Button>
                       {settingsMsg && <p className="text-xs text-muted-foreground">{settingsMsg}</p>}
@@ -1408,6 +1417,7 @@ export default function DeviceDetailPage() {
                   )}
                 </CardContent>
               </Card>
+              </fieldset>
             </TabsContent>
 
             {/* S426: 台の画面に出す QR ／ S425: 決済が終わった画面（スマホ）に出す画像とボタン */}
@@ -1425,7 +1435,7 @@ export default function DeviceDetailPage() {
               />
             </TabsContent>
 
-            <TabsContent value="stock">
+            <TabsContent value="stock" className={can.operate ? undefined : '[&_[data-save]]:hidden'}>
               <Card>
                 <CardHeader>
                   <CardTitle>{tp.stockTitle}</CardTitle>
@@ -1487,10 +1497,11 @@ export default function DeviceDetailPage() {
                       </div>
 
                       {/* S235 フリーモード */}
-                      <div className="border-t pt-4 space-y-2">
+                      <div data-save className="border-t pt-4 space-y-2">
                         <div className="text-sm font-medium">{tp.freeModeTitle}</div>
                         <p className="text-xs text-muted-foreground">{tp.freeModeDesc}</p>
                         <Button
+                          data-save
                           size="sm"
                           variant={machine.free_mode ? 'outline' : 'default'}
                           disabled={freeModeSaving}
@@ -1505,7 +1516,7 @@ export default function DeviceDetailPage() {
                       </div>
 
                       {/* 在庫を設定・補充（S235: フリーモード中はグレーアウトして操作不可） */}
-                      <div className="border-t pt-4 space-y-3">
+                      <div data-save className="border-t pt-4 space-y-3">
                         <div className={machine.free_mode ? 'text-sm font-medium text-muted-foreground' : 'text-sm font-medium'}>{tp.setRefill}</div>
                         <div className={machine.free_mode ? 'grid gap-3 sm:grid-cols-3 opacity-60' : 'grid gap-3 sm:grid-cols-3'}>
                           <div className="space-y-1">
@@ -1531,7 +1542,7 @@ export default function DeviceDetailPage() {
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <Button variant="outline" size="sm" disabled={stockSaving || !!machine.free_mode}
+                          <Button data-save variant="outline" size="sm" disabled={stockSaving || !!machine.free_mode}
                             onClick={() => {
                               const t = parseInt(stockTotal, 10);
                               if (!Number.isNaN(t)) {
@@ -1541,7 +1552,7 @@ export default function DeviceDetailPage() {
                             }}>
                             {tp.fillUp}
                           </Button>
-                          <Button size="sm" disabled={stockSaving || !!machine.free_mode} onClick={() => saveStock()}>
+                          <Button data-save size="sm" disabled={stockSaving || !!machine.free_mode} onClick={() => saveStock()}>
                             {stockSaving ? tp.saving : tp.saveButton}
                           </Button>
                         </div>

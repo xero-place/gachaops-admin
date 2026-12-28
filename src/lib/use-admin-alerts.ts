@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { freshAccess } from './api';
 import { tokenStore } from './token-store';
 
 export interface AdminAlert {
@@ -54,26 +55,6 @@ export function useAdminAlerts(): {
       }
     };
 
-    // Refresh access token using refresh token. Returns new access token or null.
-    const refreshAccessToken = async (): Promise<string | null> => {
-      const refresh = tokenStore.getRefresh();
-      if (!refresh) return null;
-      try {
-        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.com/v1';
-        const res = await fetch(`${apiBase}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: refresh }),
-        });
-        if (!res.ok) return null;
-        const data = await res.json();
-        tokenStore.set(data.access_token, data.refresh_token, tokenStore.getUser() ?? undefined);
-        return data.access_token as string;
-      } catch {
-        return null;
-      }
-    };
-
     const connect = async () => {
       if (cancelled) return;
       let token = tokenStore.getAccess();
@@ -86,7 +67,7 @@ export function useAdminAlerts(): {
       // Proactively refresh if expired or near-expiry
       if (isTokenExpired(token)) {
         console.log('[admin-ws] access token expired, refreshing...');
-        const fresh = await refreshAccessToken();
+        const fresh = await freshAccess(token);
         if (!fresh) {
           // Refresh failed - retry later
           retryTimerRef.current = setTimeout(connect, 10000);
@@ -148,7 +129,7 @@ export function useAdminAlerts(): {
           // Try refreshing the token before next reconnect.
           if (rejectedAuth || (ev.code !== 1000 && retryCountRef.current === 0)) {
             console.log('[admin-ws] possible auth failure, attempting token refresh');
-            await refreshAccessToken();
+            await freshAccess(token);
           }
 
           const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);

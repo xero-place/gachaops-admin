@@ -7,6 +7,7 @@
  * Configuration:
  *   NEXT_PUBLIC_API_BASE_URL=https://api.xero-place.com/v1   ← real backend (required)
  */
+import { tr } from '@/i18n/tr';
 import { tokenStore, type StoredUser } from './token-store';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.com/v1';
@@ -58,6 +59,12 @@ async function performRefresh(usedAccess: string | null): Promise<RefreshOutcome
   }
   if (res.ok) {
     const data = await res.json();
+    // 待つ間に、顧客としての操作へ切り替えた（または戻った）時は、前のアカウントの物で上書きしない
+    if (tokenStore.getRefresh() !== refresh) {
+      tokenStore.renewImpersonator(refresh, data.access_token, data.refresh_token);
+      return 'stale';
+    }
+    tokenStore.renewImpersonator(refresh, data.access_token, data.refresh_token);
     tokenStore.set(data.access_token, data.refresh_token, tokenStore.getUser() ?? undefined);
     return 'refreshed';
   }
@@ -78,6 +85,15 @@ async function tryRefresh(usedAccess: string | null): Promise<RefreshOutcome> {
     refreshing = null;
   });
   return refreshing;
+}
+
+/** 鍵の持ち主 */
+function whose(token: string | null): string | null {
+  try {
+    return (JSON.parse(atob((token ?? '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: string }).sub ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function call<T>(
@@ -111,9 +127,14 @@ async function call<T>(
 
   // Auto-refresh on 401 (once). S199: tell a real auth failure apart from a
   // transient/stale one so a blip or a cross-tab race never logs the user out.
-  if (res.status === 401 && !retried && tokenStore.getRefresh() && !path.startsWith('/auth/')) {
+  if (res.status === 401 && !retried && tokenStore.getRefresh() && (!path.startsWith('/auth/') || path === '/auth/impersonate')) {
     const outcome = await tryRefresh(access);
     if (outcome === 'refreshed' || outcome === 'stale') {
+      if (typeof window !== 'undefined' && access && whose(access) !== whose(tokenStore.getAccess())) {
+        // 待つ間に別のタブで操作する人が変わった。前の人の操作を、いまの人として送らない
+        window.location.reload();
+        throw new ApiError(401, { title: tr('アカウントが切り替わりました。もう一度操作してください。') });
+      }
       return call<T>(method, path, body, init, true);
     }
     if (outcome === 'authfail') {
@@ -143,10 +164,19 @@ async function call<T>(
     } catch {
       // not JSON, ignore
     }
+    if (res.status === 403 && /^(Requires role|You do not have)/.test(problem.detail ?? '')) {
+      problem = { ...problem, detail: tr('この操作をする権限がありません。') };
+    }
     throw new ApiError(res.status, problem);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+/** 通知の通信など、api を通らない所で使う。更新は api と同じ 1 本にまとめる */
+export async function freshAccess(usedAccess: string | null): Promise<string | null> {
+  const r = await tryRefresh(usedAccess);
+  return r === 'refreshed' || r === 'stale' ? tokenStore.getAccess() : null;
 }
 
 export const api = {
@@ -238,10 +268,10 @@ export const auth = {
   // S157: lv1_super only. Saves the operator session, then swaps to the
   // target user's tokens. stopImpersonation() restores the operator.
   async impersonate(targetUserId: string): Promise<ImpersonateResponse> {
-    tokenStore.saveImpersonatorSnapshot();
     const data = await api.post<ImpersonateResponse>('/auth/impersonate', {
       target_user_id: targetUserId,
     });
+    tokenStore.saveImpersonatorSnapshot();
     tokenStore.set(data.access_token, data.refresh_token, data.user);
     return data;
   },

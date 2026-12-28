@@ -39,6 +39,7 @@ import { LiveControlSheet } from '@/components/domain/live-control-sheet';
 import { DeviceCreateDialog } from '@/components/domain/device-create-dialog';
 import { api, ApiError } from '@/lib/api';
 import { fetchAllDevices, isOffline } from '@/lib/all-devices';
+import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';  // S145: lv1_super判定
 import type { Device, Store } from '@/types/domain';
 import { useLiveStore, applyOverridesToDevices } from '@/stores/live-control-store';
@@ -56,6 +57,7 @@ interface ListResponse<T> { items?: T[]; data?: T[]; total?: number }
 export default function DevicesPage() {
   const t = usePageT(devicesDict);
   const router = useRouter();
+  const can = useCan();
   const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';  // S145: 顧客名表示の出し分け
   const myCustomerId = tokenStore.getUser()?.customer_id ?? '';  // S262f: 弊社(在庫)の会社ID
   const { states: playbackStates } = usePlaybackStream();
@@ -471,7 +473,7 @@ export default function DevicesPage() {
       </span>
     );
   };
-  const renameButton = (d: Device) => (
+  const renameButton = (d: Device) => can.operate && (
     <Button
       variant="ghost"
       size="icon"

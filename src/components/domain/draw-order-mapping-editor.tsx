@@ -40,6 +40,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useCan } from '@/lib/use-can';
 import { api, ApiError } from '@/lib/api';
 import type {
   GachaPool,
@@ -95,6 +96,7 @@ interface Props {
 
 export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
   const t = usePageT(drawOrderMappingEditorDict);
+  const can = useCan();
   // ★S197: 排出順カウンタ (gacha_machines.draw_count)
   const [drawCount, setDrawCount] = useState<number | null>(null);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
@@ -478,7 +480,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {deviceId && drawCount !== null && (
-                <Button onClick={() => setResetDialogOpen(true)} variant="outline" disabled={resetting}>
+                <Button data-save onClick={() => setResetDialogOpen(true)} variant="outline" disabled={resetting}>
                   {resetting ? (
                     <Loader2 className="h-4 w-4 mr-1 animate-spin" />
                   ) : (
@@ -487,7 +489,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                   {t.resetCounter}
                 </Button>
               )}
-              <Button onClick={openBulkDialog}>
+              <Button data-save onClick={openBulkDialog}>
                 <Shuffle className="h-4 w-4 mr-1" />
                 {t.bulkSet}
               </Button>
@@ -511,13 +513,13 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                     {effectEnabled === false ? t.statusOffSub : t.statusOnSub}
                   </div>
                 </div>
-                {effectEnabled === false ? (
-                  <Button onClick={() => void handleSetEnabled(true)} disabled={enabledSaving}>
+                {!can.manage ? null : effectEnabled === false ? (
+                  <Button data-save onClick={() => void handleSetEnabled(true)} disabled={enabledSaving}>
                     {enabledSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t.turnOn}
                   </Button>
                 ) : (
-                  <Button variant="outline" onClick={() => void handleSetEnabled(false)} disabled={enabledSaving}>
+                  <Button variant="outline" data-save onClick={() => void handleSetEnabled(false)} disabled={enabledSaving}>
                     {enabledSaving && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t.turnOff}
                   </Button>
@@ -609,6 +611,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                       </td>
                       <td className="px-3 py-1.5 text-right">
                         <Button
+                          data-save
                           size="sm"
                           variant={isUnset ? 'outline' : 'ghost'}
                           onClick={() => openEditDialog(order, effect)}

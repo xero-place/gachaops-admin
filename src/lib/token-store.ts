@@ -76,6 +76,14 @@ export const tokenStore = {
       JSON.stringify({ access, refresh, user }),
     );
   },
+  /** 運営の鍵を更新している間に顧客としての操作へ切り替わった時、戻る先の鍵を新しい物にする */
+  renewImpersonator(oldRefresh: string, access: string, refresh: string): void {
+    if (!isClient()) return;
+    try {
+      const snap = JSON.parse(localStorage.getItem(IMP_SNAPSHOT_KEY) ?? 'null') as { refresh: string } | null;
+      if (snap?.refresh === oldRefresh) localStorage.setItem(IMP_SNAPSHOT_KEY, JSON.stringify({ ...snap, access, refresh }));
+    } catch { /* noop */ }
+  },
   isImpersonating(): boolean {
     if (!isClient()) return false;
     return !!localStorage.getItem(IMP_SNAPSHOT_KEY);

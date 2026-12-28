@@ -23,6 +23,7 @@ import { AppShell } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { fmtDuration, fmtBytes, fmtRelative } from '@/lib/format';
 import { Film, Image as ImageIcon, Loader2, Upload, Layers, Play, Trash2 } from 'lucide-react';
+import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';
 import { SearchBox } from '@/components/domain/wizard';
 import { cn } from '@/lib/utils';
@@ -82,6 +83,7 @@ export default function VideosPage() {
   useLocale((s) => s.locale);
   const role = tokenStore.getUser()?.role;
   const isSuperAdmin = role === 'lv1_super';
+  const can = useCan();
   const canDelete = role === 'lv1_super' || role === 'lv2_admin';
   const myCid = tokenStore.getUser()?.customer_id;
   const [ownerTab, setOwnerTab] = useState<'self' | 'customer'>('self');
@@ -335,7 +337,7 @@ export default function VideosPage() {
     <AppShell title={tr('映像')}>
       <div className="flex w-full flex-col gap-6">
         {/* 映像を追加する */}
-        <section className="flex flex-col gap-4 rounded-card border bg-card p-5 sm:p-[22px]">
+        <section className={cn('flex flex-col gap-4 rounded-card border bg-card p-5 sm:p-[22px]', !can.operate && 'hidden')}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 className="text-[17px] font-bold">{tr('映像を追加する')}</h2>
@@ -477,15 +479,15 @@ export default function VideosPage() {
                           <span className="inline-flex items-center gap-1 text-[13px] font-bold text-warn">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />{tr('準備中（30秒ほど）')}
                           </span>
-                        ) : p.published ? (
+                        ) : p.published ? can.operate && (
                           <Button variant="outline" size="sm" className={cn('w-full px-2 max-sm:gap-1 max-sm:px-1 max-sm:text-[13px]', picking === 'program' && 'invisible')} onClick={() => setPlayFor(p.id)}><Play />{tr('マシンで流す')}</Button>
                         ) : (
                           <span className="text-[13px] text-muted-foreground">{tr('作成中（まだ流せません）')}</span>
                         )}
-                        {!p.published && (p.scene_count ?? thumbs.length) > 0 && (
+                        {can.operate && !p.published && (p.scene_count ?? thumbs.length) > 0 && (
                           <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">{tr('開いて仕上げる →')}</Link>
                         )}
-                        {!p.published && (p.scene_count ?? thumbs.length) === 0 && (
+                        {can.operate && !p.published && (p.scene_count ?? thumbs.length) === 0 && (
                           <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} className="text-sm font-bold underline-offset-4 hover:underline">{tr('開いて映像を入れる →')}</Link>
                         )}
                       </div>
@@ -540,20 +542,20 @@ export default function VideosPage() {
                         {a.processing && <span className="font-bold text-warn">{tr('・準備中（30秒ほど）')}</span>}
                       </span>
                     </div>
-                    {picking !== 'asset' && <div className="flex shrink-0 items-center gap-1">
+                    {picking !== 'asset' && can.operate && <div className="flex shrink-0 items-center gap-1 max-sm:basis-full">
                       {(a.type === 'video' || a.type === 'image' || a.type === 'gif') && (a.used_in_program_count ?? 0) === 0 && (
                         <Button variant="outline" onClick={() => makePlayable(a)} disabled={making === a.id}>
                           {making === a.id && <Loader2 className="animate-spin" />}
                           {tr('マシンで流せる映像にする')}
                         </Button>
                       )}
-                      <button
+                      {canDelete && <button
                         type="button"
                         className="min-h-[44px] rounded-[10px] px-3 text-sm text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
                         onClick={() => deleteAsset(a)}
                       >
                         {tr('削除')}
-                      </button>
+                      </button>}
                     </div>}
                   </li>
                 );

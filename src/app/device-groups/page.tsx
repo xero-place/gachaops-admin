@@ -310,7 +310,7 @@ export default function DeviceGroupsPage() {
                   childrenList={childrenOf(root.id)}
                   depth={0}
                   allGroups={deviceGroups}
-                  canEdit={true}
+                  canEdit={canEffectOff}
                   onEdit={setEditing}
                   onDelete={setDeleting}
                   devices={devices}

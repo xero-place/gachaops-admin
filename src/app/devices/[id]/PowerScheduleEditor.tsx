@@ -120,14 +120,14 @@ export function PowerScheduleEditor({ deviceId }: { deviceId: string }) {
               />
               <span className="text-sm font-medium">{t.weekdays[wd]}</span>
             </label>
-            <div className="flex items-center gap-1 text-sm">
-              <span className="text-muted-foreground">{t.open}</span>
+            <div className="flex min-w-0 items-center gap-1 text-sm max-sm:w-full">
+              <span className="whitespace-nowrap text-muted-foreground">{t.open}</span>
               <input
                 type="time"
                 value={r.power_on_time}
                 disabled={!r.enabled}
                 onChange={(e) => update(wd, { power_on_time: e.target.value })}
-                className="h-10 rounded-[10px] border border-input bg-card px-2 text-sm disabled:opacity-40"
+                className="h-10 min-w-0 max-sm:flex-1 rounded-[10px] border border-input bg-card px-2 text-sm disabled:opacity-40"
               />
               <span className="text-muted-foreground">〜</span>
               <input
@@ -135,7 +135,7 @@ export function PowerScheduleEditor({ deviceId }: { deviceId: string }) {
                 value={r.power_off_time}
                 disabled={!r.enabled}
                 onChange={(e) => update(wd, { power_off_time: e.target.value })}
-                className="h-10 rounded-[10px] border border-input bg-card px-2 text-sm disabled:opacity-40"
+                className="h-10 min-w-0 max-sm:flex-1 rounded-[10px] border border-input bg-card px-2 text-sm disabled:opacity-40"
               />
             </div>
             <div className="w-60 max-sm:w-full">
@@ -157,7 +157,7 @@ export function PowerScheduleEditor({ deviceId }: { deviceId: string }) {
         ))}
       </div>
       <div className="flex justify-end">
-        <Button size="sm" onClick={save} disabled={saving}>
+        <Button data-save size="sm" onClick={save} disabled={saving}>
           {saving ? t.saving : t.saveBtn}
         </Button>
       </div>

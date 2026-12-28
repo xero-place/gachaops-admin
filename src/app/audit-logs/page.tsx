@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { KINDS, actionText, changeLine, changes, csvCell, kindOf, targetText, whoText, type AuditLog, type Change } from '@/lib/audit-text';
 import { fmtDate } from '@/lib/format';
 import { tokenStore } from '@/lib/token-store';
@@ -40,7 +40,7 @@ export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [customers, setCustomers] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'' | 'error' | 'denied'>('');
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('all');
   const [who, setWho] = useState('all');
@@ -65,7 +65,7 @@ export default function AuditLogsPage() {
         setCustomers(Array.isArray(cs) ? cs : (cs.items ?? []));
       } catch (e) {
         console.error('[audit-logs] fetch failed:', e);
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setFailed(e instanceof ApiError && e.status === 403 ? 'denied' : 'error');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -134,7 +134,7 @@ export default function AuditLogsPage() {
     );
   }
 
-  if (failed) return <AppShell title={t.title}><LoadFailed /></AppShell>;
+  if (failed) return <AppShell title={t.title}><LoadFailed denied={failed === 'denied'} /></AppShell>;
 
   const cols = isSuperAdmin
     ? 'md:grid-cols-[148px_132px_minmax(0,1fr)_minmax(0,1.2fr)] xl:grid-cols-[160px_140px_160px_minmax(0,1fr)_minmax(0,1.3fr)]'

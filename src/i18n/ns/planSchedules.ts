@@ -25,6 +25,7 @@ export const planSchedulesDict = {
     unselected: "未選択",
     enablePlan: "この予定を使う",
     slots: (n: number) => `流す予定（${n}件）`,
+    noSlotsView: "まだ予定がありません。",
     noSlots: "まだ予定がありません。下で追加してください。",
     slotRange: " 〜 ",
     revertNote: (name: string) => `→ 終了後 ${name} に戻す`,
@@ -42,6 +43,7 @@ export const planSchedulesDict = {
     saving: "保存中...",
     create: "作成する",
     save: "保存する",
+    selectOnly: "スケジュールを選択してください。",
     selectOrCreate: "スケジュールを選択するか、「新規」で作成してください。",
   },
   en: {
@@ -70,6 +72,7 @@ export const planSchedulesDict = {
     unselected: "Not selected",
     enablePlan: "Enable this scheduled delivery",
     slots: (n: number) => `Delivery slots (${n})`,
+    noSlotsView: 'No times yet.',
     noSlots: "No slots yet. Add one below.",
     slotRange: " – ",
     revertNote: (name: string) => `→ revert to ${name} after`,
@@ -87,6 +90,7 @@ export const planSchedulesDict = {
     saving: "Saving...",
     create: "Create",
     save: "Save",
+    selectOnly: 'Select a schedule.',
     selectOrCreate: 'Select a schedule, or create one with "New".',
   },
 } as const;

@@ -14,7 +14,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useState, useEffect } from 'react';
-import { api, auth, tokenStore } from '@/lib/api';
+import { ApiError, api, auth, tokenStore } from '@/lib/api';
 import { Loader2, UserCog } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -46,7 +46,7 @@ export default function UsersPage() {
   const t = usePageT(usersDict);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'' | 'error' | 'denied'>('');
   const router = useRouter();
   const me = tokenStore.getUser();
   const isSuper = me?.role === 'lv1_super';
@@ -72,7 +72,7 @@ export default function UsersPage() {
         setUsers(arr);
       } catch (e) {
         console.error('[users] fetch failed:', e);
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setFailed(e instanceof ApiError && e.status === 403 ? 'denied' : 'error');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -90,7 +90,7 @@ export default function UsersPage() {
     );
   }
 
-  if (failed) return <AppShell title={t.title} breadcrumb={[t.home, t.title]}><LoadFailed /></AppShell>;
+  if (failed) return <AppShell title={t.title} breadcrumb={[t.home, t.title]}><LoadFailed denied={failed === 'denied'} /></AppShell>;
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>

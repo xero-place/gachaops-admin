@@ -13,6 +13,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { api, ApiError } from '@/lib/api';
+import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';  // S145
 import { Loader2, Plus, Trash2, CalendarClock } from 'lucide-react';
 import { usePageT } from '@/i18n/usePageT';
@@ -69,6 +70,7 @@ const fmtSlot = (iso: string) => fmtDate(iso);
 
 export default function PlanSchedulesPage() {
   const t = usePageT(planSchedulesDict);
+  const can = useCan();
   const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';  // S145
   const [planSchedules, setPlanSchedules] = useState<PlanSchedule[]>([]);
   const [groups, setGroups] = useState<GroupLite[]>([]);
@@ -239,7 +241,7 @@ export default function PlanSchedulesPage() {
     <AppShell
       title={t.title}
       breadcrumb={[t.home, t.title]}
-      actions={(<Button className="max-sm:h-10 max-sm:px-3" onClick={startNew}><Plus />{t.newBtn}</Button>)}
+      actions={can.manage && <Button className="max-sm:h-10 max-sm:px-3" onClick={startNew}><Plus />{t.newBtn}</Button>}
     >
       <div className="flex items-center gap-2 mb-4">
         <Select value={selectedId} onValueChange={(v) => { setIsNew(false); setSelectedId(v); }}>
@@ -262,7 +264,8 @@ export default function PlanSchedulesPage() {
           <CardHeader>
             <CardTitle>{isNew ? t.newSchedule : schedule?.name}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent>
+            <fieldset disabled={!can.manage} className="space-y-6">
             {/* 基本情報 */}
             <div className="grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
               <div className="space-y-1">
@@ -293,7 +296,7 @@ export default function PlanSchedulesPage() {
             <div className="space-y-2">
               <Label className="text-sm font-medium">{t.slots(draftSlots.length)}</Label>
               {draftSlots.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t.noSlots}</p>
+                <p className="text-xs text-muted-foreground">{can.manage ? t.noSlots : t.noSlotsView}</p>
               ) : (
                 <div className="space-y-1">
                   {draftSlots.map((s, i) => (
@@ -374,7 +377,7 @@ export default function PlanSchedulesPage() {
             </div>
 
             {/* 保存・削除 */}
-            <div className="flex items-center gap-2">
+            {can.manage && <div className="flex items-center gap-2">
               <Button size="sm" disabled={saving} onClick={save}>
                 {saving ? t.saving : (isNew ? t.create : t.save)}
               </Button>
@@ -385,13 +388,14 @@ export default function PlanSchedulesPage() {
                 </Button>
               )}
               {msg && <p className="text-xs text-muted-foreground">{msg}</p>}
-            </div>
+            </div>}
+            </fieldset>
           </CardContent>
         </Card>
       )}
 
       {!editing && (
-        <p className="text-sm text-muted-foreground">{t.selectOrCreate}</p>
+        <p className="text-sm text-muted-foreground">{can.manage ? t.selectOrCreate : t.selectOnly}</p>
       )}
     </AppShell>
   );

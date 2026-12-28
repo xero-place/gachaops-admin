@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useState, useEffect, useRef } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';  // S145
 import { Loader2 } from 'lucide-react';
 import {
@@ -37,6 +38,7 @@ import { storesDict } from '@/i18n/ns/stores';
 
 export default function StoresPage() {
   const t = usePageT(storesDict);
+  const can = useCan();
   const isSuperAdmin = tokenStore.getUser()?.role === 'lv1_super';  // S145
   const [stores, setStores] = useState<Store[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
@@ -237,12 +239,12 @@ export default function StoresPage() {
       breadcrumb={[t.home, t.title]}
       actions={(
         <>
-          {!meStoreId && (
+          {can.company && (
             <Button variant="outline" className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => { setAcctError(null); setAcctOpen(true); }}>
               <UserPlus /><span className="max-sm:sr-only">{t.addAccount}</span>
             </Button>
           )}
-          <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => { setAddError(null); setAddOpen(true); }}><Plus /><span className="max-sm:sr-only">{t.addStore}</span></Button>
+          {can.company && <Button className="max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={() => { setAddError(null); setAddOpen(true); }}><Plus /><span className="max-sm:sr-only">{t.addStore}</span></Button>}
         </>
       )}
     >
@@ -487,7 +489,7 @@ export default function StoresPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1">
                   {/* S236: この店舗に置くマシンを選ぶ */}
-                  {!meStoreId && (
+                  {can.operate && !meStoreId && (
                     <Button variant="outline" size="sm" className="max-sm:px-3" onClick={() => openAssign(s)}><MonitorSmartphone className="max-sm:!hidden" />{t.assignDevices}</Button>
                   )}
                   <Button variant="outline" size="sm" className="max-sm:px-3" asChild><Link href={`/devices?store_id=${s.id}`}>{t.showDevices}</Link></Button>

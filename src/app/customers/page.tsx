@@ -76,7 +76,7 @@ export default function CustomersPage() {
   const onOperateAs = async (cid: string) => {
     setImpersonating(cid);
     try {
-      const res = await api.get<{ items?: { id: string; role: string }[] } | { id: string; role: string }[]>(
+      const res = await api.get<{ items?: { id: string; role: string; store_id?: string | null }[] } | { id: string; role: string; store_id?: string | null }[]>(
         `/users?customer_id=${encodeURIComponent(cid)}&limit=200`,
       );
       const list = Array.isArray(res) ? res : (res.items ?? []);
@@ -100,7 +100,7 @@ export default function CustomersPage() {
         return;
       }
       // Prefer a lv2_admin; otherwise fall back to the first user.
-      const target = list.find((u) => u.role === 'lv2_admin') ?? list[0];
+      const target = list.find((u) => u.role === 'lv2_admin' && !u.store_id) ?? list.find((u) => u.role === 'lv2_admin') ?? list[0];
       await auth.impersonate(target.id);
       if (typeof window !== 'undefined') window.location.href = '/';
       else router.replace('/');
