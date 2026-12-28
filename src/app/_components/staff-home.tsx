@@ -13,6 +13,7 @@ import { fmtUsdCents } from '@/lib/market';
 import { signupAdmin, type HomeSummary } from '@/lib/signup-admin';
 import { useCurrentUser } from '@/lib/use-current-user';
 import { cn } from '@/lib/utils';
+import { useLocale } from '@/store/useLocale';
 import type { Device, SalesStat } from '@/types/domain';
 import { DayBars, type DayValue } from './day-bars';
 import { Headline, Switch } from './figures';
@@ -53,6 +54,7 @@ const yen = (n: number) => `¥${num(n)}`;
 export function StaffHome() {
   const { user } = useCurrentUser();
   const ownId = user?.customer_id ?? '';
+  const en = useLocale((s) => s.locale) === 'en';
   const [summary, setSummary] = useState<HomeSummary | null>(null);
   const [today, setToday] = useState<Bucket | null>(null);
   const [days, setDays] = useState<SalesStat[] | null>(null);
@@ -112,7 +114,7 @@ export function StaffHome() {
               {!!today?.qr_usd_minor && <Part label={tr('ドル')} value={fmtUsdCents(today.qr_usd_minor)} />}
             </dl>
             <div className="max-sm:w-full sm:ml-auto">
-              <Switch value={show} onChange={setShow} options={[['yen', tr('売上')], ['medal', tr('メダル')]]} />
+              <Switch value={show} onChange={setShow} options={[['yen', tr('売上')], ['medal', en ? 'Medals' : 'メダル']]} />
             </div>
           </div>
           <div className="mt-3 min-h-[190px] sm:mt-6 sm:min-h-[224px]">

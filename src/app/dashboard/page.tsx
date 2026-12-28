@@ -84,7 +84,7 @@ export default function DashboardPage() {
   const customerSelect = isSuperAdmin && (
     <Select value={customerFilter || 'all'} onValueChange={(v) => setCustomerFilter(v === 'all' ? '' : v)}>
       <SelectTrigger aria-label={customers.find((c) => c.id === customerFilter)?.name ?? t.allCustomers} className="sm:w-[260px]"><SelectValue /></SelectTrigger>
-      <SelectContent className="max-w-[calc(100vw-2.5rem)]">
+      <SelectContent>
         <SelectItem value="all">{t.allCustomers}</SelectItem>
         {customers.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
       </SelectContent>
@@ -156,7 +156,7 @@ export default function DashboardPage() {
         {offlineDevices.length > 0 && (
           <section className="mt-9 lg:mt-12">
             <h2 className="mb-3 text-[15px] font-bold">{t.offlineDevices}<span className="ml-2 tabular-nums text-destructive">{offlineCount.toLocaleString('ja-JP')}</span></h2>
-            <ul className="grid gap-x-14 md:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-x-14 md:grid-cols-2 xl:grid-cols-3">
               {offlineDevices.map((d) => (
                 <li key={d.id} className="flex min-h-[52px] items-center gap-3 border-t py-2 text-sm">
                   <b className="min-w-0 flex-1 truncate">{d.name}</b>

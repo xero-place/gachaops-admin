@@ -172,7 +172,7 @@ export function DeviceCreateDialog({
                 {t.formDesc}
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 py-2">
+            <div className="min-w-0 space-y-4 py-2">
               <div className="space-y-1.5">
                 <Label htmlFor="device-name">{t.deviceName}</Label>
                 <Input

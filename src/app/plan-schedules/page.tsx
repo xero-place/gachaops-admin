@@ -336,7 +336,7 @@ export default function PlanSchedulesPage() {
                   <Label className="text-xs text-muted-foreground">{t.start}</Label>
                   <Select value={addFrom} onValueChange={setAddFrom}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent className="max-h-60">
+                    <SelectContent className="max-h-[min(15rem,var(--radix-select-content-available-height))]">
                       {TIME_OPTIONS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                     </SelectContent>
                   </Select>
@@ -345,7 +345,7 @@ export default function PlanSchedulesPage() {
                   <Label className="text-xs text-muted-foreground">{t.end}</Label>
                   <Select value={addTo} onValueChange={setAddTo}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent className="max-h-60">
+                    <SelectContent className="max-h-[min(15rem,var(--radix-select-content-available-height))]">
                       {TIME_OPTIONS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                     </SelectContent>
                   </Select>

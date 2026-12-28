@@ -60,14 +60,14 @@ export function WizardFooter({
     <div className="flex flex-wrap justify-between gap-2.5 border-t pt-5">
       <Button
         variant="outline"
-        className={cn('h-12 px-6 text-base', !onBack && 'invisible')}
+        className={cn('h-12 px-6 text-base max-sm:px-4', !onBack && 'invisible')}
         onClick={onBack}
         disabled={!onBack || busy}
       >
         {backLabel}
       </Button>
       {onNext && nextLabel && (
-        <Button className="h-12 px-7 text-base" onClick={onNext} disabled={nextDisabled || busy}>
+        <Button className="h-12 px-7 text-base max-sm:px-4" onClick={onNext} disabled={nextDisabled || busy}>
           {busy && <Loader2 className="animate-spin" />}
           {nextLabel}
         </Button>

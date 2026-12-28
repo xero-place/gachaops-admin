@@ -13,7 +13,7 @@
  * (auto-revert to plan mode after a duration).
  */
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -31,7 +31,7 @@ import { tokenStore } from '@/lib/token-store';
 import { useLiveStore } from '@/stores/live-control-store';
 import { fmtDuration } from '@/lib/format';
 import { Search, Zap, Clock, AlertCircle, ChevronRight, Film, Image as ImageIcon, CheckCircle2, Loader2, AlertTriangle, RotateCw } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import type { Device } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { liveControlSheetDict } from '@/i18n/ns/liveControlSheet';
@@ -41,6 +41,7 @@ import { useCurrentUser } from '@/lib/use-current-user';
 interface DeviceListResp { items?: Device[]; data?: Device[]; total?: number }
 import type { Program } from '@/types/domain';
 import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 export interface LiveControlScope {
   /** Device IDs that will receive the command */
@@ -59,6 +60,7 @@ export function LiveControlSheet({
   scope: LiveControlScope | null;
 }) {
   const t = usePageT(liveControlSheetDict);
+  const ja = useLocale((s) => s.locale) !== 'en';
   // ★assetowner: 弊社スタッフは「本社／顧客」で映像を分けて表示（既定は本社）
   const { isStaff, user } = useCurrentUser();
   const ownCid = user?.customer_id ?? null;
@@ -66,6 +68,8 @@ export function LiveControlSheet({
   const [step, setStep] = useState<'pick' | 'confirm' | 'confirming'>('pick');
   // 配信後の到達確認: device_id -> 'pending' | 'ok' | 'unconfirmed'
   const [deliveryStatus, setDeliveryStatus] = useState<Record<string, 'pending' | 'ok' | 'unconfirmed'>>({});
+  const [refused, setRefused] = useState<string | null>(null);
+  const round = useRef(0);  // 窓を閉じたら進める。前の回の結果を次の回に出さない
   const [selectedProgramId, setSelectedProgramId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<'immediate' | 'expiring'>('immediate');
@@ -146,9 +150,11 @@ export function LiveControlSheet({
     setMode('immediate');
     setDuration('30');
     setDeliveryStatus({});
+    setRefused(null);
   };
 
   const close = () => {
+    round.current += 1;
     onOpenChange(false);
     setTimeout(reset, 200);
   };
@@ -156,14 +162,18 @@ export function LiveControlSheet({
   // 配信後、各端末が実際に配信プログラムを再生中になったかを照合する。
   // /devices の current_program_id === 配信した program_id なら「切替成功」。
   // 2.5秒間隔で最大6回(=15秒)ポーリングし、未一致のまま終わった端末は「未確認」。
-  const verifyDelivery = async (deviceIds: string[], programId: string) => {
+  const verifyDelivery = async (deviceIds: string[], programId: string, stop: { now: boolean }) => {
+    const mine = round.current;
+    const over = () => stop.now || round.current !== mine;
     const remaining = new Set(deviceIds);
     const ATTEMPTS = 6;
     const INTERVAL_MS = 2500;
     for (let i = 0; i < ATTEMPTS && remaining.size > 0; i++) {
       await new Promise((r) => setTimeout(r, INTERVAL_MS));
+      if (over()) return;
       try {
         const res = await api.get<DeviceListResp | Device[]>('/devices?limit=200');
+        if (over()) return;
         const list = Array.isArray(res) ? res : (res.items ?? res.data ?? []);
         const byId = new Map(list.map((d) => [d.id, d]));
         setNames((prev) => ({ ...prev, ...Object.fromEntries(list.map((d) => [d.id, d.name])) }));
@@ -195,20 +205,36 @@ export function LiveControlSheet({
       expires_at = new Date(Date.now() + minutes * 60 * 1000).toISOString();
     }
     // 既存の配信(楽観的override + bulk play_program)はそのまま使う
-    applySwitch({
+    setRefused(null);
+    const stop = { now: false };
+    const mine = round.current;
+    void applySwitch({
       device_ids: deviceIds,
       program_id: selected.id,
       program_name: selected.name,
       expires_at,
       scope_label: scope?.label ?? '',
       applied_by: 'admin@gachaops.example',
+    }).then((e) => {
+      // サーバーが断った時は、待っても流れない
+      if (!(e instanceof ApiError) || e.status >= 500) return;
+      stop.now = true;
+      if (round.current !== mine) return;
+      const why = e.problem.detail ?? '';
+      setRefused(
+        e.status === 403 ? tr('この操作をする権限がありません。')
+          : e.status === 422 && /online/.test(why) ? tr('オンラインのマシンがありませんでした。')
+            : ja && /[ぁ-ん]/.test(why) ? why
+              : tr('うまく送れませんでした。時間をおいてもう一度お試しください。'),
+      );
+      setDeliveryStatus((prev) => ({ ...prev, ...Object.fromEntries(deviceIds.map((id) => [id, 'unconfirmed' as const])) }));
     });
     setDeliveryStatus((prev) => {
       const next = { ...prev };
       for (const id of deviceIds) next[id] = 'pending';
       return next;
     });
-    void verifyDelivery(deviceIds, selected.id);
+    void verifyDelivery(deviceIds, selected.id, stop);
   };
 
   const onConfirm = () => {
@@ -427,7 +453,7 @@ export function LiveControlSheet({
                   {allDone && unconfirmedCount > 0 && (
                     <div className="rounded-md bg-warn/10 border border-warn/30 p-2.5 flex items-start gap-2 text-xs">
                       <AlertCircle className="h-4 w-4 text-warn shrink-0 mt-0.5" />
-                      <span>{t.unconfirmedNotice}</span>
+                      <span>{refused ?? t.unconfirmedNotice}</span>
                     </div>
                   )}
                 </>

@@ -421,7 +421,7 @@ export default function VideosPage() {
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
             <h2 className="text-[17px] font-bold">{tr('マシンで流す映像{0}', seen.programs && tr('（{0}本）', fp.length.toLocaleString('ja-JP')))}</h2>
             {canDelete && seen.programs && fp.length > 0 && picking !== 'program' && (
-              <Button variant="outline" onClick={() => startPick('program')}><Trash2 />{tr('まとめて削除')}</Button>
+              <Button variant="outline" className="max-sm:px-3" onClick={() => startPick('program')}><Trash2 />{tr('まとめて削除')}</Button>
             )}
           </div>
           {loading && !seen.programs ? loadingLine : blank.programs ? failedCard : fp.length === 0 ? (

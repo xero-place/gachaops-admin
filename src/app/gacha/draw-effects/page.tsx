@@ -138,7 +138,7 @@ export default function GachaDrawEffectsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-4">
-              <div className="flex-1 max-w-md">
+              <div className="min-w-0 max-w-md flex-1">
                 <Label className="text-xs text-muted-foreground">{t.device}</Label>
                 <Select value={selectedDeviceId} onValueChange={(v) => void selectDevice(v)}>
                   <SelectTrigger>

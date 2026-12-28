@@ -991,7 +991,7 @@ export default function DeviceDetailPage() {
                       <p className="text-sm text-ok">{tp.reassignDone}</p>
                     ) : (
                       <>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                           <div>
                             <label className="text-xs text-muted-foreground">{tp.targetCustomer}</label>
                             <Select

@@ -12,7 +12,7 @@
  */
 import { create } from 'zustand';
 import type { Device, PlayMode } from '@/types/domain';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 
 export interface LiveOverride {
   device_id: string;
@@ -55,48 +55,61 @@ interface LiveStore {
     expires_at: string | null;
     scope_label: string;
     applied_by: string;
-  }) => void;
+  }) => Promise<unknown>;
   restorePlan: (input: { device_ids: string[]; scope_label: string; applied_by: string }) => void;
 }
+
+// サーバーが受け付けた最後の切り替え。断られた時はここへ戻す
+const accepted: Record<string, LiveOverride> = {};
 
 export const useLiveStore = create<LiveStore>((set) => ({
   overrides: {},
   history: [],
   applySwitch: ({ device_ids, program_id, program_name, expires_at, scope_label, applied_by }) => {
-    // Fire the real bulk command in the background. We don't await it —
-    // the UI feedback comes from the optimistic override below. If it
-    // fails the user sees the error in the network tab; the override
-    // remains visible.
-    if (true) {
-      api.post('/devices/bulk', {
-        device_ids,
-        command: {
-          type: 'play_program',
-          payload: {
-            // ★ v11.6 修正: asset_url ハードコード削除、サーバが DB から正規 URL を解決 ★
-            program_id,
-          },
-          expires_at,
-        },
-      }).catch((e) => {
-        console.error('bulk play_program failed', e);
-      });
-    }
-
-    set((state) => {
-      const now = new Date().toISOString();
-      const newOverrides = { ...state.overrides };
-      for (const id of device_ids) {
-        newOverrides[id] = {
-          device_id: id,
-          play_mode: 'manual',
+    // 一覧の表示は先に変える。サーバーに断られたら元に戻し、理由を呼び出し元へ返す（送れた時は null）
+    const sent = api.post('/devices/bulk', {
+      device_ids,
+      command: {
+        type: 'play_program',
+        payload: {
+          // ★ v11.6 修正: asset_url ハードコード削除、サーバが DB から正規 URL を解決 ★
           program_id,
-          program_name,
-          applied_at: now,
-          expires_at,
-          applied_by,
-        };
+        },
+        expires_at,
+      },
+    }).then(() => { accept(); return null; }, (e: unknown) => {
+      console.error('bulk play_program failed', e);
+      if (e instanceof ApiError && e.status < 500) {
+        set((state) => {
+          const back = { ...state.overrides };
+          for (const id of device_ids) {
+            if (back[id]?.applied_at !== now) continue;  // その後に別の切り替えをした台は触らない
+            if (accepted[id]) back[id] = accepted[id]; else delete back[id];
+          }
+          return { overrides: back, history: state.history.filter((h) => h.ts !== now) };
+        });
+      } else {
+        accept();  // 届いているかもしれない
       }
+      return e;
+    });
+
+    const now = new Date().toISOString();
+    const make = (id: string): LiveOverride => ({
+      device_id: id, play_mode: 'manual', program_id, program_name, applied_at: now, expires_at, applied_by,
+    });
+    const accept = () => {
+      const newer = device_ids.filter((id) => !accepted[id] || accepted[id].applied_at < now);
+      for (const id of newer) accepted[id] = make(id);
+      set((state) => {
+        const next = { ...state.overrides };
+        for (const id of newer) if (next[id] && next[id].applied_at < now) next[id] = accepted[id];
+        return { overrides: next };
+      });
+    };
+    set((state) => {
+      const newOverrides = { ...state.overrides };
+      for (const id of device_ids) newOverrides[id] = make(id);
       return {
         overrides: newOverrides,
         history: [
@@ -115,6 +128,7 @@ export const useLiveStore = create<LiveStore>((set) => ({
         ].slice(0, 50),
       };
     });
+    return sent;
   },
   restorePlan: ({ device_ids, scope_label, applied_by }) => {
     if (true) {
@@ -127,7 +141,7 @@ export const useLiveStore = create<LiveStore>((set) => ({
     }
     set((state) => {
       const newOverrides = { ...state.overrides };
-      for (const id of device_ids) delete newOverrides[id];
+      for (const id of device_ids) { delete newOverrides[id]; delete accepted[id]; }
       const now = new Date().toISOString();
       return {
         overrides: newOverrides,

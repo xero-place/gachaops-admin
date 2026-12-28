@@ -543,6 +543,8 @@ export const EN: Record<string, string> = {
   "並べたマシンの画面をつなげて、1本の映像を分けて映します。": "Machines placed side by side show one video split across their screens.",
   "オンラインのマシンがありませんでした。": "No machines were online.",
   "映像かマシンが見つかりませんでした。": "The video or machine was not found.",
+  "返金できたか確認できませんでした。画面を開き直して、この注文の状態を確かめてください。": "Could not confirm the refund. Reload the page and check the status of this order.",
+  "この注文は、すでに返金済みです。": "This order has already been refunded.",
   "うまく送れませんでした。時間をおいてもう一度お試しください。": "Could not send. Please try again later.",
   "弊社": "Ours",
   "再生を確認しました": "Playback confirmed",

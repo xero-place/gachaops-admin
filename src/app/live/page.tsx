@@ -591,7 +591,7 @@ export default function LivePage() {
                       <div className="flex flex-wrap items-center gap-3">
                         <Select value="none" onValueChange={(v) => { if (v !== 'none') addGroup(v); }}>
                           <SelectTrigger className="w-[220px]"><SelectValue placeholder={t.fromGroup} /></SelectTrigger>
-                          <SelectContent className="max-h-60">
+                          <SelectContent className="max-h-[min(15rem,var(--radix-select-content-available-height))]">
                             <SelectItem value="none">{t.fromGroup}</SelectItem>
                             {groups.map((g) => (
                               <SelectItem key={g.id} value={g.id}>{t.groupOption(g.name, (g.members ?? []).length)}</SelectItem>
@@ -647,7 +647,7 @@ export default function LivePage() {
                       <div className="flex flex-wrap items-center gap-3">
                         <Select value="none" onValueChange={(v) => { if (v !== 'none') fillWallFromGroup(v); }}>
                           <SelectTrigger className="w-[220px]"><SelectValue placeholder={t.fillFromGroup} /></SelectTrigger>
-                          <SelectContent className="max-h-60">
+                          <SelectContent className="max-h-[min(15rem,var(--radix-select-content-available-height))]">
                             <SelectItem value="none">{t.fillFromGroup}</SelectItem>
                             {groups.map((g) => (
                               <SelectItem key={g.id} value={g.id}>{t.groupOption(g.name, (g.members ?? []).length)}</SelectItem>
@@ -665,7 +665,7 @@ export default function LivePage() {
                               <span className="text-xs text-muted-foreground">{t.cell(r, c)}</span>
                               <Select value={val || 'none'} onValueChange={(v) => setCells((p) => ({ ...p, [key]: v === 'none' ? '' : v }))}>
                                 <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent className="max-h-60">
+                                <SelectContent className="max-h-[min(15rem,var(--radix-select-content-available-height))]">
                                   <SelectItem value="none">{t.unassigned}</SelectItem>
                                   {devices.filter((d) => d.id === val || !usedInWall.has(d.id)).map((d) => (
                                     <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
@@ -705,7 +705,7 @@ export default function LivePage() {
                           <span className="text-xs text-muted-foreground">
                             {tg.mode === 'wall' ? t.wallPos(tg.rows, tg.cols, tg.row, tg.col) : t.each}
                           </span>
-                          <Button variant="ghost" size="sm" className="ml-auto" disabled={busy}
+                          <Button variant="ghost" size="sm" className="ml-auto" disabled={busy || !can.operate}
                             onClick={() => stopPlay([tg.device_id])}>{t.backOne}</Button>
                         </div>
                       ))}

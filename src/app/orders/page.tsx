@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { OrderStatusBadge } from '@/components/domain/status-badges';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { Loader2 } from 'lucide-react';
 import { fmtDay, fmtYen, fmtDate, fmtOrderAmount } from '@/lib/format';
 import { fmtUsdCents } from '@/lib/market';
@@ -40,6 +40,8 @@ import { Search, Receipt, RotateCcw } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { ordersDict } from '@/i18n/ns/orders';
+import { tr } from '@/i18n/tr';
+import { useLocale } from '@/store/useLocale';
 
 const fmtNum = (n: number) => n.toLocaleString('ja-JP');
 
@@ -108,6 +110,7 @@ const MARK_ONLY_ALLOWED = new Set(['veritrans', 'paypay', 'square']);
 
 export default function OrdersPage() {
   const t = usePageT(ordersDict);
+  const ja = useLocale((s) => s.locale) !== 'en';
   const statusLabelOf = (v: string) => (v === 'all' ? t.statusAll : v === 'paid' ? t.statusPaid : v === 'pending' ? t.statusPending : v === 'failed' ? t.statusFailed : v === 'refunded' ? t.statusRefunded : v === 'cancelled' ? t.statusCancelled : v);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -319,7 +322,13 @@ export default function OrdersPage() {
       setRefundTarget(null);
       setRefundReason('');
     } catch (e) {
-      setRefundError((e as Error)?.message || t.refundFailed);
+      const why = e instanceof ApiError ? e.problem.detail ?? '' : '';
+      // 返事が無い時は、返金が通っていることもある。失敗とは書かない
+      setRefundError(
+        !(e instanceof ApiError) || e.status >= 500 ? tr('返金できたか確認できませんでした。画面を開き直して、この注文の状態を確かめてください。')
+          : /status 'refunded'/.test(why) ? tr('この注文は、すでに返金済みです。')
+            : ja && /[ぁ-ん]/.test(why) ? why : t.refundFailed,
+      );
     } finally {
       setRefunding(false);
     }
@@ -456,7 +465,7 @@ export default function OrdersPage() {
             />
           </div>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[168px]">
+            <SelectTrigger className="max-sm:min-w-[160px] max-sm:flex-1 sm:w-[168px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -466,7 +475,7 @@ export default function OrdersPage() {
             </SelectContent>
           </Select>
           <Select value={providerFilter} onValueChange={setProviderFilter}>
-            <SelectTrigger className="w-[176px]">
+            <SelectTrigger className="max-sm:min-w-[160px] max-sm:flex-1 sm:w-[176px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

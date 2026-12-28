@@ -155,6 +155,7 @@ export default function DevicesPage() {
   const [groupFilter, setGroupFilter] = useState<string>('all');  // S209: group filter
   const [customerFilter, setCustomerFilter] = useState<string>('all');
   const [filterOpen, setFilterOpen] = useState(false);  // スマホの絞り込み
+  const noPick = can.ready && !can.operate;             // 見るだけの人は映像を切り替えられない
   const [picking, setPicking] = useState(false);        // スマホ・iPad で選ぶ印を出す
   // S200: remember list filters across navigation (device detail → back).
   // Restore after mount (hydration-safe); skip the first persist so the saved
@@ -556,9 +557,11 @@ export default function DevicesPage() {
         >
           <SlidersHorizontal />{narrowed > 0 && <span className="text-primary">{narrowed}</span>}
         </Button>
-        <Button variant="outline" className="px-3.5 xl:hidden" onClick={() => { if (picking) clearSelection(); setPicking(!picking); }}>
-          {picking ? t.pickDone : t.pickShort}
-        </Button>
+        {!noPick && (
+          <Button variant="outline" className="px-3.5 xl:hidden" onClick={() => { if (picking) clearSelection(); setPicking(!picking); }}>
+            {picking ? t.pickDone : t.pickShort}
+          </Button>
+        )}
         <div className={`${filterOpen ? 'grid' : 'hidden'} w-full grid-cols-1 gap-2.5 sm:grid sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none xl:w-auto xl:auto-cols-auto`}>
           {isSuperAdmin && (
             <Select value={customerFilter} onValueChange={setCustomerFilter}>
@@ -587,14 +590,16 @@ export default function DevicesPage() {
         {filtered.length !== devices.length && (
           <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{t.itemCount(filtered.length, devices.length)}</span>
         )}
-        <Button
-          variant="outline"
-          className={`ml-auto max-xl:ml-0 max-sm:w-full ${picking ? '' : 'max-xl:hidden'}`}
-          onClick={() => setSelected(new Set(onlineShown.map((d) => d.id)))}
-          disabled={onlineShown.length === 0}
-        >
-          {picking ? t.pickAll : t.pick}
-        </Button>
+        {!noPick && (
+          <Button
+            variant="outline"
+            className={`ml-auto max-xl:ml-0 max-sm:w-full ${picking ? '' : 'max-xl:hidden'}`}
+            onClick={() => setSelected(new Set(onlineShown.map((d) => d.id)))}
+            disabled={onlineShown.length === 0}
+          >
+            {picking ? t.pickAll : t.pick}
+          </Button>
+        )}
       </div>
 
       {/* Device table（S419: 横幅 1,280px 以上だけ。それより狭いときは下のカード） */}
@@ -602,7 +607,7 @@ export default function DevicesPage() {
         <Table className="table-fixed [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_td]:h-16 [&_td]:py-2 [&_td]:pl-0 [&_td]:pr-4 [&_th:last-child]:pr-0 [&_th]:whitespace-nowrap [&_th]:pl-0 [&_th]:pr-4">
           <TableHeader>
             <TableRow className="group">
-              <TableHead className="w-9">
+              <TableHead className={noPick ? 'hidden' : 'w-9'}>
                 <Checkbox
                   className="block"
                   checked={
@@ -638,7 +643,7 @@ export default function DevicesPage() {
                 onClick={() => { if (!window.getSelection()?.toString()) router.push(`/devices/${d.id}`); }}
               >
                 <TableCell
-                  className="cursor-default"
+                  className={noPick ? 'hidden' : 'cursor-default'}
                   onClick={(e) => {
                     e.stopPropagation();
                     // 印のまわりを押しても選べる
@@ -682,7 +687,7 @@ export default function DevicesPage() {
             ))}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-sm text-muted-foreground py-12">
+                <TableCell colSpan={noPick ? 9 : 10} className="text-center text-sm text-muted-foreground py-12">
                   {t.noMatch}
                 </TableCell>
               </TableRow>
@@ -721,7 +726,7 @@ export default function DevicesPage() {
                   <div className="min-w-0">{nameBlock(d, true)}</div>
                   <div>{statusBlock(d)}</div>
                 </div>
-                <span className="-my-2.5 -mr-3">{renameButton(d)}</span>
+                {can.operate && <span className="-my-2.5 -mr-3">{renameButton(d)}</span>}
               </div>
               {updateNote(d)}
               <div className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">

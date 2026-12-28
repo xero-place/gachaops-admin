@@ -21,7 +21,7 @@ export function DayBars({ data, format, today, monthly = false, className, phone
   const monthDay = (iso: string) => monthly ? (en ? `${MON[month(iso) - 1]} ${iso.slice(0, 4)}` : `${iso.slice(0, 4)}年${month(iso)}月`) : (en ? `${MON[month(iso) - 1]} ${day(iso)}` : `${month(iso)}月${day(iso)}日`);
   const step = Math.ceil(data.length / 16);
   const onPhone = Math.min(phone, data.length);
-  const phoneStep = Math.ceil(onPhone / (onPhone > 14 ? 6 : 7));
+  const phoneStep = Math.ceil(onPhone / (onPhone > 14 ? 5 : 7));
   const last = data.length - 1;
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
@@ -63,7 +63,7 @@ export function DayBars({ data, format, today, monthly = false, className, phone
                 fromEnd % (step * 2) !== 0 && 'sm:max-xl:invisible',
               )}
             >
-              {monthly ? (en ? MON[month(d.date) - 1] : `${month(d.date)}月`) : isNow(d.date) ? (en ? 'Today' : '今日') : day(d.date) === 1 || i === 0 ? `${month(d.date)}/${day(d.date)}` : en ? day(d.date) : `${day(d.date)}日`}
+              {monthly ? (en ? MON[month(d.date) - 1] : `${month(d.date)}月`) : isNow(d.date) ? (en ? 'Today' : '今日') : day(d.date) === 1 || i === 0 ? (en ? monthDay(d.date) : `${month(d.date)}/${day(d.date)}`) : en ? day(d.date) : `${day(d.date)}日`}
             </span>
           </li>
         );
