@@ -578,9 +578,9 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
             <table className="w-full text-sm">
               <thead className="bg-muted/50 sticky top-0 z-10">
                 <tr>
-                  <th className="px-3 py-2 text-left w-20 whitespace-nowrap">{t.colDrawOrder}</th>
-                  <th className="px-3 py-2 text-left">{t.colEffect}</th>
-                  <th className="px-3 py-2 text-right w-24">{t.colAction}</th>
+                  <th className="w-14 whitespace-nowrap px-1.5 sm:px-3 py-2 text-left sm:w-20">{t.colDrawOrder}</th>
+                  <th className="px-1.5 sm:px-3 py-2 text-left">{t.colEffect}</th>
+                  <th className="w-14 whitespace-nowrap px-1.5 sm:px-3 py-2 text-right sm:w-24">{t.colAction}</th>
                 </tr>
               </thead>
               <tbody>
@@ -593,13 +593,13 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                       key={order}
                       className={`border-t ${isUnset ? 'bg-muted/10 text-muted-foreground' : ''}`}
                     >
-                      <td className="px-3 py-1.5">{order}</td>
-                      <td className="px-3 py-1.5">
+                      <td className="px-1.5 sm:px-3 py-1.5">{order}</td>
+                      <td className="px-1.5 sm:px-3 py-1.5">
                         {pack ? (
                           <span className="inline-flex items-center gap-2">
                             <span
                               aria-hidden
-                              className={`inline-block h-2.5 w-2.5 rounded-full border ${packColor.get(pack.id) ?? ''}`}
+                              className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full border ${packColor.get(pack.id) ?? ''}`}
                             />
                             {pack.name}
                           </span>
@@ -609,22 +609,23 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
                           <span className="text-xs italic">{t.unset}</span>
                         )}
                       </td>
-                      <td className="px-3 py-1.5 text-right">
+                      <td className="px-1.5 sm:px-3 py-1.5 text-right">
                         <Button
                           data-save
                           size="sm"
+                          className="relative max-sm:w-11 max-sm:px-0"
                           variant={isUnset ? 'outline' : 'ghost'}
                           onClick={() => openEditDialog(order, effect)}
                         >
                           {isUnset ? (
                             <>
                               <Plus className="h-3 w-3" />
-                              <span className="ml-1 text-xs">{t.add}</span>
+                              <span className="ml-1 text-xs max-sm:sr-only">{t.add}</span>
                             </>
                           ) : (
                             <>
                               <Pencil className="h-3 w-3" />
-                              <span className="ml-1 text-xs">{t.edit}</span>
+                              <span className="ml-1 text-xs max-sm:sr-only">{t.edit}</span>
                             </>
                           )}
                         </Button>
@@ -647,7 +648,7 @@ export function DrawOrderMappingEditor({ poolId, packs, deviceId }: Props) {
               {t.editDesc}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div>
               <Label>{t.effectPack}</Label>
               <Select value={editEffectPackId} onValueChange={setEditEffectPackId}>

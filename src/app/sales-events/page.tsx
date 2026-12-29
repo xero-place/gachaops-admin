@@ -1021,7 +1021,7 @@ ${narrowBlock}
       {view === 'machines' && !devFailed && (
         <div className="border-b">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm [&_td]:py-3.5 [&_th]:font-normal">
+              <table className="w-full min-w-[720px] text-sm [&_td]:py-3.5 [&_th]:whitespace-nowrap [&_th]:font-normal">
                 <thead>
                   <tr className="border-b border-input text-[13px] text-muted-foreground">
                     <th className="text-left h-11 font-bold pr-3">{t.colDevice}</th>

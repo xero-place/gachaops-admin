@@ -13,16 +13,19 @@ const size = (n: number) =>
 export function Headline({ main, side }: { main: Item; side?: Item }) {
   const n = (main.value ?? '').length;
   return (
-    <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2 sm:gap-x-14 sm:gap-y-3">
-      <span className="text-sm text-muted-foreground">{main.label}</span>
-      <span className="text-sm text-muted-foreground">{side?.label}</span>
-      <span aria-hidden="true" />
-      <span className={cn('-ml-0.5 whitespace-nowrap font-bold tracking-tight tabular-nums', size(n), 'leading-none')}>{main.value ?? '—'}</span>
+    <div className="flex flex-wrap gap-x-6 gap-y-4 sm:gap-x-14">
+      <div className="flex flex-col gap-2 sm:gap-3">
+        <span className="text-sm text-muted-foreground">{main.label}</span>
+        <span className={cn('-ml-0.5 whitespace-nowrap font-bold tracking-tight tabular-nums', size(n), 'leading-none')}>{main.value ?? '—'}</span>
+      </div>
       {side && (
-        <span className={cn('whitespace-nowrap font-bold tracking-tight tabular-nums', n > 10 ? 'text-lg' : 'text-2xl', 'leading-none sm:text-[32px] sm:leading-none')}>
-          {side.value ?? '—'}
-          {side.value !== null && side.unit && <span className="ml-1 text-sm font-normal tracking-normal text-muted-foreground">{side.unit}</span>}
-        </span>
+        <div className="flex flex-col justify-between gap-2 sm:gap-3">
+          <span className="text-sm text-muted-foreground">{side.label}</span>
+          <span className={cn('whitespace-nowrap font-bold tracking-tight tabular-nums', n > 10 ? 'text-lg' : 'text-2xl', 'leading-none sm:pb-0.5 sm:text-[32px] sm:leading-none')}>
+            {side.value ?? '—'}
+            {side.value !== null && side.unit && <span className="ml-1 text-sm font-normal leading-none tracking-normal text-muted-foreground">{side.unit}</span>}
+          </span>
+        </div>
       )}
     </div>
   );

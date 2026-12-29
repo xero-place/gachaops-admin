@@ -803,7 +803,7 @@ export default function DeviceDetailPage() {
       <Button variant="outline" disabled={detail.status !== 'online' || restarting} onClick={handleRestartApp}>
         <RefreshCcw />{tp.restart}
       </Button>
-      <Button disabled={detail.status !== 'online'} onClick={() => setSheetOpen(true)}>
+      <Button className="max-[319px]:gap-1 max-[319px]:px-1 max-[319px]:text-[13px]" disabled={detail.status !== 'online'} onClick={() => setSheetOpen(true)}>
         <PlayCircle />{tp.switchPlayback}
       </Button>
     </>
@@ -1050,6 +1050,7 @@ export default function DeviceDetailPage() {
                         <Button
                           size="sm"
                           variant="destructive"
+                          className="h-auto min-h-[36px] whitespace-normal py-2"
                           onClick={() => void reExecute()}
                           disabled={reBusy || !reStoreId || !rePreview}
                         >

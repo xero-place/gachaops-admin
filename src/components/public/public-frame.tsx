@@ -21,7 +21,7 @@ export function PublicTitle({ title, lead }: { title: string; lead?: React.React
   return (
     <div className="flex flex-col gap-1.5">
       <h1 className="text-[20px] font-bold leading-snug sm:text-[22px]">{title}</h1>
-      {lead && <p className="text-sm leading-relaxed text-muted-foreground">{lead}</p>}
+      {lead && <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{lead}</p>}
     </div>
   );
 }

@@ -402,8 +402,8 @@ export default function GachaPoolsPage() {
     <AppShell title={t.title} breadcrumb={[t.bcGacha, t.bcPools]}>
       <div className="space-y-6">
         {/* ─── ヘッダ ─── */}
-        <div className="flex items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
               <Container className="h-6 w-6 text-foreground" />
               {t.poolsHeading}
@@ -412,7 +412,7 @@ export default function GachaPoolsPage() {
               {t.intro}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
             <Button
               variant="outline"
               onClick={() => void reloadPools()}
@@ -463,7 +463,7 @@ export default function GachaPoolsPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full max-sm:min-w-[860px] text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                       <th className="px-3 py-2">{t.colName}</th>

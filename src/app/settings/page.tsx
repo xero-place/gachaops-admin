@@ -178,7 +178,7 @@ export default function SettingsPage() {
               <CardTitle className="flex items-center gap-2"><Sun className="h-3.5 w-3.5" />{t.theme}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid gap-3 min-[320px]:grid-cols-3">
                 {themeOptions.map((opt) => {
                   const Icon = opt.icon;
                   const active = mounted && theme === opt.value;
@@ -331,9 +331,9 @@ function ToggleRow({ title, description, checked, onChange, disabled }: { title:
 
 function KV({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span>{value}</span>
+    <div className="flex items-center justify-between gap-4">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 text-right [overflow-wrap:anywhere]">{value}</span>
     </div>
   );
 }

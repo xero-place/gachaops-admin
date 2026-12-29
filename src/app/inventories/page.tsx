@@ -172,7 +172,7 @@ export default function InventoriesPage() {
 
   return (
     <AppShell title={t.title} breadcrumb={[t.home, t.title]}>
-      <div className="grid grid-cols-3 gap-3 mb-5">
+      <div className="grid grid-cols-3 gap-3 max-[319px]:grid-cols-1 mb-5">
         <KpiCell label={t.kpiAll} value={stats.total.toString()} icon={<Boxes className="h-4 w-4" />} />
         <KpiCell label={t.kpiLow} value={stats.low.toString()} accent="warn" icon={<AlertTriangle className="h-4 w-4" />} />
         <KpiCell label={t.kpiEmpty} value={stats.empty.toString()} accent="destructive" icon={<Package className="h-4 w-4" />} />

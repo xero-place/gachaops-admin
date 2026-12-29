@@ -331,7 +331,7 @@ export function DemoBody({ rally, start, auto, t, onClose, onBack }: {
     <>
       <div className={s.head}>
         {onBack && <Button variant="outline" onClick={onBack} className={cn(s.back, 'shrink-0')}>{t.flowBack}</Button>}
-        <DialogTitle className={cn(s.title, 'text-lg')}>{t.demoTitle}</DialogTitle>
+        <DialogTitle className={cn(s.title, 'pr-0 text-lg')}>{t.demoTitle}</DialogTitle>
         {!onBack && <select className={s.select} value={booth.id} aria-label={t.boothCol} onChange={(e) => setBoothId(e.target.value)}>
           {data.booths.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>}

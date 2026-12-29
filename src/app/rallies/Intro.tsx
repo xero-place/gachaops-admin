@@ -38,7 +38,7 @@ function IntroBody({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <div className={s.head}>
-              <DialogTitle className={cn(s.title, 'text-lg')}>{t.title}</DialogTitle>
+              <DialogTitle className={cn(s.title, 'pr-0 text-lg')}>{t.title}</DialogTitle>
               <Button variant="secondary" className="shrink-0" onClick={() => setDemo({ start: 0, auto: true })}>{t.demoOpen}</Button>
               <Button variant="outline" className="shrink-0" onClick={onClose}>{t.close}</Button>
             </div>

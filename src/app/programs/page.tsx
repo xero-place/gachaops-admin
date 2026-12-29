@@ -480,7 +480,7 @@ export default function VideosPage() {
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />{tr('準備中（30秒ほど）')}
                           </span>
                         ) : p.published ? can.operate && (
-                          <Button variant="outline" size="sm" className={cn('w-full px-2 max-sm:gap-1 max-sm:px-1 max-sm:text-[13px]', picking === 'program' && 'invisible')} onClick={() => setPlayFor(p.id)}><Play />{tr('マシンで流す')}</Button>
+                          <Button variant="outline" size="sm" className={cn('w-full px-2 max-sm:h-auto max-sm:min-h-[44px] max-sm:gap-1 max-sm:whitespace-normal max-sm:px-1 max-sm:py-1.5 max-sm:text-[13px] max-sm:leading-tight', picking === 'program' && 'invisible')} onClick={() => setPlayFor(p.id)}><Play />{tr('マシンで流す')}</Button>
                         ) : (
                           <span className="text-[13px] text-muted-foreground">{tr('作成中（まだ流せません）')}</span>
                         )}

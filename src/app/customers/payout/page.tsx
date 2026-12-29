@@ -82,7 +82,7 @@ function PayoutList() {
               <th className="px-4 py-3 font-medium">{t.colState}</th>
               <th className="px-4 py-3 font-medium">{t.colAccount}</th>
               <th className="px-4 py-3 font-medium">{t.colDate}</th>
-              <th className="px-4 py-3 font-medium text-right">{t.colMachines}</th>
+              <th className="px-4 py-3 font-medium text-right whitespace-nowrap">{t.colMachines}</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
@@ -97,7 +97,7 @@ function PayoutList() {
                   </td>
                   <td className="min-w-[220px] px-4 py-3">{a ? accountLine(a, t.ja) : '—'}</td>
                   <td className="px-4 py-3 whitespace-nowrap tabular-nums">{dayLabel(when(x), t.ja)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{t.machines(x.qr_devices)}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{t.machines(x.qr_devices)}</td>
                   <td className="px-4 py-3 text-right">
                     <button type="button" onClick={() => setOpen(x)} className="font-medium text-[#b4472c] hover:underline whitespace-nowrap">
                       {x.state === 'shared' || x.state === 'none' || x.state === 'rejected' ? t.record : t.open}

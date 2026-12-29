@@ -429,16 +429,16 @@ export function LiveControlSheet({
                     {ids.map((id) => {
                       const st = deliveryStatus[id] ?? 'pending';
                       return (
-                        <div key={id} className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-xs">
+                        <div key={id} className="flex items-center justify-between gap-2 rounded-md border bg-card px-3 py-2 text-xs max-[319px]:flex-wrap">
                           <span className="min-w-0 truncate text-[15px] font-bold">{names[id] ?? '…'}</span>
                           {st === 'ok' && (
-                            <span className="flex items-center gap-1 text-ok"><CheckCircle2 className="h-3.5 w-3.5" />{t.statusOk}</span>
+                            <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-ok"><CheckCircle2 className="h-3.5 w-3.5" />{t.statusOk}</span>
                           )}
                           {st === 'pending' && (
-                            <span className="flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t.statusPending}</span>
+                            <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t.statusPending}</span>
                           )}
                           {st === 'unconfirmed' && (
-                            <span className="flex items-center gap-2">
+                            <span className="flex shrink-0 items-center gap-2 whitespace-nowrap max-[319px]:ml-auto">
                               <span className="flex items-center gap-1 text-warn"><AlertTriangle className="h-3.5 w-3.5" />{t.statusUnconfirmed}</span>
                               <Button variant="outline" size="sm" className="gap-1" onClick={() => onRetry(id)}>
                                 <RotateCw className="h-3 w-3" />{t.retry}

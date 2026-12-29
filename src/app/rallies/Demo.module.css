@@ -99,7 +99,7 @@
   .flowBtns { width: 100%; }
   .flowBtns button { flex: 1; }
   .steps { gap: 12px 8px; }
-  .step span { font-size: 12px; letter-spacing: -0.03em; white-space: nowrap; }
+  .step span { font-size: 12px; letter-spacing: -0.06em; white-space: nowrap; }
   .head { flex-wrap: wrap; padding: 12px 14px; gap: 8px; }
   .title { margin-right: 4px; }
   .select { flex: 1; max-width: none; }

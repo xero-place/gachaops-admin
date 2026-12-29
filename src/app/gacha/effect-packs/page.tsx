@@ -415,7 +415,7 @@ export default function GachaEffectPacksPage() {
 
             {/* テーブル */}
             <div className="border rounded-md overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full max-sm:min-w-[840px] text-sm">
                 <thead className="bg-muted/50">
                   <tr>
                     <th className="px-3 py-2 text-left">{t.colEffect}</th>

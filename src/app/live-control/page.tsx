@@ -226,7 +226,7 @@ export default function LiveControlPage() {
           )}
           <Button
             variant="outline"
-            className="!h-auto p-4 flex flex-col items-start gap-2 text-left"
+            className="!h-auto p-4 flex flex-col items-start gap-2 whitespace-normal text-left"
             asChild
           >
             <Link href="/devices">

@@ -87,7 +87,7 @@ export default function NewProgramPage() {
             <p className="text-xs text-muted-foreground">
               {t.afterCreateNote}
             </p>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button variant="outline" asChild>
                 <Link href="/programs">{t.cancel}</Link>
               </Button>

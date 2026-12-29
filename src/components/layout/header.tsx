@@ -94,14 +94,14 @@ export function Header({ title, back, meta, actions }: HeaderProps) {
           </Link>
         )}
         <div className="flex min-w-0 items-center gap-4">
-          <h1 className={cn('line-clamp-2 min-w-0 text-lg font-bold leading-snug [overflow-wrap:anywhere] sm:text-xl lg:text-[21px]', meta ? 'xl:max-w-[60%] xl:shrink-0' : 'sm:truncate')}>{title}</h1>
+          <h1 className={cn('line-clamp-2 min-w-0 text-lg font-bold leading-snug [overflow-wrap:anywhere] [text-wrap:balance] sm:text-xl lg:text-[21px]', meta ? 'xl:max-w-[60%] xl:shrink-0' : 'lg:truncate')}>{title}</h1>
           {meta && <div className="hidden min-w-0 flex-1 text-xs leading-normal xl:block">{meta}</div>}
         </div>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         {actions && <div className="flex items-center gap-2 sm:mr-2">{actions}</div>}
         <LocaleBootstrap userId={user?.id ?? null} />
-        <div className="hidden sm:block">
+        <div className="hidden md:block">
           <LanguageSwitcher />
         </div>
         <AlertCenter />
@@ -112,16 +112,16 @@ export function Header({ title, back, meta, actions }: HeaderProps) {
               type="button"
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-sm text-muted-foreground hover:bg-accent sm:-mr-2.5 hover:text-foreground"
             >
-              <span className="hidden max-w-[260px] truncate sm:inline">{displayName}</span>
-              <UserRound className="h-5 w-5 sm:hidden" aria-label={displayName} />
-              <ChevronDown className="hidden h-4 w-4 opacity-60 sm:block" />
+              <span className="hidden max-w-[132px] truncate lg:inline xl:max-w-[260px]">{displayName}</span>
+              <UserRound className="h-5 w-5 lg:hidden" aria-label={displayName} />
+              <ChevronDown className="hidden h-4 w-4 opacity-60 lg:block" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuLabel>
               <div className="text-sm">{displayName}</div>
               {user && (
-                <div className="mt-0.5 text-xs font-normal text-muted-foreground">{user.email}</div>
+                <div className="mt-0.5 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{user.email}</div>
               )}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
@@ -130,7 +130,7 @@ export function Header({ title, back, meta, actions }: HeaderProps) {
               {t.settings}
             </DropdownMenuItem>
             {/* スマホではヘッダーに言語切り替えを置かないので、ここから切り替える */}
-            <DropdownMenuItem className="sm:hidden" onClick={() => setLocale(locale === 'ja' ? 'en' : 'ja')}>
+            <DropdownMenuItem className="md:hidden" onClick={() => setLocale(locale === 'ja' ? 'en' : 'ja')}>
               <Languages className="mr-2 h-4 w-4" />
               {locale === 'ja' ? 'English' : '日本語'}
             </DropdownMenuItem>

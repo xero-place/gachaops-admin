@@ -112,7 +112,7 @@ function Rallies({ onRefused }: { onRefused: () => void }) {
       actions={!forming && (
         <>
           {flowOpen === false && <Button variant="outline" className="max-sm:hidden" onClick={() => setFlowOpen(true)}>{t.flowShow}</Button>}
-          {canWrite && <Button className="max-sm:h-10 max-sm:px-3" onClick={() => { setMode('new'); toTop(); }}>{t.create}</Button>}
+          {canWrite && <Button className="max-sm:h-10 max-sm:px-3 max-[319px]:px-2 max-[319px]:text-[13px]" onClick={() => { setMode('new'); toTop(); }}>{t.create}</Button>}
         </>
       )}
     >
