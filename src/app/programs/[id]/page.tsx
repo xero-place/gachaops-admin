@@ -8,13 +8,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, Plus, Send, Layers, Trash2, ChevronUp, ChevronDown, Film, Image as ImageIcon, X, Save, Play, Loader2 } from 'lucide-react';
+import { ArrowLeft, Plus, Send, Layers, Trash2, ChevronUp, ChevronDown, Film, Image as ImageIcon, X, Save, Play, Loader2, Pencil } from 'lucide-react';
 import { PlayDialog } from '@/components/domain/play-wizard';
 import { tokenStore } from '@/lib/token-store';
 import { fmtDuration, fmtBytes } from '@/lib/format';
 import { usePageT } from '@/i18n/usePageT';
 import { programDetailDict } from '@/i18n/ns/programDetail';
+import { useCan } from '@/lib/use-can';
 import { cannotDelete } from '../delete-text';
+import { canRename, RenameProgramDialog } from '../RenameProgram';
 import { tr } from '@/i18n/tr';
 
 type Asset = {
@@ -89,6 +91,8 @@ export default function ProgramDetailPage() {
   const [loading, setLoading] = useState(true);
   const [showAddScene, setShowAddScene] = useState(false);
   const [busy, setBusy] = useState(false);
+  const can = useCan();
+  const [renaming, setRenaming] = useState(false);
   const [playOpen, setPlayOpen] = useState(false); // ★S272: この画面からマシンで流す
 
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'https://api.xero-place.com/v1';
@@ -277,8 +281,13 @@ export default function ProgramDetailPage() {
             <ArrowLeft className="h-3.5 w-3.5 mr-1" />{t.backToList}
           </Link>
         </Button>
-        <div className="ml-auto flex flex-wrap justify-end gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleDeleteProgram} disabled={busy}>
+        <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:w-full">
+          {can.operate && canRename(program) && (
+            <Button variant="outline" size="sm" className="gap-1.5 max-sm:flex-1" onClick={() => setRenaming(true)} disabled={busy}>
+              <Pencil className="h-3.5 w-3.5" />{tr('名前を変える')}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" className="gap-1.5 max-sm:flex-1" onClick={handleDeleteProgram} disabled={busy}>
             <Trash2 className="h-3.5 w-3.5" />{t.delete}
           </Button>
           {!program.published ? (
@@ -292,12 +301,20 @@ export default function ProgramDetailPage() {
               <Loader2 className="h-3.5 w-3.5 animate-spin" />{tr('準備中（30秒ほど）')}
             </span>
           ) : (
-            <Button size="sm" className="gap-1.5" onClick={() => setPlayOpen(true)}>
+            <Button size="sm" className="gap-1.5 max-sm:basis-full" onClick={() => setPlayOpen(true)}>
               <Play className="h-3.5 w-3.5" />{tr('マシンで流す')}
             </Button>
           )}
         </div>
       </div>
+
+      {renaming && (
+        <RenameProgramDialog
+          program={program}
+          onClose={() => setRenaming(false)}
+          onDone={(name) => { setProgram((p) => p && { ...p, name }); setRenaming(false); }}
+        />
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-4">
@@ -399,7 +416,7 @@ export default function ProgramDetailPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-sm truncate">{sc.name}</div>
-                      {sc.primary_asset_name && (
+                      {scenes.length > 1 && sc.primary_asset_name && (
                         <div className="flex items-center gap-1 text-xs text-muted-foreground truncate mt-0.5">
                           <Film className="h-3 w-3 shrink-0" />
                           <span className="truncate">{sc.primary_asset_name}</span>

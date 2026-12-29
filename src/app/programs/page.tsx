@@ -22,7 +22,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, type ChangeEvent } f
 import { AppShell } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { fmtDuration, fmtBytes, fmtRelative } from '@/lib/format';
-import { Film, Image as ImageIcon, Loader2, Upload, Layers, Play, Trash2 } from 'lucide-react';
+import { Film, Image as ImageIcon, Loader2, Upload, Layers, Pencil, Play, Trash2 } from 'lucide-react';
 import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';
 import { SearchBox } from '@/components/domain/wizard';
@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils';
 import type { Asset } from '@/types/domain';
 import { PlayDialog } from '@/components/domain/play-wizard';
 import { cannotDelete, failText } from './delete-text';
+import { canRename, RenameProgramDialog } from './RenameProgram';
 import { BulkDeleteDialog, PickBar, PickMark, type DeleteItem, type DeleteKind } from './BulkDelete';
 import { tr } from '@/i18n/tr';
 import { useLocale } from '@/store/useLocale';
@@ -41,7 +42,6 @@ type ScenePreview = {
   asset_type: 'video' | 'image' | 'gif' | null;
   thumbnail_url: string | null;
   asset_duration_ms?: number | null;
-  asset_name?: string | null;
 };
 
 function getDisplayDurationSec(sp: ScenePreview): number {
@@ -88,6 +88,7 @@ export default function VideosPage() {
   const myCid = tokenStore.getUser()?.customer_id;
   const [ownerTab, setOwnerTab] = useState<'self' | 'customer'>('self');
   const ownerNow = useRef<'self' | 'customer'>('self'); // いま開いている方。前の方で始めた読み込みが、あとから混ざらないようにする
+  const [renameFor, setRenameFor] = useState<Program | null>(null);
   const [programs, setPrograms] = useState<Program[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
@@ -435,7 +436,6 @@ export default function VideosPage() {
                 const thumbs = p.scene_previews ?? [];
                 const on = picked.has(p.id);
                 // ファイル名は、映像の名前と違う時だけ出す
-                const files = [...new Set(thumbs.map((s) => s.asset_name).filter(Boolean))].filter((f) => f?.replace(/\.[a-z0-9]+$/i, '') !== p.name);
                 return (
                   <li key={p.id} className={cn('relative flex flex-col overflow-hidden rounded-card border bg-card', picking === 'program' && on && 'border-primary ring-2 ring-primary')}>
                     {picking === 'program' && (
@@ -465,12 +465,19 @@ export default function VideosPage() {
                       )}
                     </Link>
                     <div className="flex flex-1 flex-col gap-1 p-3">
-                      <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} title={p.name} className="line-clamp-2 text-[13px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline">{p.name}</Link>
+                      <div className="flex items-start gap-1">
+                        <Link href={`/programs/${p.id}`} tabIndex={picking === 'program' ? -1 : undefined} title={p.name} className="line-clamp-3 min-w-0 flex-1 text-[13px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline">{p.name}</Link>
+                        {can.operate && picking !== 'program' && canRename(p) && (
+                          <button type="button" onClick={() => setRenameFor(p)} aria-label={tr('「{0}」の名前を変える', p.name)} title={tr('名前を変える')}
+                            className="-my-3 -mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-accent hover:text-foreground">
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                       {owner && <span className="truncate text-xs text-muted-foreground">{owner}</span>}
                       <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         {fmtDuration(getProgramTotalSec(p.scene_previews, p.total_duration_sec) * 1000)}
                         {(p.scene_count ?? 0) > 1 && tr('・{0}本をつなげた映像', p.scene_count)}
-                        {files.length > 0 && (p.scene_count ?? 0) <= 1 && `・${files.join('、')}`}
                       </span>
                       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
                         {p.has_media === false ? (
@@ -578,6 +585,15 @@ export default function VideosPage() {
             startPick(null);
             void fetchAll();
           }}
+        />
+      )}
+
+      {renameFor && (
+        <RenameProgramDialog
+          key={renameFor.id}
+          program={renameFor}
+          onClose={() => setRenameFor(null)}
+          onDone={(name) => { setPrograms((ps) => ps.map((x) => (x.id === renameFor.id ? { ...x, name } : x))); setLastMade((m) => (m?.id === renameFor.id ? { ...m, name } : m)); setRenameFor(null); }}
         />
       )}
 
