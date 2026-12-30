@@ -8,6 +8,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
+import { Flow } from '@/components/ui/flow';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -844,7 +845,7 @@ export default function DeviceDetailPage() {
                 <Stat label={tp.statPrice} value={curPool?.price_per_draw == null || (acceptRead === 'ok' && savedAccept === 'token' && !detail.qr_enabled) ? '—' : usdPrice ? fmtUsdCents(curPool.price_per_draw) : fmtYen(curPool.price_per_draw)}
                   sub={acceptRead !== 'ok' ? null : [savedAccept === 'cash' && tp.cash, savedAccept === 'token' && tp.medal, detail.qr_enabled && 'QR'].filter(Boolean).join('・') || tp.acceptsNone} />
                 <Stat label={tp.stockTitle}
-                  value={!machine ? '—' : machine.free_mode ? tp.freeModeBadge : <>{machine.remaining_balls.toLocaleString('ja-JP')}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {machine.total_balls.toLocaleString('ja-JP')}</span></>}
+                  value={!machine ? '—' : machine.free_mode ? tp.freeModeBadge : <><Flow text={machine.remaining_balls.toLocaleString('ja-JP')} /><span className="ml-1 text-sm font-normal text-muted-foreground">/ {machine.total_balls.toLocaleString('ja-JP')}</span></>}
                   tone={machine && !machine.free_mode && machine.remaining_balls <= machine.low_stock_threshold ? 'text-destructive' : undefined}
                   sub={machine && !machine.free_mode ? (
                     <span className="mt-2 block h-[5px] max-w-[130px] overflow-hidden rounded-full bg-foreground/10">
@@ -1466,7 +1467,7 @@ export default function DeviceDetailPage() {
                                   : machine.remaining_balls <= machine.low_stock_threshold
                                   ? 'text-warn'
                                   : 'text-foreground'
-                              }>{machine.remaining_balls.toLocaleString('ja-JP')}</span>
+                              }><Flow text={machine.remaining_balls.toLocaleString('ja-JP')} /></span>
                               <span className="text-xl text-muted-foreground"> / {machine.total_balls.toLocaleString('ja-JP')}{tp.pcsSuffix}</span>
                             </>
                           )}
@@ -1679,14 +1680,14 @@ export default function DeviceDetailPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="rounded-[10px] border p-4">
                             <div className="text-xs text-muted-foreground mb-1 inline-flex items-center gap-1">{tp.playsMedal}</div>
-                            <div className="text-xl font-bold tabular-nums">{salesSummary.today.medal_count.toLocaleString()}<span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
+                            <div className="text-xl font-bold tabular-nums"><Flow text={salesSummary.today.medal_count.toLocaleString('ja-JP')} /><span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
                           </div>
                           <div className="rounded-[10px] border p-4">
                             <div className="text-xs text-muted-foreground mb-1">{tp.sales}</div>
                             {usIds.has(detail.customer_id) ? (
                               <>
                                 {/* S409d: 米国の台はドルで（現金は無い）。前の顧客の円の売上があるときだけ小さく円 */}
-                                <div className="text-xl font-bold tabular-nums">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</div>
+                                <div className="text-xl font-bold tabular-nums"><Flow text={fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)} /></div>
                                 <div className="mt-1 space-y-0.5 text-xs">
                                   <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtUsdCents(salesSummary.today.qr_usd_minor ?? 0)}</span></div>
                                   {salesSummary.today.total_yen > 0 && (
@@ -1696,7 +1697,7 @@ export default function DeviceDetailPage() {
                               </>
                             ) : (
                               <>
-                                <div className="text-xl font-bold tabular-nums">{fmtYen(salesSummary.today.total_yen)}</div>
+                                <div className="text-xl font-bold tabular-nums"><Flow text={fmtYen(salesSummary.today.total_yen)} /></div>
                                 <div className="mt-1 space-y-0.5 text-xs">
                                   <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums">{fmtYen(salesSummary.today.cash_yen)}</span></div>
                                   <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtYen(salesSummary.today.qr_yen)}</span></div>
@@ -1712,14 +1713,14 @@ export default function DeviceDetailPage() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="rounded-[10px] border p-4">
                             <div className="text-xs text-muted-foreground mb-1 inline-flex items-center gap-1">{tp.cumulativePlays}</div>
-                            <div className="text-xl font-bold tabular-nums">{salesSummary.cumulative.medal_count.toLocaleString()}<span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
+                            <div className="text-xl font-bold tabular-nums"><Flow text={salesSummary.cumulative.medal_count.toLocaleString('ja-JP')} /><span className="text-base font-medium ml-1">{tp.timesUnit}</span></div>
                           </div>
                           <div className="rounded-[10px] border p-4">
                             <div className="text-xs text-muted-foreground mb-1">{tp.cumulativeSales}</div>
                             {usIds.has(detail.customer_id) ? (
                               <>
                                 {/* S409d: 米国の台はドルで（現金は無い）。前の顧客の円の売上があるときだけ小さく円 */}
-                                <div className="text-xl font-bold tabular-nums">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</div>
+                                <div className="text-xl font-bold tabular-nums"><Flow text={fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)} /></div>
                                 <div className="mt-1 space-y-0.5 text-xs">
                                   <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtUsdCents(salesSummary.cumulative.qr_usd_minor ?? 0)}</span></div>
                                   {salesSummary.cumulative.total_yen > 0 && (
@@ -1729,7 +1730,7 @@ export default function DeviceDetailPage() {
                               </>
                             ) : (
                               <>
-                                <div className="text-xl font-bold tabular-nums">{fmtYen(salesSummary.cumulative.total_yen)}</div>
+                                <div className="text-xl font-bold tabular-nums"><Flow text={fmtYen(salesSummary.cumulative.total_yen)} /></div>
                                 <div className="mt-1 space-y-0.5 text-xs">
                                   <div className="flex justify-between"><span className="text-muted-foreground">{tp.cash}</span><span className="tabular-nums">{fmtYen(salesSummary.cumulative.cash_yen)}</span></div>
                                   <div className="flex justify-between"><span className="text-muted-foreground">{tp.cashless}</span><span className="tabular-nums">{fmtYen(salesSummary.cumulative.qr_yen)}</span></div>
@@ -1895,13 +1896,13 @@ function SalesStat({ label, b, usd, medal }: {
   if (!b) return <Stat label={label} value="—" />;
   const medals = tp.medalCount(b.medal_count.toLocaleString('ja-JP'));
   if (usd) {
-    return <Stat label={label} value={fmtUsdCents(b.qr_usd_minor ?? 0)} sub={b.total_yen > 0 ? `${tp.yenLine} ${fmtYen(b.total_yen)}` : null} />;
+    return <Stat label={label} value={<Flow text={fmtUsdCents(b.qr_usd_minor ?? 0)} />} sub={b.total_yen > 0 ? `${tp.yenLine} ${fmtYen(b.total_yen)}` : null} />;
   }
-  if (medal) return <Stat label={label} value={medals} sub={b.total_yen > 0 ? fmtYen(b.total_yen) : null} />;
+  if (medal) return <Stat label={label} value={<Flow text={medals} />} sub={b.total_yen > 0 ? fmtYen(b.total_yen) : null} />;
   return (
     <Stat
       label={label}
-      value={fmtYen(b.total_yen)}
+      value={<Flow text={fmtYen(b.total_yen)} />}
       sub={(
         <span className="flex flex-wrap gap-x-3">
           <span>{tp.cash} {fmtYen(b.cash_yen)}</span>

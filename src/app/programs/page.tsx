@@ -20,6 +20,7 @@
 import Link from 'next/link';
 import { useState, useEffect, useCallback, useMemo, useRef, type ChangeEvent } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
+import { Flow } from '@/components/ui/flow';
 import { Button } from '@/components/ui/button';
 import { fmtDuration } from '@/lib/format';
 import { Film, Image as ImageIcon, Loader2, Upload, Layers, Pencil, Play, Trash2 } from 'lucide-react';
@@ -385,7 +386,7 @@ export default function VideosPage() {
         {/* マシンで流せる映像 */}
         <section className="flex flex-col gap-3">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[17px] font-bold">{tr('マシンで流す映像{0}', seen.programs && tr('（{0}本）', fp.length.toLocaleString('ja-JP')))}</h2>
+            <h2 className="text-[17px] font-bold">{tr('マシンで流す映像{0}', '')}{seen.programs && <Flow text={tr('（{0}本）', fp.length.toLocaleString('ja-JP'))} />}</h2>
             {canDelete && seen.programs && fp.length > 0 && picking !== 'program' && (
               <Button variant="outline" className="max-sm:px-3" onClick={() => startPick('program')}><Trash2 />{tr('まとめて削除')}</Button>
             )}

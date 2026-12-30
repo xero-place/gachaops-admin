@@ -1,3 +1,4 @@
+import { Flow } from '@/components/ui/flow';
 import { cn } from '@/lib/utils';
 
 interface Item { label: string; value: string | null; unit?: string }
@@ -16,13 +17,13 @@ export function Headline({ main, side }: { main: Item; side?: Item }) {
     <div className="flex flex-wrap gap-x-6 gap-y-4 sm:gap-x-14">
       <div className="flex flex-col gap-2 sm:gap-3">
         <span className="text-sm text-muted-foreground">{main.label}</span>
-        <span className={cn('-ml-0.5 whitespace-nowrap font-bold tracking-tight tabular-nums', size(n), 'leading-none')}>{main.value ?? '—'}</span>
+        <span className={cn('-ml-0.5 whitespace-nowrap font-bold tracking-tight tabular-nums', size(n), 'leading-none')}><Flow text={main.value ?? '—'} /></span>
       </div>
       {side && (
         <div className="flex flex-col justify-between gap-2 sm:gap-3">
           <span className="text-sm text-muted-foreground">{side.label}</span>
           <span className={cn('whitespace-nowrap font-bold tracking-tight tabular-nums', n > 10 ? 'text-lg' : 'text-2xl', 'leading-none sm:pb-0.5 sm:text-[32px] sm:leading-none')}>
-            {side.value ?? '—'}
+            <Flow text={side.value ?? '—'} />
             {side.value !== null && side.unit && <span className="ml-1 text-sm font-normal leading-none tracking-normal text-muted-foreground">{side.unit}</span>}
           </span>
         </div>

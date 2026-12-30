@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
 import { tokenStore } from '@/lib/token-store';
+import { Flow } from '@/components/ui/flow';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -932,12 +933,12 @@ function KpiCell({ label, value, sub }: { label: string; value: string; sub?: { 
   return (
     <div className="min-w-0">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 whitespace-nowrap text-[clamp(17px,4.6vw,22px)] font-bold leading-tight tabular-nums">{value}</div>
+      <div className="mt-1 whitespace-nowrap text-[clamp(17px,4.6vw,22px)] font-bold leading-tight tabular-nums"><Flow text={value} /></div>
       {sub && (
         // S409d: 円の下に小さくドル
         <div className="mt-2 pt-2 border-t border-dashed border-border/60 flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
           <span className="text-muted-foreground whitespace-nowrap">{sub.label}</span>
-          <span className="tabular-nums font-semibold whitespace-nowrap">{sub.value}</span>
+          <span className="tabular-nums font-semibold whitespace-nowrap"><Flow text={sub.value} /></span>
         </div>
       )}
     </div>

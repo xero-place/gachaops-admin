@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { tokenStore } from '@/lib/token-store';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
+import { Flow } from '@/components/ui/flow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChevronRight, Loader2 } from 'lucide-react';
 import { fmtYen, fmtRelative } from '@/lib/format';
@@ -100,7 +101,7 @@ export default function DashboardPage() {
             <p className="text-sm text-muted-foreground">{t.revenueToday}</p>
             <div className="mt-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-2">
               <span className="-ml-0.5 whitespace-nowrap text-[clamp(28px,10.5vw,40px)] font-bold leading-none tracking-tight tabular-nums sm:text-[52px]">
-                {usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.revenue_today_yen)}
+                <Flow text={usOnly ? fmtUsdCents(overview.qr_revenue_today_usd_minor) : fmtYen(overview.revenue_today_yen)} />
               </span>
               {!usOnly && salesStats.length >= 2 && (
                 <span className={`whitespace-nowrap text-[13px] tabular-nums ${salesDelta < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
@@ -115,11 +116,11 @@ export default function DashboardPage() {
                   {cash > 0 && <span className="bg-foreground/30" style={{ flexGrow: cash }} />}
                 </div>
                 <dl className="flex justify-between gap-4 tabular-nums">
-                  <div><dt className="text-sm text-muted-foreground">{t.qrRevenue}</dt><dd className="mt-0.5 text-lg font-bold sm:text-2xl">{fmtYen(qr)}</dd></div>
-                  <div className="text-right"><dt className="text-sm text-muted-foreground">{t.cashRevenue}</dt><dd className="mt-0.5 text-lg font-bold sm:text-2xl">{fmtYen(cash)}</dd></div>
+                  <div><dt className="text-sm text-muted-foreground">{t.qrRevenue}</dt><dd className="mt-0.5 text-lg font-bold sm:text-2xl"><Flow text={fmtYen(qr)} /></dd></div>
+                  <div className="text-right"><dt className="text-sm text-muted-foreground">{t.cashRevenue}</dt><dd className="mt-0.5 text-lg font-bold sm:text-2xl"><Flow text={fmtYen(cash)} /></dd></div>
                 </dl>
                 {overview.qr_revenue_today_usd_minor > 0 && (
-                  <p className="mt-3 text-sm"><span className="mr-3 text-muted-foreground">{t.usdLine}</span><b className="tabular-nums">{fmtUsdCents(overview.qr_revenue_today_usd_minor)}</b></p>
+                  <p className="mt-3 text-sm"><span className="mr-3 text-muted-foreground">{t.usdLine}</span><b className="tabular-nums"><Flow text={fmtUsdCents(overview.qr_revenue_today_usd_minor)} /></b></p>
                 )}
               </>
             )}
@@ -130,7 +131,8 @@ export default function DashboardPage() {
               label={t.devicesActive}
               note={overview.device_total > 0 ? t.utilizationRate(onlinePct) : t.noDevices}
               warn={overview.device_total > 0 && onlinePct < 50}
-              value={`${overview.device_online.toLocaleString('ja-JP')} / ${overview.device_total.toLocaleString('ja-JP')}`}
+              value={overview.device_online.toLocaleString('ja-JP')}
+              rest={` / ${overview.device_total.toLocaleString('ja-JP')}`}
             />
             <Line label={t.lowStockAlert} note={t.activeTasks(overview.active_tasks)} warn={overview.low_stock_inventories > 5} value={overview.low_stock_inventories.toLocaleString('ja-JP')} />
             {!usOnly && <Line label={t.medalCount} value={t.medalUnit(overview.medal_count_today)} />}
@@ -157,7 +159,7 @@ export default function DashboardPage() {
 
         {offlineDevices.length > 0 && (
           <section className="mt-9 lg:mt-12">
-            <h2 className="mb-3 text-[15px] font-bold">{t.offlineDevices}<span className="ml-2 tabular-nums text-destructive">{offlineCount.toLocaleString('ja-JP')}</span></h2>
+            <h2 className="mb-3 text-[15px] font-bold">{t.offlineDevices}<span className="ml-2 tabular-nums text-destructive"><Flow text={offlineCount.toLocaleString('ja-JP')} /></span></h2>
             <ul className="grid grid-cols-1 gap-x-14 md:grid-cols-2 xl:grid-cols-3">
               {offlineDevices.map((d) => (
                 <li key={d.id} className="flex min-h-[52px] items-center gap-3 border-t py-2 text-sm">
@@ -174,14 +176,14 @@ export default function DashboardPage() {
   );
 }
 
-function Line({ label, note, value, warn = false }: { label: string; note?: string; value: string; warn?: boolean }) {
+function Line({ label, note, value, rest, warn = false }: { label: string; note?: string; value: string; rest?: string; warn?: boolean }) {
   return (
     <div className="flex min-h-[52px] items-center gap-x-4 border-t py-2">
       <dt className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 text-sm">
         {label}
         {note && <span className="text-[13px] tabular-nums text-muted-foreground sm:text-sm">{note}</span>}
       </dt>
-      <dd className={`min-w-[76px] shrink-0 whitespace-nowrap text-right text-lg font-bold tabular-nums sm:min-w-[104px] sm:text-xl ${warn ? 'text-warn' : ''}`}>{value}</dd>
+      <dd className={`min-w-[76px] shrink-0 whitespace-nowrap text-right text-lg font-bold tabular-nums sm:min-w-[104px] sm:text-xl ${warn ? 'text-warn' : ''}`}><Flow text={value} />{rest}</dd>
     </div>
   );
 }

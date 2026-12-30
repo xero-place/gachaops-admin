@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
+import { Flow } from '@/components/ui/flow';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -530,7 +531,7 @@ export default function DevicesPage() {
                 className={`${x.late ?? ''} -mb-px min-h-[44px] whitespace-nowrap border-b-2 text-sm ${on ? 'border-foreground font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
               >
                 {x.label}
-                <span className={`ml-1.5 tabular-nums ${x.alert && x.n > 0 ? 'font-bold text-destructive' : ''}`}>{x.n.toLocaleString('ja-JP')}</span>
+                <span className={`ml-1.5 tabular-nums ${x.alert && x.n > 0 ? 'font-bold text-destructive' : ''}`}><Flow text={x.n.toLocaleString('ja-JP')} /></span>
               </button>
             );
           })}

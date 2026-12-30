@@ -1,6 +1,7 @@
 // ホーム（弊社・お客様）で使う部品
 import Link from 'next/link';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { Flow } from '@/components/ui/flow';
 import { cn } from '@/lib/utils';
 
 export interface TaskGroup { title: string; items: { href: string; icon: LucideIcon; label: string }[] }
@@ -31,7 +32,7 @@ export function Part({ label, value }: { label: string; value: string | null }) 
   return (
     <div className="flex items-baseline gap-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-bold tabular-nums">{value ?? '—'}</dd>
+      <dd className="font-bold tabular-nums"><Flow text={value ?? '—'} /></dd>
     </div>
   );
 }
@@ -47,7 +48,7 @@ export function Row({ label, sub, value, unit, alert = false, href }: {
         {sub && <span className="block text-[13px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">{sub}</span>}
       </span>
       <span className={cn('shrink-0 whitespace-nowrap text-xl font-bold tabular-nums', none ? 'font-normal text-muted-foreground' : alert && 'text-destructive')}>
-        {value === undefined ? '—' : num(value)}
+        <Flow text={value === undefined ? '—' : num(value)} />
         {value !== undefined && <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span>}
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />

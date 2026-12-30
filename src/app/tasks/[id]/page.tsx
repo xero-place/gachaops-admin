@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { notFound, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
+import { Flow } from '@/components/ui/flow';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -136,10 +137,10 @@ export default function TaskDetailPage() {
               <span className="text-sm text-muted-foreground tabular-nums">{(task.succeeded + task.failed).toLocaleString('ja-JP')} / {task.total.toLocaleString('ja-JP')} ({progress}%)</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div><div className="text-muted-foreground">{t.succeeded}</div><div className="text-base font-semibold text-ok">{task.succeeded.toLocaleString('ja-JP')}</div></div>
-              <div><div className="text-muted-foreground">{t.failed}</div><div className="text-base font-semibold text-destructive">{task.failed.toLocaleString('ja-JP')}</div></div>
-              <div><div className="text-muted-foreground">{t.distributing}</div><div className="text-base font-semibold text-primary">{task.in_progress.toLocaleString('ja-JP')}</div></div>
-              <div><div className="text-muted-foreground">{t.pending}</div><div className="text-base font-semibold text-muted-foreground">{task.pending.toLocaleString('ja-JP')}</div></div>
+              <div><div className="text-muted-foreground">{t.succeeded}</div><div className="text-base font-semibold text-ok"><Flow text={task.succeeded.toLocaleString('ja-JP')} /></div></div>
+              <div><div className="text-muted-foreground">{t.failed}</div><div className="text-base font-semibold text-destructive"><Flow text={task.failed.toLocaleString('ja-JP')} /></div></div>
+              <div><div className="text-muted-foreground">{t.distributing}</div><div className="text-base font-semibold text-primary"><Flow text={task.in_progress.toLocaleString('ja-JP')} /></div></div>
+              <div><div className="text-muted-foreground">{t.pending}</div><div className="text-base font-semibold text-muted-foreground"><Flow text={task.pending.toLocaleString('ja-JP')} /></div></div>
             </div>
           </CardContent>
         </Card>

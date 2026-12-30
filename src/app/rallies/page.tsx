@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { NO_RALLY_CUSTOMERS } from '@/components/layout/nav-config';
+import { Flow } from '@/components/ui/flow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -357,7 +358,7 @@ function RallyDetail({ rally, t, en, canWrite, customer, onEdit, onChanged }: {
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         {([['players', t.players], ['completed', t.completed], ['redeemed', t.redeemed]] as const).map(([k, label]) => (
           <div key={k} className="min-w-0 rounded-[14px] border bg-card px-2.5 py-4 sm:px-5 sm:py-5">
-            <div className="whitespace-nowrap text-[clamp(17px,5.2vw,22px)] font-bold leading-none tabular-nums sm:text-[30px]">{num(counts[k])}</div>
+            <div className="whitespace-nowrap text-[clamp(17px,5.2vw,22px)] font-bold leading-none tabular-nums sm:text-[30px]"><Flow text={num(counts[k])} /></div>
             <div className="mt-2 text-xs leading-snug text-muted-foreground sm:text-sm">{label}</div>
           </div>
         ))}

@@ -4,6 +4,7 @@ import { Fragment, useState, useMemo, useEffect, useCallback } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { LoadFailed } from '@/components/domain/load-failed';
 import { PayoutNotice } from '@/components/domain/payout-notice';
+import { Flow } from '@/components/ui/flow';
 import { Input } from '@/components/ui/input';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -152,7 +153,7 @@ function Small({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-4 max-sm:min-h-[40px] sm:block">
       <dt className="shrink-0 whitespace-nowrap text-muted-foreground">{label}</dt>
-      <dd className="font-bold tabular-nums max-sm:text-right [word-break:keep-all] sm:mt-0.5 sm:text-base">{value}</dd>
+      <dd className="font-bold tabular-nums max-sm:text-right [word-break:keep-all] sm:mt-0.5 sm:text-base"><Flow text={value} /></dd>
     </div>
   );
 }
@@ -1010,7 +1011,7 @@ ${narrowBlock}
         {([['list', t.viewList, listFailed ? null : total], ['machines', t.byDeviceTitle, devFailed ? null : visibleByDevice.length]] as const).map(([k, label, n]) => (
           <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
             className={`min-h-[44px] -mb-px border-b-2 text-sm ${view === k ? 'border-foreground font-bold' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-            {label}<span className="ml-1.5 tabular-nums">{n?.toLocaleString('ja-JP')}</span>
+            {label}<span className="ml-1.5 tabular-nums"><Flow text={n?.toLocaleString('ja-JP') ?? ''} /></span>
           </button>
         ))}
         {refreshing && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
