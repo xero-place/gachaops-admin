@@ -228,7 +228,7 @@ export default function ProgramDetailPage() {
     const token = tokenStore.getAccess();
     // ★delguard: 使用中(409)なら詳細を見せて強制削除の再確認。force=true で上書き。
     const doDelete = (force: boolean) =>
-      fetch(`${apiBase}/programs/${programId}${force ? '?force=true' : ''}`, {
+      fetch(`${apiBase}/programs/${programId}?with_files=true${force ? '&force=true' : ''}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });

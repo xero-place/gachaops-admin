@@ -48,6 +48,7 @@ import {
   sortMachinesOnlineFirst,
 } from '@/components/domain/wizard';
 import { api, ApiError } from '@/lib/api';
+import { useCan } from '@/lib/use-can';
 import { useCurrentUser } from '@/lib/use-current-user';
 import { friendlyError } from '@/lib/signup-admin';
 import { cn } from '@/lib/utils';
@@ -126,6 +127,7 @@ function sendError(e: unknown): string {
 
 export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: string; onClose?: () => void } = {}) {
   const { ready, isStaff, user } = useCurrentUser();
+  const { manage } = useCan();
   const ownId = user?.customer_id ?? null;
 
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -271,7 +273,9 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
     const want = [...picked].sort().join(',');
     return custGroups.find((g) => g.members.map((m) => m.device_id).sort().join(',') === want) ?? null;
   }, [custGroups, picked]);
-  const canCreateGroup = isOwnTenant || !isStaff;
+  // グループを作る・変えるのは管理者以上。担当者は、すでにあるグループだけを使える
+  const canCreateGroup = manage && (isOwnTenant || !isStaff);
+  const cannotCreateText = manage ? null : tr('そろえて流すグループがまだありません。グループは管理者が作れます。');
 
   const steps: StepKey[] = useMemo(() => {
     const s: StepKey[] = [];
@@ -359,6 +363,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
   const ensureGroup = async (linked: boolean, name: string): Promise<{ id: string; name: string; reused: boolean }> => {
     if (linked && sameLinked) {
       const currentMaster = sameLinked.members.find((m) => m.is_master)?.device_id ?? '';
+      if (!manage) return { id: sameLinked.id, name: sameLinked.name, reused: true };
       if (masterId && masterId !== currentMaster) {
         // EditGroupDialog と同じ中身で保存
         await api.patch(`/device-groups/${sameLinked.id}`, {
@@ -646,12 +651,13 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                 )}
               </>
             )}
+            {mode === 'wall' && !manage && picked.length > 1 && !sameAny && <ErrorBox>{tr('グループは管理者が作れます。')}</ErrorBox>}
             {mode === 'wall' && picked.length > 0 && picked.length < 2 && <ErrorBox>{tr('ビデオウォールには2台以上を選んでください。')}</ErrorBox>}
             <WizardFooter
               onBack={back}
               onNext={goNextFromMachines}
               nextLabel={picked.length > 0 ? tr('{0}台を選んで次へ', picked.length) : tr('マシンを選んでください')}
-              nextDisabled={picked.length === 0 || offlinePicked.length > 0 || (mode === 'wall' && picked.length < 2)}
+              nextDisabled={picked.length === 0 || offlinePicked.length > 0 || (mode === 'wall' && (picked.length < 2 || (!manage && !sameAny)))}
             />
           </>
         )}
@@ -668,18 +674,18 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                   sameLinked
                     ? tr('同じマシンの組み合わせのグループ「{0}」があるので、それを使います。', sameLinked.name)
                     : !canCreateGroup
-                      ? tr('この顧客のグループを新しく作るときは、顧客一覧の「この顧客として操作する」から行ってください。')
+                      ? cannotCreateText ?? tr('この顧客のグループを新しく作るときは、顧客一覧の「この顧客として操作する」から行ってください。')
                       : tr('同時に再生するグループを作って流します。')
                 }
               />
               <ChoiceRow selected={sync === false} onClick={() => setSync(false)} title={tr('そろえない（それぞれで再生）')} />
             </div>
-            {sync === true && !sameLinked && !canCreateGroup && (
+            {sync === true && !sameLinked && !canCreateGroup && manage && (
               <ErrorBox>
                 {tr('この画面では、弊社以外の顧客のグループを新しく作れません。顧客一覧で「この顧客として操作する」を押してから、もう一度この手順を進めてください。')}
               </ErrorBox>
             )}
-            {sync === true && (sameLinked || canCreateGroup) && (
+            {sync === true && manage && (sameLinked || canCreateGroup) && (
               <div className="flex flex-col gap-4 rounded-xl border p-[18px]">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="p-master" className="text-sm font-bold">{tr('基準のマシン')}</label>
@@ -769,7 +775,7 @@ export function PlayWizard({ initialProgramId, onClose }: { initialProgramId?: s
                 <span className="flex flex-col gap-1.5">
                   <span className="font-bold">{tr('このマシンの組み合わせをグループとして保存する')}</span>
                   {!canCreateGroup ? (
-                    <span className="text-muted-foreground">{tr('弊社以外の顧客のグループは、「この顧客として操作する」から作れます。')}</span>
+                    <span className="text-muted-foreground">{!manage ? tr('グループは管理者が作れます。') : tr('弊社以外の顧客のグループは、「この顧客として操作する」から作れます。')}</span>
                   ) : sameAny ? (
                     <span className="text-muted-foreground">{tr('同じ組み合わせのグループ「{0}」がすでにあります（新しくは作りません）。', sameAny.name)}</span>
                   ) : (

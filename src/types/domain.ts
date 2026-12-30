@@ -342,6 +342,7 @@ export interface Order {
   paypay_payment_id: string | null;
   paid_at: string | null;
   refunded_at: string | null;
+  refund_unconfirmed_at?: string | null;
   created_at: string;
   /** S396: 返金の応答のときだけ入る */
   stock_restored?: boolean | null;

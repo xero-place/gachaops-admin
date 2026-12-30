@@ -72,6 +72,7 @@ export interface HomeSummary {
   sold_out_devices: number;
   pending_signups: number;
   unconfirmed_dispense_7d: number;
+  unconfirmed_refunds?: number;
 }
 
 export interface Member {

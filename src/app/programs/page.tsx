@@ -21,7 +21,7 @@ import Link from 'next/link';
 import { useState, useEffect, useCallback, useMemo, useRef, type ChangeEvent } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
-import { fmtDuration, fmtBytes, fmtRelative } from '@/lib/format';
+import { fmtDuration } from '@/lib/format';
 import { Film, Image as ImageIcon, Loader2, Upload, Layers, Pencil, Play, Trash2 } from 'lucide-react';
 import { useCan } from '@/lib/use-can';
 import { tokenStore } from '@/lib/token-store';
@@ -29,7 +29,6 @@ import { SearchBox } from '@/components/domain/wizard';
 import { cn } from '@/lib/utils';
 import type { Asset } from '@/types/domain';
 import { PlayDialog } from '@/components/domain/play-wizard';
-import { cannotDelete, failText } from './delete-text';
 import { canRename, RenameProgramDialog } from './RenameProgram';
 import { BulkDeleteDialog, PickBar, PickMark, type DeleteItem, type DeleteKind } from './BulkDelete';
 import { tr } from '@/i18n/tr';
@@ -103,8 +102,8 @@ export default function VideosPage() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [justUploaded, setJustUploaded] = useState<Asset | null>(null);
-  // make playable
-  const [making, setMaking] = useState<string | null>(null); // asset id or program id
+  const [making, setMaking] = useState(false);
+  const [unmade, setUnmade] = useState<Asset | null>(null); // 映像にできなかったファイル（もう一度試せるように残す）
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // ★S271: いま追加した映像（準備が終わったら「この映像をマシンで流す」を出す）
@@ -112,7 +111,7 @@ export default function VideosPage() {
   // ★S271: この画面のまま「マシンで流す」（null=閉じている / ''=映像を選ぶところから / id=その映像を選んだ状態で）
   const [playFor, setPlayFor] = useState<string | null>(null);
 
-  // まとめて削除: どちらの一覧で選んでいるか・選んだもの・確認に出しているもの
+  // まとめて削除: 選んでいるか・選んだもの・確認に出しているもの
   const [picking, setPicking] = useState<DeleteKind | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [removing, setRemoving] = useState<{ kind: DeleteKind; items: DeleteItem[] } | null>(null);
@@ -215,9 +214,8 @@ export default function VideosPage() {
   // ── 1本の映像から、マシンで流せる映像を作る ──
   //   ★S269: サーバーの1回の呼び出し（POST /programs/from-asset）で作る。途中で失敗しても空の映像は残らない。
   const makePlayable = async (a: Asset) => {
-    setMaking(a.id);
-    setActionError(null);
     setNotice(null);
+    setMaking(true);
     try {
       const token = tokenStore.getAccess();
       const res = await fetch(`${apiBase}/programs/from-asset`, {
@@ -234,57 +232,23 @@ export default function VideosPage() {
         const made = await res.json();
         if (made?.id) setLastMade({ id: made.id, name: made.name || baseName(a.name), assetId: a.id, owner: isSuperAdmin && a.customer_id !== myCid ? 'customer' : 'self' });
       } catch { /* 一覧の読み直しで出る */ }
+      // 前に失敗した別のファイルの「もう一度試す」は残す
+      if (!unmade || unmade.id === a.id) { setUnmade(null); setActionError(null); }
       setJustUploaded(null);
       await fetchAll();
     } catch (err) {
-      setActionError(tr('「{0}」は追加しましたが、マシンで流せる映像にできませんでした（{1}）。下の一覧の「マシンで流せる映像にする」を押してください。', baseName(a.name), err instanceof Error ? err.message : ''));
+      setActionError(tr('「{0}」は追加しましたが、マシンで流せる映像にできませんでした（{1}）。', baseName(a.name), err instanceof Error ? err.message : ''));
+      setUnmade(a);
       void fetchAll();
     } finally {
-      setMaking(null);
+      setMaking(false);
     }
   };
 
-  // 削除（旧 assets/page.tsx と同じ流れ）
-  const deleteAsset = async (a: Asset) => {
-    const isCustomerItem = isSuperAdmin && a.customer_id !== myCid;
-    const who = a.customer_name || a.customer_id;
-    const msg = isCustomerItem
-      ? tr('顧客「{0}」の映像ファイル「{1}」を削除します。顧客の画面からも消え、元に戻せません。よろしいですか？', who, a.name)
-      : tr('映像ファイル「{0}」を削除します。元に戻せません。よろしいですか？', a.name);
-    const usage = (a.used_in_program_count ?? 0) > 0 ? tr('\n\nこのファイルは {0} 本の映像で使われています。削除するとその映像が正しく流れなくなります。', a.used_in_program_count) : '';
-    if (!confirm(msg + usage)) return;
-    const token = tokenStore.getAccess();
-    const doDelete = (force: boolean) =>
-      fetch(`${apiBase}/assets/${a.id}${force ? '?force=true' : ''}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-    try {
-      let res = await doDelete(false);
-      if (res.status === 409) {
-        let detail = tr('このファイルは使われています。');
-        try { const j = await res.json(); detail = j.detail || j.title || detail; } catch { /* noop */ }
-        // ★S269: マシンで流している最中のファイルは消せない（サーバーが拒否する）。確認を出さずに理由だけ伝える。
-        if (cannotDelete(detail)) { alert(detail); return; }
-        if (!confirm(tr('{0}\n\n使っている映像が正しく流れなくなりますが、削除しますか？', detail))) return;
-        res = await doDelete(true);
-      }
-      if (!res.ok) {
-        let detail = '';
-        try { detail = (await res.json()).detail ?? ''; } catch { /* noop */ }
-        alert(failText(res.status, detail));
-        return;
-      }
-      setAssets((prev) => prev.filter((x) => x.id !== a.id));
-      setJustUploaded((prev) => (prev?.id === a.id ? null : prev));
-      setLastMade((prev) => (prev?.assetId === a.id ? null : prev));
-      setActionError(null);
-      void fetchAll();
-    } catch {
-      alert(failText());
-    }
-  };
-
-  const q = search.trim().toLowerCase();
-  const fp = useMemo(() => programs.filter((p) => !q || p.name.toLowerCase().includes(q)), [programs, q]);
-  const fa = useMemo(() => assets.filter((a) => !q || a.name.toLowerCase().includes(q)), [assets, q]);
+  // Mac のファイル名は「ガ」が「カ」と点に分かれているので、そろえて比べる
+  const norm = (v: string) => v.normalize('NFKC').toLowerCase();
+  const q = norm(search.trim());
+  const fp = useMemo(() => programs.filter((p) => !q || norm(p.name).includes(q)), [programs, q]);
   const ownerLabel = (cid: string, name?: string) => (isSuperAdmin && cid !== myCid ? (name || cid) : null);
 
   const blank = { programs: loadFailed.programs && !seen.programs, assets: loadFailed.assets && !seen.assets }; // 一度も読めていない
@@ -307,7 +271,7 @@ export default function VideosPage() {
     return next;
   });
   // 探す言葉で隠れているものは、選んでいても数えない・消さない
-  const pickable = picking === 'asset' ? fa : fp;
+  const pickable = fp;
   const pickedNow = pickable.filter((x) => picked.has(x.id));
   const pickAll = () => setPicked(pickedNow.length === pickable.length ? new Set() : new Set(pickable.map((x) => x.id)));
   const askDelete = () => {
@@ -315,9 +279,7 @@ export default function VideosPage() {
     const ids = new Set(pickedNow.map((x) => x.id));
     setRemoving({
       kind: picking,
-      items: picking === 'program'
-        ? fp.filter((p) => ids.has(p.id)).map((p) => ({ id: p.id, name: p.name, thumb: p.scene_previews?.[0]?.thumbnail_url ?? null, owner: ownerLabel(p.customer_id, p.customer_name) }))
-        : fa.filter((a) => ids.has(a.id)).map((a) => ({ id: a.id, name: a.name, thumb: a.thumbnail_url ?? null, owner: ownerLabel(a.customer_id, a.customer_name) })),
+      items: fp.filter((p) => ids.has(p.id)).map((p) => ({ id: p.id, name: p.name, thumb: p.scene_previews?.[0]?.thumbnail_url ?? null, owner: ownerLabel(p.customer_id, p.customer_name) })),
     });
   };
   const pickBar = picking && (
@@ -393,7 +355,10 @@ export default function VideosPage() {
               </div>
             );
           })()}
-          {actionError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive [overflow-wrap:anywhere]">{actionError}</div>}
+          {actionError && <div role="alert" className="rounded-[10px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm font-bold text-destructive [overflow-wrap:anywhere]">
+            {actionError}
+            {unmade && <Button variant="outline" size="sm" className="mt-3 flex" disabled={making} onClick={() => void makePlayable(unmade)}>{making && <Loader2 className="animate-spin" />}{tr('もう一度試す')}</Button>}
+          </div>}
         </section>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -506,71 +471,6 @@ export default function VideosPage() {
           )}
           {picking === 'program' && pickBar}
         </section>
-
-        {/* 追加した映像ファイル */}
-        <section className="flex flex-col gap-3">
-          <div>
-            <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[17px] font-bold">{tr('追加した映像ファイル{0}', seen.assets && tr('（{0}件）', fa.length.toLocaleString('ja-JP')))}</h2>
-              {canDelete && seen.assets && fa.length > 0 && picking !== 'asset' && (
-                <Button variant="outline" onClick={() => startPick('asset')}><Trash2 />{tr('まとめて削除')}</Button>
-              )}
-            </div>
-            <p className="mt-1 text-[13px] text-muted-foreground">{tr('追加したファイルは、そのまま上の「マシンで流す映像」に加わります。マシンで流している映像のファイルは削除できません。')}</p>
-          </div>
-          {!seen.assets ? (seen.programs && (loading ? loadingLine : failedCard)) : fa.length === 0 ? (
-            <div className="rounded-card border bg-card px-6 py-8 text-center text-sm text-muted-foreground">{tr('追加したファイルはまだありません。')}</div>
-          ) : (
-            <ul className="flex flex-col divide-y rounded-card border bg-card">
-              {fa.map((a) => {
-                const owner = ownerLabel(a.customer_id, a.customer_name);
-                return (
-                  <li key={a.id} className={cn('relative flex flex-wrap items-center gap-3 px-4 py-3', picking === 'asset' && picked.has(a.id) && 'bg-primary/5')}>
-                    {picking === 'asset' && (
-                      <button type="button" role="checkbox" aria-checked={picked.has(a.id)} aria-label={a.name} onClick={() => toggle(a.id)}
-                        className="flex items-center after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-foreground">
-                        <PickMark on={picked.has(a.id)} />
-                      </button>
-                    )}
-                    <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#111111]">
-                      {a.thumbnail_url ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={a.thumbnail_url} alt="" className="h-full w-full object-cover" />
-                      ) : a.type === 'video' ? <Film className="h-5 w-5 text-white/50" /> : <ImageIcon className="h-5 w-5 text-white/50" />}
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="break-all text-[15px] font-bold">{a.name}</span>
-                      <span className="text-[13px] text-muted-foreground">
-                        {a.type === 'video' ? tr('動画') : a.type === 'image' || a.type === 'gif' ? tr('画像') : a.type}
-                        ・{fmtBytes(a.size)}{a.duration_ms ? `・${fmtDuration(a.duration_ms)}` : ''}
-                        {owner ? `・${owner}` : ''}
-                        ・{a.used_in_program_count > 0 ? tr('{0}本の映像で使用中', a.used_in_program_count) : tr('まだ使われていません')}
-                        ・{fmtRelative(a.created_at)}
-                        {a.processing && <span className="font-bold text-warn">{tr('・準備中（30秒ほど）')}</span>}
-                      </span>
-                    </div>
-                    {picking !== 'asset' && can.operate && <div className="flex shrink-0 items-center gap-1 max-sm:basis-full">
-                      {(a.type === 'video' || a.type === 'image' || a.type === 'gif') && (a.used_in_program_count ?? 0) === 0 && (
-                        <Button variant="outline" onClick={() => makePlayable(a)} disabled={making === a.id}>
-                          {making === a.id && <Loader2 className="animate-spin" />}
-                          {tr('マシンで流せる映像にする')}
-                        </Button>
-                      )}
-                      {canDelete && <button
-                        type="button"
-                        className="min-h-[44px] rounded-[10px] px-3 text-sm text-muted-foreground hover:bg-destructive/5 hover:text-destructive"
-                        onClick={() => deleteAsset(a)}
-                      >
-                        {tr('削除')}
-                      </button>}
-                    </div>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {picking === 'asset' && pickBar}
-        </section>
       </div>
 
       {removing && (
@@ -593,7 +493,7 @@ export default function VideosPage() {
           key={renameFor.id}
           program={renameFor}
           onClose={() => setRenameFor(null)}
-          onDone={(name) => { setPrograms((ps) => ps.map((x) => (x.id === renameFor.id ? { ...x, name } : x))); setLastMade((m) => (m?.id === renameFor.id ? { ...m, name } : m)); setRenameFor(null); }}
+          onDone={(name) => { void fetchAll(); setPrograms((ps) => ps.map((x) => (x.id === renameFor.id ? { ...x, name } : x))); setLastMade((m) => (m?.id === renameFor.id ? { ...m, name } : m)); setRenameFor(null); }}
         />
       )}
 

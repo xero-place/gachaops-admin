@@ -53,6 +53,8 @@ const ACTIONS: Record<string, [Kind, string]> = {
   stock_change: ['在庫', '在庫を変えた'],
   free_mode_change: ['在庫', 'フリーのオン・オフを変えた'],
   refund: ['お金', '返金した'],
+  refund_unknown: ['お金', '返金を送ったが、結果を確認できなかった'],
+  refund_not_done: ['お金', '返金されていないことを確認した'],
   refund_manual: ['お金', '返金を記録した'],
   resolve_dispense: ['お金', '未排出を対応済みにした'],
   sales_reset: ['お金', '売上をリセットした'],

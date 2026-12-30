@@ -41,6 +41,7 @@ import type { Order, OrderStatus } from '@/types/domain';
 import { usePageT } from '@/i18n/usePageT';
 import { ordersDict } from '@/i18n/ns/orders';
 import { tr } from '@/i18n/tr';
+import { RefundCheckDialog } from './RefundCheckDialog';
 import { useLocale } from '@/store/useLocale';
 
 const fmtNum = (n: number) => n.toLocaleString('ja-JP');
@@ -84,7 +85,8 @@ type FeeRow = {
 };
 const fmtPct = (v: number) => `${Number(v.toFixed(2))}%`;
 
-const STATUS_VALUES: (OrderStatus | 'all')[] = ['all', 'paid', 'pending', 'failed', 'refunded', 'cancelled'];
+const UNCONFIRMED = 'refund_unconfirmed';
+const STATUS_VALUES: (OrderStatus | 'all' | typeof UNCONFIRMED)[] = ['all', 'paid', 'pending', 'failed', 'refunded', 'cancelled', UNCONFIRMED];
 
 type OrdersT = (typeof ordersDict)['ja'] | (typeof ordersDict)['en'];
 
@@ -111,14 +113,16 @@ const MARK_ONLY_ALLOWED = new Set(['veritrans', 'paypay', 'square']);
 export default function OrdersPage() {
   const t = usePageT(ordersDict);
   const ja = useLocale((s) => s.locale) !== 'en';
-  const statusLabelOf = (v: string) => (v === 'all' ? t.statusAll : v === 'paid' ? t.statusPaid : v === 'pending' ? t.statusPending : v === 'failed' ? t.statusFailed : v === 'refunded' ? t.statusRefunded : v === 'cancelled' ? t.statusCancelled : v);
+  const statusLabelOf = (v: string) => (v === 'all' ? t.statusAll : v === 'paid' ? t.statusPaid : v === 'pending' ? t.statusPending : v === 'failed' ? t.statusFailed : v === 'refunded' ? t.statusRefunded : v === 'cancelled' ? t.statusCancelled : v === UNCONFIRMED ? tr('返金を確認中') : v);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   // ★S264b: 運営メールの「返金はこちらから」（/orders?q=注文番号）から来たら、その注文だけを表示する
   useEffect(() => {
     try {
-      const q = new URLSearchParams(window.location.search).get('q');
+      const query = new URLSearchParams(window.location.search);
+      if (query.get('refund') === 'unconfirmed') setStatusFilter(UNCONFIRMED);
+      const q = query.get('q');
       if (q) {
         setSearch(q);
         // S396: 通知・メールから来たときは、先月以前の注文も出るよう期間を広げる
@@ -158,7 +162,12 @@ export default function OrdersPage() {
             limit: '1000', offset: String(offset),
             date_from: startIso(periodFrom), date_to: endIso(periodTo),
           });
-          if (statusFilter !== 'all') qs.set('status', statusFilter);
+          if (statusFilter === UNCONFIRMED) {
+            // 期間に関係なく、全部を出す
+            qs.set('refund_unconfirmed', 'true');
+            qs.delete('date_from');
+            qs.delete('date_to');
+          } else if (statusFilter !== 'all') qs.set('status', statusFilter);
           if (hidePlaceholders) qs.set('include_placeholders', 'false');
           const res = await api.get<{ items?: Order[]; pagination?: { has_more?: boolean } }>(`/orders?${qs.toString()}`);
           if (cancelled) return;
@@ -202,11 +211,13 @@ export default function OrdersPage() {
   const [refundError, setRefundError] = useState<string | null>(null);
   const [refundDone, setRefundDone] = useState<string | null>(null);  // S396: 返金後の在庫の結果
   const [restoreStock, setRestoreStock] = useState(true);  // S396: カプセルは出ていない＝在庫を戻す
-  useEffect(() => { if (refundTarget) setRestoreStock(true); }, [refundTarget]);
+  // 開くたびに、前の注文の理由や失敗の文を残さない
+  const refundTargetId = refundTarget?.id;
+  useEffect(() => { if (refundTargetId) { setRestoreStock(true); setRefundReason(''); setRefundError(null); } }, [refundTargetId]);
 
   const filtered = useMemo(() => {
     return orders.filter((o) => {
-      if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      if (statusFilter === UNCONFIRMED ? !o.refund_unconfirmed_at : statusFilter !== 'all' && o.status !== statusFilter) return false;
       // payment_provider="unset" かつ pending は QR を表示しただけの注文。一覧には出さない
       // （注文IDで検索したときだけ、下の searchHit で1件取り寄せて出す）。
       if (hidePlaceholders && o.status === 'pending' && o.payment_provider === 'unset') return false;
@@ -264,7 +275,20 @@ export default function OrdersPage() {
       if (req === pendingReq.current) setPendingChecking(false);
     }
   };
+  const [checkTarget, setCheckTarget] = useState<Order | null>(null);
+  const putOrder = (o: Order) => {
+    setOrders((prev) => prev.map((x) => (x.id === o.id ? o : x)));
+    setSearchHit((h) => (h && h.id === o.id ? o : h));
+  };
   const renderStatus = (o: Order) => {
+    if (o.status === 'paid' && o.refund_unconfirmed_at) {
+      return (
+        <button type="button" onClick={() => setCheckTarget(o)} aria-haspopup="dialog"
+          className="-my-1.5 whitespace-nowrap py-1.5 text-xs font-medium text-warn underline decoration-dotted underline-offset-4">
+          {tr('返金を確認中')}
+        </button>
+      );
+    }
     if (o.status !== 'pending') return <OrderStatusBadge status={o.status} />;
     const sel = o.pay_selected_at ? new Date(o.pay_selected_at).getTime() : null;
     if (sel !== null && nowMs - sel < PAYING_MS) {
@@ -318,10 +342,21 @@ export default function OrdersPage() {
       const _machine = updated.device_name || refundTarget.device_name || refundTarget.device_id;
       setRefundDone(updated.stock_restored
         ? t.stockRestored(_machine, updated.stock_remaining ?? 0)
-        : t.stockNotRestored(updated.stock_note ?? ''));
+        : t.stockNotRestored(ja ? updated.stock_note ?? '' : tr('在庫は戻していません。')));
       setRefundTarget(null);
       setRefundReason('');
     } catch (e) {
+      // 返事が途切れた返金は、確かめるための窓に切り替える
+      if (!(e instanceof ApiError) || e.status >= 500) {
+        const now = await api.get<Order>(`/orders/${encodeURIComponent(refundTarget.id)}`).catch(() => null);
+        if (now?.refund_unconfirmed_at) {
+          putOrder(now);
+          setRefundTarget(null);
+          setRefundReason('');
+          setCheckTarget(now);
+          return;
+        }
+      }
       const why = e instanceof ApiError ? e.problem.detail ?? '' : '';
       // 返事が無い時は、返金が通っていることもある。失敗とは書かない
       setRefundError(
@@ -512,7 +547,7 @@ export default function OrdersPage() {
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-muted-foreground truncate">{o.id}</span>
-                {o.status === 'paid' && (
+                {o.status === 'paid' && !o.refund_unconfirmed_at && (
                   AUTO_REFUNDABLE_PROVIDERS.has((o.payment_provider || '').toLowerCase()) ? (
                     <Button variant="ghost" size="sm" className="gap-1 shrink-0" onClick={() => setRefundTarget(o)}>
                       <RotateCcw className="h-3 w-3" />{t.refund}
@@ -572,7 +607,7 @@ export default function OrdersPage() {
                   {renderWhen(o)}
                 </TableCell>
                 <TableCell className="text-right">
-                  {o.status === 'paid' && (
+                  {o.status === 'paid' && !o.refund_unconfirmed_at && (
                     AUTO_REFUNDABLE_PROVIDERS.has((o.payment_provider || '').toLowerCase()) ? (
                       <Button
                         variant="ghost"
@@ -609,6 +644,16 @@ export default function OrdersPage() {
         </div>
       </Card>
       </>)}
+
+      {checkTarget && (
+        <RefundCheckDialog
+          key={checkTarget.id}
+          order={checkTarget}
+          onClose={() => setCheckTarget(null)}
+          onChange={putOrder}
+          onRefund={(o) => { setCheckTarget(null); setRefundTarget(o); }}
+        />
+      )}
 
       {/* S402: 未決済の内容 */}
       <Dialog open={pendingTarget !== null} onOpenChange={(o) => { if (!o) setPendingTarget(null); }}>
@@ -688,7 +733,7 @@ export default function OrdersPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={refundTarget !== null} onOpenChange={(o) => { if (!o) { setRefundTarget(null); setRefundError(null); } }}>
+      <Dialog open={refundTarget !== null} onOpenChange={(o) => { if (!o && !refunding) { setRefundTarget(null); setRefundError(null); } }}>
         {/* S378: 中身が枠より広いと全体が右へはみ出すため、列幅を枠に固定する */}
         <DialogContent className="grid-cols-[minmax(0,1fr)]">
           <DialogHeader>

@@ -9,12 +9,12 @@ import { cn } from '@/lib/utils';
 import { failText } from './delete-text';
 import { tr } from '@/i18n/tr';
 
-export type DeleteKind = 'program' | 'asset';
+export type DeleteKind = 'program';
 export type DeleteItem = { id: string; name: string; thumb: string | null; owner: string | null };
 type Kept = { id: string; name: string; reason: string };
 
-const UNIT = { get program() { return tr('本'); }, get asset() { return tr('件'); } } as const;
-const WORD = { get program() { return tr('映像'); }, get asset() { return tr('映像ファイル'); } } as const;
+const UNIT = { get program() { return tr('本'); } } as const;
+const WORD = { get program() { return tr('映像'); } } as const;
 const count = (n: number, kind: DeleteKind) => `${n.toLocaleString('ja-JP')}${UNIT[kind]}`;
 
 export function PickMark({ on, className }: { on: boolean; className?: string }) {
@@ -82,8 +82,7 @@ export function BulkDeleteDialog({ kind, items, onClose, onDeleted }: {
     try {
       const ids = items.map((x) => x.id);
       const r = await api.post<{ deleted_count: number; kept: Kept[] }>(
-        kind === 'program' ? '/programs/bulk-delete' : '/assets/bulk-delete',
-        kind === 'program' ? { program_ids: ids } : { asset_ids: ids },
+        '/programs/bulk-delete', { program_ids: ids, with_files: true },
       );
       setDone({ deleted: r.deleted_count, kept: r.kept ?? [] });
       const kept = new Set((r.kept ?? []).map((x) => x.id));

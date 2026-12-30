@@ -131,9 +131,9 @@ export function LiveControlSheet({
         if (ownerTab === 'customer' && !isCust) return false;
       }
       if (search) {
-        const s = search.toLowerCase();
-        const name = p.name.toLowerCase();
-        const cust = (p.customer_name ?? '').toLowerCase();
+        const s = search.normalize('NFKC').toLowerCase();
+        const name = p.name.normalize('NFKC').toLowerCase();
+        const cust = (p.customer_name ?? '').normalize('NFKC').toLowerCase();
         if (!name.includes(s) && !cust.includes(s)) return false;
       }
       return true;

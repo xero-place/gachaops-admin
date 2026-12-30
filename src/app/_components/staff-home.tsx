@@ -1,28 +1,26 @@
 'use client';
 
 // 弊社スタッフのホーム。今日の売上とメダル（全企業・全マシンの合計）、確認が必要なこと、よく使う作業。
-import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeftRight, ChartColumn, ChevronRight, MonitorSmartphone, Play, QrCode, PartyPopper, UserCog, UserPlus,
-  type LucideIcon,
+  ArrowLeftRight, ChartColumn, MonitorSmartphone, Play, QrCode, PartyPopper, UserCog, UserPlus,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { fetchAllDevices, isOffline } from '@/lib/all-devices';
 import { fmtUsdCents } from '@/lib/market';
 import { signupAdmin, type HomeSummary } from '@/lib/signup-admin';
 import { useCurrentUser } from '@/lib/use-current-user';
-import { cn } from '@/lib/utils';
 import { useLocale } from '@/store/useLocale';
 import type { Device, SalesStat } from '@/types/domain';
 import { DayBars, type DayValue } from './day-bars';
 import { Headline, Switch } from './figures';
+import { Part, Row, TaskList, type TaskGroup } from './home-parts';
 import { tr } from '@/i18n/tr';
 
 interface Bucket { cash_yen: number; qr_yen: number; total_yen: number; medal_count: number; qr_usd_minor?: number }
 interface Stock { device_id: string; remaining_balls: number; is_low: boolean; free_mode?: boolean }
 
-const TASKS: { title: string; items: { href: string; icon: LucideIcon; label: string }[] }[] = [
+const TASKS: TaskGroup[] = [
   {
     get title() { return tr('顧客'); },
     items: [
@@ -130,6 +128,7 @@ export function StaffHome() {
             <MachineRow label={tr('オフライン')} list={lists?.offline} ownId={ownId} urgent href="/devices?status=offline&from=home" />
             <Row label={tr('承認待ちの顧客')} value={summary?.pending_signups} unit={tr('件')} href="/customers/approvals" />
             <Row label={tr('排出の確認')} value={summary?.unconfirmed_dispense_7d} unit={tr('件')} alert href="/sales-events?undispensed=1" />
+            {!!summary?.unconfirmed_refunds && <Row label={tr('返金の確認')} value={summary.unconfirmed_refunds} unit={tr('件')} alert href="/orders?refund=unconfirmed" />}
           </div>
         </section>
       </div>
@@ -137,33 +136,9 @@ export function StaffHome() {
       <section className="mt-10 lg:mt-12">
         <h2 className="mb-5 text-[15px] font-bold">{tr('よく使う作業')}</h2>
         <div className="grid gap-x-14 gap-y-7 md:grid-cols-3 md:max-xl:gap-x-8">
-          {TASKS.map((g) => (
-            <div key={g.title} className="min-w-0">
-              <h3 className="mb-2 text-[13px] text-muted-foreground">{g.title}</h3>
-              <ul className="divide-y border-y md:border-b-0">
-                {g.items.map((x) => (
-                  <li key={x.label}>
-                    <Link href={x.href} className="group flex min-h-[48px] items-center gap-3 py-2 text-sm font-bold leading-snug">
-                      <x.icon className="h-[18px] w-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 underline-offset-4 group-hover:underline">{x.label}</span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          {TASKS.map((g) => <TaskList key={g.title} group={g} />)}
         </div>
       </section>
-    </div>
-  );
-}
-
-function Part({ label, value }: { label: string; value: string | null }) {
-  return (
-    <div className="flex items-baseline gap-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-bold tabular-nums">{value ?? '—'}</dd>
     </div>
   );
 }
@@ -183,23 +158,4 @@ function MachineRow({ label, list, ownId, urgent = false, href }: {
     own > 0 && tr('弊社のマシン {0}台', num(own)),
   ].filter(Boolean).join(' ／ ');
   return <Row label={label} sub={sub} value={list?.length} unit={tr('台')} alert={urgent && theirs.length > 0} href={href} />;
-}
-
-function Row({ label, sub, value, unit, alert = false, href }: {
-  label: string; sub?: string; value: number | undefined; unit: string; alert?: boolean; href: string;
-}) {
-  const none = !value;
-  return (
-    <Link href={href} className="flex min-h-[56px] items-center gap-3 border-t py-2 transition-colors hover:bg-accent">
-      <span className="min-w-0 flex-1">
-        <span className={cn('block text-sm', none ? 'text-muted-foreground' : 'font-bold')}>{label}</span>
-        {sub && <span className="block text-[13px] leading-snug text-muted-foreground [overflow-wrap:anywhere]">{sub}</span>}
-      </span>
-      <span className={cn('shrink-0 whitespace-nowrap text-xl font-bold tabular-nums', none ? 'font-normal text-muted-foreground' : alert && 'text-destructive')}>
-        {value === undefined ? '—' : num(value)}
-        {value !== undefined && <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span>}
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
-    </Link>
-  );
 }

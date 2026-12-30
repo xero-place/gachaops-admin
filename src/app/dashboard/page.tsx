@@ -144,9 +144,11 @@ export default function DashboardPage() {
               {t.salesTrendSub(usOnly ? fmtUsdCents(salesStats.reduce((a, s) => a + (s.qr_revenue_usd_minor ?? 0), 0)) : fmtYen(totalSalesIn14d), totalOrdersIn14d)}
             </p>
             <div className="ml-auto max-sm:order-4 max-sm:ml-0 max-sm:w-full"><MetricSelect value={metric} onChange={setMetric} /></div>
-            <Link href="/orders" className="inline-flex min-h-[44px] items-center gap-1 text-sm font-bold underline-offset-4 hover:underline max-sm:ml-auto">
-              {t.toOrders}<ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            {isSuperAdmin && (
+              <Link href="/orders" className="inline-flex min-h-[44px] items-center gap-1 text-sm font-bold underline-offset-4 hover:underline max-sm:ml-auto">
+                {t.toOrders}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
           </div>
           {salesStats.length > 0
             ? <SalesTrendChart usd={usOnly} data={chart} metric={metric} />
