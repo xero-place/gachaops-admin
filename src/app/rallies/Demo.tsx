@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { jpDate, num, type Dict, type Mission, type Rally } from './shared';
+import { hasMission, jpDate, num, type Dict, type Mission, type Rally } from './shared';
 import s from './Demo.module.css';
 import { tr } from '@/i18n/tr';
 
@@ -224,7 +224,7 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
       return (
         <Phone caption={t.demoGuest}>
           <div className={s.eye}>{booth.label}</div>
-          <div className={s.h}>{tr('ミッションをしてガチャを1回')}</div>
+          <div className={s.h}>{tr('ミッションをして無料でガチャを1回')}</div>
           <div className={s.box}>
             <div className={s.line}><b>1</b><span>{booth.title}</span></div>
             {booth.note && <div className={s.note}>{booth.note}</div>}
@@ -278,10 +278,16 @@ function Scene({ step, data, booth, t }: { step: Step; data: Sample; booth: Boot
       );
     case 'gift':
       return (
-        <Phone caption={t.demoGuest}>
-          <div className={cn(s.gift, s.pop)}>{tr('受付でこの画面を見せてください')}<b>K7P-4XR</b><span>{tr('景品を渡した')}</span></div>
-          <Book data={data} booth={booth} filled={Math.max(1, data.need)} />
-        </Phone>
+        <>
+          <Phone caption={t.demoGuest}>
+            <div className={s.gift}>{tr('受付でこの画面を見せてください')}<div className={s.giftQr}><Qr /></div><b>K7P-4XR</b></div>
+            <Book data={data} booth={booth} filled={Math.max(1, data.need)} />
+          </Phone>
+          <Phone caption={t.demoDesk}>
+            <div className={cn(s.gift, s.pop)}>{t.demoSwap}<b>K7P-4XR</b><span>{tr('景品を渡した')}</span></div>
+            <Book data={data} booth={booth} filled={Math.max(1, data.need)} />
+          </Phone>
+        </>
       );
   }
 }
@@ -298,6 +304,7 @@ export function DemoBody({ rally, start, auto, t, onClose, onBack }: {
 }) {
   const [missions, setMissions] = useState<Mission[] | null>(null);
   const [route, setRoute] = useState<Route>('mission');
+  const chose = useRef(false);  // 自分で選んだあとは変えない
   const [at, setAt] = useState(start);
   const [play, setPlay] = useState(auto);
   const [boothId, setBoothId] = useState('');
@@ -308,10 +315,14 @@ export function DemoBody({ rally, start, auto, t, onClose, onBack }: {
     let live = true;
     // 読めなくても、見本の内容でデモは動かす
     api.get<Mission[]>(`/rallies/${encodeURIComponent(rallyId)}/missions`)
-      .then((r) => { if (live) setMissions(r); })
+      .then((r) => {
+        if (!live) return;
+        setMissions(r);
+        if (!chose.current && start === 0 && r.length && !r.some(hasMission)) setRoute('cashless');
+      })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [rallyId]);
+  }, [rallyId, start]);
 
   const steps = ROUTES[route];
   const last = at === steps.length - 1;
@@ -338,7 +349,7 @@ export function DemoBody({ rally, start, auto, t, onClose, onBack }: {
         <div className={s.seg} role="group" aria-label={t.demoTitle}>
           {([['mission', t.byMission], ['cashless', t.byCashless]] as const).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={route === k} className={route === k ? s.on : undefined}
-              onClick={() => { setRoute(k); setAt(0); }}>{label}</button>
+              onClick={() => { chose.current = true; setRoute(k); setAt(0); }}>{label}</button>
           ))}
         </div>
         <Button variant="outline" onClick={onClose} className="shrink-0">{t.close}</Button>

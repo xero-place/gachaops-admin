@@ -24,7 +24,12 @@ export type Rally = {
   completed: number;
   redeemed: number;
   book_url: string;
+  desk_url?: string;  // 受付用のリンク。見るだけの人には来ない
 };
+
+export type Sheets = { book: string; desk: string; machines: { label: string; name: string; qr: string }[] };
+
+export type Redeemed = { code: string; redeemed_at: string };
 
 export type RallyResults = {
   id: string;
@@ -47,6 +52,7 @@ export type Mission = {
   limit_n: number | null;
   today: number;
   total: number;
+  turned?: number;  // 今日この場所で回った数（支払いも現金も入れる）
   left: number | null;
   booth_url: string;
   booth_qr_url: string;
@@ -90,6 +96,28 @@ export function missionBody(d: Draft) {
     limit_kind: d.on ? d.kind : ('none' as const),
     limit_n: d.on && d.kind !== 'none' ? Number(d.limit) : null,
   };
+}
+
+// ミッションで回せる場所か（貼る QR とスタッフ用のリンクが要るか）
+export const hasMission = (m: Mission) => !!(m.title || m.button_url || m.limit_kind !== 'none');
+
+// いま入っている台の形のまま送る。was は元の代表の台（台を替えてもスタンプを引き継ぐ）
+export function devicesBody(r: Rally, swap?: { from: string; to: string }) {
+  return r.devices.map((d) => {
+    // ほかの場所から移す台は、元の場所から外す
+    const ids = (d.machines?.length ? d.machines.map((x) => x.device_id) : [d.device_id])
+      .filter((x) => !swap || x !== swap.to).map((x) => (swap && x === swap.from ? swap.to : x));
+    // 名前を付けず番号のまま出している場所は、替えた台の番号にする
+    const label = swap && ids.length === 1 && ids[0] === swap.to && d.label === head(d.name, MAX_LABEL) ? null : d.label;
+    return { device_id: ids[0], label, more: ids.slice(1), was: d.device_id };
+  });
+}
+
+// 2027-01-15T07:42:00Z → 2027年1月15日 16:42
+export function jpTime(s: string, en = false): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(s)).map((x) => [x.type, x.value]));
+  return `${jpDate(`${p.year}-${p.month}-${p.day}`, en)} ${p.hour}:${p.minute}`;
 }
 
 export type Candidate = {
@@ -172,6 +200,7 @@ export function errText(e: unknown, t: Dict, fallback: string): string {
   if (d.includes('label is at most')) return t.errLabel;
   if (d.includes('same customer')) return t.errSameCustomer;
   if (d.includes('machine not found') || d.includes('not in this rally')) return t.errNotFound;
+  if (d.includes('changed by someone else')) return t.errChanged;
   if (d.includes('stopped rally') || d.includes('rally is stopped')) return t.errStopped;
   if (d.includes('code not found')) return t.errCode;
   if (d.includes('button_url')) return t.errLink;

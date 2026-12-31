@@ -472,7 +472,7 @@ export const EN: Record<string, string> = {
   "{0}{1}すべてそろいました": "All {0}{1} collected",
   "あと": "",
   "{0}で景品と交換": "{0} more for a prize",
-  "ミッションをしてガチャを1回": "Do the mission and play once",
+  "ミッションをして無料でガチャを1回": "Do the mission and play once for free",
   "QRをスタッフに見せる": "Show the QR to staff",
   "スタッフに見せるQRを出す": "Show the staff QR",
   "ハンドルを回す": "Turn the handle",

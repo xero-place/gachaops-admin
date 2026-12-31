@@ -308,3 +308,4 @@
   .introMain .duo .qr svg { width: 40px; }
   .introMain .bigMachine { width: 110px; }
 }
+.giftQr svg { width: 104px; display: block; margin: 8px auto 2px; }
